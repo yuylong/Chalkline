@@ -296,6 +296,8 @@ export function CurrentNodeDetail({
               nodeId={node.id}
               nodeTitle={node.name}
               mode="submit"
+              artifacts={artifacts}
+              memberNames={memberNames}
               onDone={onDone}
             />
           )}
@@ -309,6 +311,8 @@ export function CurrentNodeDetail({
                   nodeId={node.id}
                   mode="attach"
                   nodeTitle={node.name}
+                  artifacts={artifacts}
+                  memberNames={memberNames}
                   onDone={onDone}
                 />
               )}

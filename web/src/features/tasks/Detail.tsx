@@ -303,6 +303,8 @@ export default function TaskDetailPage() {
                       nodeId={n.id}
                       nodeTitle={n.name}
                       mode="submit"
+                      artifacts={t.workflow?.artifacts}
+                      memberNames={memberNames}
                       onDone={invalidate}
                     />
                   </div>
@@ -317,6 +319,8 @@ export default function TaskDetailPage() {
                         nodeId={n.id}
                         nodeTitle={n.name}
                         mode="attach"
+                        artifacts={t.workflow?.artifacts}
+                        memberNames={memberNames}
                         onDone={invalidate}
                       />
                     </Space>

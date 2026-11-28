@@ -130,6 +130,13 @@ func NewRouter(d Deps) http.Handler {
 			g.Post("/tasks/{id}/steps/submit", h.taskSubmitStep)
 			g.Post("/tasks/{id}/steps/review", h.taskReviewStep)
 			g.Post("/tasks/{id}/artifacts", h.taskAttachArtifact)
+			// 材料暂存（草稿）：长文档先存、反复修改；按人私有，不参与门禁判定。
+			g.Get("/tasks/{id}/artifact-drafts", h.taskListArtifactDrafts)
+			g.Put("/tasks/{id}/artifact-drafts", h.taskSaveArtifactDraft)
+			g.Delete("/tasks/{id}/artifact-drafts", h.taskDeleteArtifactDraft)
+			g.Get("/iterations/{id}/artifact-drafts", h.iterationListArtifactDrafts)
+			g.Put("/iterations/{id}/artifact-drafts", h.iterationSaveArtifactDraft)
+			g.Delete("/iterations/{id}/artifact-drafts", h.iterationDeleteArtifactDraft)
 			g.Get("/tasks/{id}/next-action", h.taskNextAction)
 			g.Post("/iterations/{id}/steps/start", h.iterationStartStep)
 			g.Post("/iterations/{id}/steps/submit", h.iterationSubmitStep)

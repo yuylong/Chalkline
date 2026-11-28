@@ -71,6 +71,7 @@ MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `re
   - `gate_approvals`：`instance_id` / `node_id` / `reviewer_id` / `decision` / `comment` / `created_at`；同评审人 upsert 最近决策。
   - `artifacts`：`instance_id` / `node_id` / `kind` / `provider` / `url` / `external_id` / `external_path` / `snapshot` / `content`（inline）/ `submitted_by` / `created_at`。
   - `artifact_versions`（`0020_artifact_versions.sql`）：被替换材料的归档——`artifact_id` / 同 `artifacts` 的全部字段 + `replaced_at` / `replaced_by`；只增不删。
+  - `artifact_drafts`（`0022_artifact_drafts.sql`）：材料暂存（草稿）——`instance_id` / `node_id` / `kind` / `provider` / `url` / `external_id` / `title` / `content` / `created_by` / `created_at` / `updated_at`；唯一键 `(instance_id, node_id, kind, created_by)`。**按人私有、不是材料**：不参与门禁判定；正式提交成功后本人同类型草稿随提交事务删除（[workflow.md](../domain/workflow.md)「材料暂存」）。
 
 ## 不变量（本模块保证）
 
@@ -133,3 +134,5 @@ MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `re
 **材料快照固化**：`submit_step` / `attach_artifact` 在挂接时把快照写入 `artifacts.snapshot`——外部 provider 记 title/version/fetchedAt，inline 记内容 sha256 与长度；实例视图（`InstanceView.artifacts[].snapshot`）透传给控制台与 Agent。评审看到的是提交时点的事实（integrations.md「同步方向」）。
 
 **成果物提交时间**：`InstanceView.artifacts[].createdAt`（RFC3339）随实例视图返回，控制台据此把节点成果物按时间倒序，判定「最新成果物」并组织历史列表。`artifacts` 表对同 `(instance, node, kind)` 只保留一份：`ReplaceArtifact` 先把旧行整条归档到 `artifact_versions`，再删后插——因此**同类型材料的历史版本可回看**（`InstanceView.artifactHistory`，按 `replaced_at` 倒序，含原提交时间与替换人）。首次挂接没有旧行，不产生历史记录。
+
+**材料暂存（草稿）**：`internal/app/draft.go` + `store/draft.go` + `migrations/0022_artifact_drafts.sql`，REST `/api/v1/{tasks|iterations}/{id}/artifact-drafts`。草稿按人私有（唯一键含 `created_by`），可存整条材料（类型/来源/标题/外链/正文），不参与门禁判定、不出现在成果物列表与评审视图；`submit_step` / `attach_artifact` 落库成功后在同一事务内删除本人同 `(节点, 类型)` 草稿；删除为幂等操作，全部写审计（`artifact.save_draft` / `artifact.delete_draft`）。控制台在节点提交表单内提供「暂存」按钮与草稿提示条（可丢弃），首次打开表单自动回填本人草稿。

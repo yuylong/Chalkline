@@ -65,6 +65,10 @@ type API interface {
 	GetTask(ctx context.Context, actor Actor, id string) (TaskDetail, error)
 	// GetArtifact 读取节点当前生效的材料（inline 含正文；外部 provider 只回引用与快照）。
 	GetArtifact(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID, kind string) (ArtifactView, error)
+	// 材料暂存：长文档可先存草稿反复修改；草稿按人私有、不参与门禁判定。
+	SaveArtifactDraft(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID string, in ArtifactDraftInput) (ArtifactDraftView, error)
+	ListArtifactDrafts(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID string) ([]ArtifactDraftView, error)
+	DeleteArtifactDraft(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID, kind string) error
 	ListTasks(ctx context.Context, actor Actor, f TaskFilter) ([]TaskView, error)
 	UpdateTask(ctx context.Context, actor Actor, id string, in TaskUpdateInput) (TaskView, error)
 	DeleteTask(ctx context.Context, actor Actor, id string) error

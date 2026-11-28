@@ -1,7 +1,7 @@
 // 门禁材料：按步骤组织的成果物浏览器 + 提交表单。被任务详情、迭代详情
 // 与审批队列复用。材料是「引用」不是内容：inline 显示文本，其余渲染为可
 // 点击链接，外部系统不可达时不阻断评审（console.md 降级要求）。
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
   App,
@@ -17,13 +17,14 @@ import {
   Tag,
   Typography,
 } from 'antd'
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { apiGet, apiPost } from '../../shared/api'
+import { apiDelete, apiGet, apiPost, apiPut } from '../../shared/api'
 import { Markdown, MarkdownInlineSummary } from '../../shared/markdown'
-import { ARTIFACT_KINDS, ARTIFACT_PROVIDERS, memberNameMap, memberNameOf, nodeStatusMeta } from '../../shared/status'
+import { ARTIFACT_KINDS, ARTIFACT_PROVIDERS, fmtTime, memberNameMap, memberNameOf, nodeStatusMeta } from '../../shared/status'
 import { ApiErrorBanner, PageLoading } from '../../shared/ui'
 import type {
+  ArtifactDraft,
   ArtifactRef,
   InstanceView,
   IterationDetail,
@@ -319,6 +320,10 @@ interface SubmitFormProps {
   nodeTitle: string
   /** submit：随节点提交（含说明与材料）；attach：单独补挂材料（仅任务）。 */
   mode: 'submit' | 'attach'
+  /** 该工作项当前生效的材料：用于提示「提交会替换谁的材料」（同类型仅一份）。 */
+  artifacts?: ArtifactRef[]
+  /** userId → 显示名（替换提示里指出原提交人）。 */
+  memberNames?: Record<string, string>
   onDone?: () => void
 }
 
@@ -378,11 +383,119 @@ function ArtifactFields({ prefix, bindingHint }: { prefix?: number[]; bindingHin
   )
 }
 
-export function ArtifactSubmitForm({ scope, workItemId, nodeId, nodeTitle, mode, onDone }: SubmitFormProps) {
+// ---- 材料暂存（草稿）----
+// 文档可能很长、一次写不完：先「暂存」到服务端，离开页面后回来能接着写。
+// 草稿按人私有，只出现在提交表单里（不进成果物列表、不参与门禁判定）；
+// 正式提交成功后本人同类型草稿自动清除。
+
+type DraftBody = Omit<ArtifactDraft, 'nodeId' | 'updatedAt'>
+
+/** 草稿端点（任务与迭代同构，仅路径前缀不同）。 */
+function draftPath(scope: 'task' | 'iteration', workItemId: string): string {
+  return `/${scope}s/${workItemId}/artifact-drafts`
+}
+
+function byUpdatedDesc(a: ArtifactDraft, b: ArtifactDraft): number {
+  return Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+}
+
+/** 草稿提示条：已暂存的草稿 + 丢弃入口（草稿不进成果物列表，只在这里可见）。 */
+function DraftNotice({
+  drafts,
+  onDiscard,
+  discarding,
+}: {
+  drafts: ArtifactDraft[]
+  onDiscard: (kind: string) => void
+  discarding: string | null
+}) {
+  if (drafts.length === 0) return null
+  return (
+    <Alert
+      type="info"
+      showIcon
+      style={{ marginBottom: 12 }}
+      message={`已暂存 ${drafts.length} 份草稿（仅你可见，未提交前不计入材料）`}
+      description={
+        <Space direction="vertical" size={2}>
+          {drafts.map((d) => (
+            <Space key={d.kind} size={6} wrap>
+              <Tag color="blue">{d.kind}</Tag>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {d.title ? `${d.title} · ` : ''}
+                更新 {fmtTime(d.updatedAt)}
+              </Typography.Text>
+              <Button
+                size="small"
+                type="link"
+                danger
+                loading={discarding === d.kind}
+                onClick={() => onDiscard(d.kind)}
+              >
+                丢弃
+              </Button>
+            </Space>
+          ))}
+        </Space>
+      }
+    />
+  )
+}
+
+/** 节点已生效材料提示：同类型只能有一份，本次提交会替换原提交人的材料并作废该节点审批。 */
+function ExistingArtifactsNotice({
+  artifacts,
+  memberNames,
+}: {
+  artifacts: ArtifactRef[]
+  memberNames?: Record<string, string>
+}) {
+  if (artifacts.length === 0) return null
+  return (
+    <Alert
+      type="warning"
+      showIcon
+      style={{ marginBottom: 12 }}
+      message="该节点已有材料：提交同类型材料会替换原提交人的那一份"
+      description={
+        <>
+          <Space direction="vertical" size={2}>
+            {artifacts.map((a, i) => (
+              <Space key={`${a.kind}-${i}`} size={6} wrap>
+                <Tag color="orange">{a.kind}</Tag>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {a.submittedBy ? `${memberNameOf(memberNames ?? {}, a.submittedBy)} 提交` : '—'}
+                  {a.createdAt ? ` · ${fmtTime(a.createdAt)}` : ''}
+                </Typography.Text>
+              </Space>
+            ))}
+          </Space>
+          <div style={{ fontSize: 12, marginTop: 4 }}>
+            替换会作废该节点既有审批；被替换的旧版会归档到「历史轮次」供回看。审批中勿与他人同时提交同一类型。
+          </div>
+        </>
+      }
+    />
+  )
+}
+
+export function ArtifactSubmitForm({
+  scope,
+  workItemId,
+  nodeId,
+  nodeTitle,
+  mode,
+  artifacts,
+  memberNames,
+  onDone,
+}: SubmitFormProps) {
   const { message } = App.useApp()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [form] = Form.useForm<SubmitValues | ArtifactFormValues>()
   const [busy, setBusy] = useState(false)
+  const [savingDraft, setSavingDraft] = useState<string | null>(null)
+  const [discarding, setDiscarding] = useState<string | null>(null)
 
   // 迭代级 provider 绑定：材料来源必须与绑定一致（后端不变量 22），此处只做提示。
   const taskQuery = useQuery({
@@ -402,6 +515,98 @@ export function ArtifactSubmitForm({ scope, workItemId, nodeId, nodeTitle, mode,
     const parts = items.map((i) => `${i.categoryLabel}=${i.provider}`)
     return `本迭代绑定：${parts.join('，')}（材料来源须与绑定一致；附件 file/url 除外）`
   })()
+
+  // 本人草稿：按人私有，服务端只回当前登录人的记录。
+  const draftsQuery = useQuery({
+    queryKey: ['artifact-drafts', scope, workItemId],
+    queryFn: () => apiGet<ListEnvelope<ArtifactDraft>>(draftPath(scope, workItemId)),
+  })
+  const nodeDrafts = useMemo(
+    () => (draftsQuery.data?.items ?? []).filter((d) => d.nodeId === nodeId).sort(byUpdatedDesc),
+    [draftsQuery.data, nodeId],
+  )
+  // 本节点已生效材料（同类型只一份）：多人协作时提示「你会替换谁的材料」。
+  const nodeArtifacts = useMemo(
+    () => (artifacts ?? []).filter((a) => a.nodeId === nodeId),
+    [artifacts, nodeId],
+  )
+
+  // 首次拿到草稿时回填表单（只做一次：之后用户的编辑不被覆盖）。
+  const restored = useRef(false)
+  useEffect(() => {
+    if (restored.current || draftsQuery.isPending) return
+    restored.current = true
+    if (nodeDrafts.length === 0) return
+    if (mode === 'attach') {
+      const d = nodeDrafts[0]
+      form.setFieldsValue({
+        kind: d.kind,
+        provider: d.provider,
+        title: d.title,
+        url: d.url,
+        content: d.content,
+      } as ArtifactFormValues)
+      return
+    }
+    form.setFieldsValue({
+      artifacts: nodeDrafts.map((d) => ({
+        kind: d.kind,
+        provider: d.provider,
+        title: d.title,
+        url: d.url,
+        content: d.content,
+      })),
+    } as SubmitValues)
+    // nodeDrafts 随 draftsQuery 变化；首次回填只看第一份结果。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftsQuery.isPending])
+
+  const refreshDrafts = () =>
+    queryClient.invalidateQueries({ queryKey: ['artifact-drafts', scope, workItemId] })
+
+  /** 暂存当前编辑中的材料（prefix 为空表示 attach 模式的单条材料）。 */
+  const saveDraft = async (prefix?: number) => {
+    const raw = (prefix === undefined
+      ? form.getFieldsValue()
+      : form.getFieldValue(['artifacts', prefix])) as ArtifactFormValues | undefined
+    if (!raw || !raw.kind || !raw.provider) {
+      message.warning('先选好材料类型与来源，再暂存草稿')
+      return
+    }
+    const body: DraftBody = {
+      kind: raw.kind,
+      provider: raw.provider,
+      title: raw.title,
+      url: raw.url,
+      content: raw.content,
+    }
+    const key = prefix === undefined ? 'single' : String(prefix)
+    setSavingDraft(key)
+    try {
+      await apiPut<ArtifactDraft>(draftPath(scope, workItemId), { nodeId, artifact: body })
+      message.success('草稿已暂存，下次回来可以接着写')
+      refreshDrafts()
+    } catch (err) {
+      if (err instanceof Error) message.error(err.message)
+    } finally {
+      setSavingDraft(null)
+    }
+  }
+
+  const discardDraft = async (kind: string) => {
+    setDiscarding(kind)
+    try {
+      await apiDelete(
+        `${draftPath(scope, workItemId)}?nodeId=${encodeURIComponent(nodeId)}&kind=${encodeURIComponent(kind)}`,
+      )
+      message.success('草稿已丢弃')
+      refreshDrafts()
+    } catch (err) {
+      if (err instanceof Error) message.error(err.message)
+    } finally {
+      setDiscarding(null)
+    }
+  }
 
   // 出站身份提示：外部 provider 会以谁的 Key 提交到外部系统（个人优先，回退公共）。
   const externalBindings = (providersQuery.data?.items ?? []).filter((i) => i.provider !== 'inline')
@@ -460,6 +665,9 @@ export function ArtifactSubmitForm({ scope, workItemId, nodeId, nodeTitle, mode,
         message.success(`节点「${nodeTitle}」已提交`)
       }
       form.resetFields()
+      // 提交成功后同类型草稿已在提交事务内删除，这里同步刷新草稿提示。
+      restored.current = true
+      refreshDrafts()
       onDone?.()
     } catch (err) {
       // validateFields 抛出的是表单错误对象，已由 Form.Item 展示。
@@ -476,10 +684,17 @@ export function ArtifactSubmitForm({ scope, workItemId, nodeId, nodeTitle, mode,
           向节点「{nodeTitle}」补挂材料：替换已进入评审的材料会作废该节点既有审批。
         </Typography.Text>
         {identityHint}
+        <ExistingArtifactsNotice artifacts={nodeArtifacts} memberNames={memberNames} />
+        <DraftNotice drafts={nodeDrafts} onDiscard={discardDraft} discarding={discarding} />
         <ArtifactFields bindingHint={bindingHint} />
-        <Button type="primary" htmlType="submit" loading={busy}>
-          补挂材料
-        </Button>
+        <Space>
+          <Button type="primary" htmlType="submit" loading={busy}>
+            补挂材料
+          </Button>
+          <Button loading={savingDraft === 'single'} onClick={() => saveDraft()}>
+            暂存草稿
+          </Button>
+        </Space>
       </Form>
     )
   }
@@ -487,9 +702,12 @@ export function ArtifactSubmitForm({ scope, workItemId, nodeId, nodeTitle, mode,
   return (
     <Form form={form} layout="vertical" onFinish={submit}>
       <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-        提交节点「{nodeTitle}」：提交后无门禁直接通过；有门禁则进入待评审。
+        提交节点「{nodeTitle}」：提交后无门禁直接通过；有门禁则进入待评审。文档较长可先「暂存草稿」，
+        改好后再提交（草稿仅你可见，不参与门禁判定）。
       </Typography.Text>
       {identityHint}
+      <ExistingArtifactsNotice artifacts={nodeArtifacts} memberNames={memberNames} />
+      <DraftNotice drafts={nodeDrafts} onDiscard={discardDraft} discarding={discarding} />
       <Form.List name="artifacts" initialValue={[{ provider: 'inline' }]}>
         {(fields, { add, remove }) => (
           <>
@@ -499,11 +717,21 @@ export function ArtifactSubmitForm({ scope, workItemId, nodeId, nodeTitle, mode,
                 size="small"
                 title={`材料 ${field.name + 1}`}
                 extra={
-                  fields.length > 1 ? (
-                    <Button size="small" type="text" danger onClick={() => remove(field.name)}>
-                      移除
+                  <Space size={0}>
+                    <Button
+                      size="small"
+                      type="text"
+                      loading={savingDraft === String(field.name)}
+                      onClick={() => saveDraft(field.name)}
+                    >
+                      暂存
                     </Button>
-                  ) : undefined
+                    {fields.length > 1 && (
+                      <Button size="small" type="text" danger onClick={() => remove(field.name)}>
+                        移除
+                      </Button>
+                    )}
+                  </Space>
                 }
                 style={{ marginBottom: 8 }}
               >

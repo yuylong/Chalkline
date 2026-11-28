@@ -460,10 +460,14 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 		}
 
 		// 材料落库（每节点每 kind 一份，替换即作废审批）。外部 provider 只落摘要。
+		// 同一类型落库成功即清掉本人草稿：草稿的使命到此结束，不影响他人的草稿。
 		for i, ref := range inRefs {
 			row := store.ArtifactRow{ID: s.newID("art"), InstanceID: li.Row.ID, Ref: summarizeRef(ref),
 				Snapshot: snapshots[i], ArchiveID: s.newID("artv")}
 			if err := store.ReplaceArtifact(ctx, q, row, replaced); err != nil {
+				return err
+			}
+			if err := store.DeleteArtifactDraft(ctx, q, li.Row.ID, nodeID, string(ref.Kind), actor.UserID); err != nil {
 				return err
 			}
 			toDistribute = append(toDistribute, artifactToDistribute{ID: row.ID, InstanceID: row.InstanceID, Ref: ref, NodeName: nodeName})
@@ -557,6 +561,10 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 		row := store.ArtifactRow{ID: s.newID("art"), InstanceID: li.Row.ID, Ref: summarizeRef(ref),
 			Snapshot: snap, ArchiveID: s.newID("artv")}
 		if err := store.ReplaceArtifact(ctx, q, row, reset); err != nil {
+			return err
+		}
+		// 补挂成功即清掉本人同类型草稿（草稿是写作台，材料生效后无需保留）。
+		if err := store.DeleteArtifactDraft(ctx, q, li.Row.ID, nodeID, string(ref.Kind), actor.UserID); err != nil {
 			return err
 		}
 		toDistribute = append(toDistribute, artifactToDistribute{ID: row.ID, InstanceID: row.InstanceID, Ref: ref, NodeName: nodeName})

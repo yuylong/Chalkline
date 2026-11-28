@@ -327,6 +327,21 @@ export interface ArtifactVersionView extends ArtifactRef {
   replacedBy?: string
 }
 
+/**
+ * 材料草稿（暂存）：长文档可先存、反复修改，想好再提交。
+ * 按人私有——GET 只返回本人草稿；不参与门禁判定，不出现在成果物列表。
+ */
+export interface ArtifactDraft {
+  nodeId: string
+  kind: string
+  provider: string
+  url?: string
+  externalId?: string
+  title?: string
+  content?: string
+  updatedAt: string
+}
+
 export interface GateResultView {
   passed: boolean
   approvals: number
