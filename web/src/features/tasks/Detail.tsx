@@ -301,8 +301,8 @@ export default function TaskDetailPage() {
               {
                 key: 'modules',
                 label: '关联模块',
-                children: t.modules.length
-                  ? t.modules.map((m) => (
+                children: (t.modules ?? []).length
+                  ? (t.modules ?? []).map((m) => (
                       <Tag key={m.id} style={{ marginInlineEnd: 4 }}>
                         {m.name}
                       </Tag>
@@ -492,7 +492,11 @@ export default function TaskDetailPage() {
           ) : undefined
         }
       >
-        <TaskTree key={taskQuery.dataUpdatedAt} roots={t.children} memberNames={memberNames} />
+        <TaskTree
+          key={taskQuery.dataUpdatedAt}
+          roots={t.children ?? []}
+          memberNames={memberNames}
+        />
       </Card>
 
       <Modal

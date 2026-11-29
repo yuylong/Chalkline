@@ -898,7 +898,11 @@ func (s *Service) GetTask(ctx context.Context, actor Actor, id string) (TaskDeta
 	if _, err := s.mustView(ctx, q, actor, t.ProductID); err != nil {
 		return TaskDetail{}, err
 	}
-	detail := TaskDetail{TaskView: s.viewTask(ctx, q, t)}
+	detail := TaskDetail{
+		TaskView: s.viewTask(ctx, q, t),
+		Children: []TaskView{},
+		Modules:  []ModuleView{},
+	}
 
 	children, err := store.ListChildren(ctx, q, id)
 	if err != nil {
