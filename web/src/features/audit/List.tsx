@@ -124,9 +124,9 @@ export default function AuditList() {
             {
               title: '载荷',
               dataIndex: 'payload',
-              render: (v: Record<string, unknown>) => (
+              render: (v: Record<string, unknown> | null | undefined) => (
                 <Typography.Text code style={{ fontSize: 12, wordBreak: 'break-all' }}>
-                  {Object.keys(v).length ? JSON.stringify(v) : '—'}
+                  {v && Object.keys(v).length ? JSON.stringify(v) : '—'}
                 </Typography.Text>
               ),
             },

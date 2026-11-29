@@ -20,13 +20,33 @@ type AuditLog struct {
 	Payload     map[string]any
 }
 
+func marshalAuditPayload(payload map[string]any) []byte {
+	if payload == nil {
+		payload = map[string]any{}
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return []byte(`{}`)
+	}
+	return data
+}
+
+func unmarshalAuditPayload(payload []byte) map[string]any {
+	result := map[string]any{}
+	if len(payload) == 0 {
+		return result
+	}
+	var value map[string]any
+	if err := json.Unmarshal(payload, &value); err != nil || value == nil {
+		return result
+	}
+	return value
+}
+
 // InsertAudit 在当前事务（q）内写审计。
 func InsertAudit(ctx context.Context, q Querier, log AuditLog) error {
-	payload, err := json.Marshal(log.Payload)
-	if err != nil {
-		payload = []byte(`{}`)
-	}
-	_, err = q.Exec(ctx,
+	payload := marshalAuditPayload(log.Payload)
+	_, err := q.Exec(ctx,
 		`INSERT INTO audit_logs (actor_id, action, subject_type, subject_id, payload)
 		 VALUES ($1, $2, $3, $4, $5)`,
 		log.ActorID, log.Action, log.SubjectType, log.SubjectID, payload)
@@ -134,9 +154,7 @@ func ListAuditLogs(ctx context.Context, q Querier, f AuditFilter) ([]AuditRow, e
 			&r.SubjectType, &r.SubjectID, &payload, &r.CreatedAt); err != nil {
 			return r, err
 		}
-		if len(payload) > 0 {
-			_ = json.Unmarshal(payload, &r.Payload)
-		}
+		r.Payload = unmarshalAuditPayload(payload)
 		return r, nil
 	}, args...)
 }

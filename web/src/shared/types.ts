@@ -411,7 +411,7 @@ export interface AuditLogView {
   action: string
   subjectType: string
   subjectId: string
-  payload: Record<string, unknown>
+  payload: Record<string, unknown> | null
   createdAt: string
 }
 

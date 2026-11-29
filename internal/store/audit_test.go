@@ -10,6 +10,20 @@ import (
 	"time"
 )
 
+func TestMarshalAuditPayloadNil(t *testing.T) {
+	payload := marshalAuditPayload(nil)
+	if string(payload) != "{}" {
+		t.Fatalf("nil payload 应归一化为 {}, 实际 %s", payload)
+	}
+}
+
+func TestUnmarshalAuditPayloadNull(t *testing.T) {
+	payload := unmarshalAuditPayload([]byte("null"))
+	if payload == nil || len(payload) != 0 {
+		t.Fatalf("null payload 应归一化为空对象，实际 %#v", payload)
+	}
+}
+
 func TestAuditWherePlaceholders(t *testing.T) {
 	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	f := AuditFilter{
