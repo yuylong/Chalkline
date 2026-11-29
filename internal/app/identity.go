@@ -324,6 +324,78 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id string, in Upd
 	return viewUser(u), nil
 }
 
+// UpdateProfileInput 是本人改个人属性入参：仅显示名与邮箱。
+// 用户名、角色、状态与认证来源不可自助修改（见 UpdateUser，admin 专属）。
+type UpdateProfileInput struct {
+	DisplayName string
+	Email       string
+}
+
+// UpdateProfile 修改本人显示名与邮箱；角色/状态/认证来源保持库内原值。
+func (s *Service) UpdateProfile(ctx context.Context, actor Actor, in UpdateProfileInput) (UserView, error) {
+	in.DisplayName = strings.TrimSpace(in.DisplayName)
+	if in.DisplayName == "" {
+		return UserView{}, Invalid("显示名不能为空")
+	}
+	if _, err := mail.ParseAddress(in.Email); err != nil {
+		return UserView{}, Invalid("邮箱 %q 非法", in.Email)
+	}
+	err := s.DB.WithTx(ctx, func(q store.Querier) error {
+		u, err := store.UserByID(ctx, q, actor.UserID)
+		if err != nil {
+			return wrapNotFound(err, "成员不存在")
+		}
+		if err := store.UpdateUser(ctx, q, u.ID, in.DisplayName, in.Email, u.Roles, u.Status, u.AuthSource); err != nil {
+			if store.IsDuplicate(err) {
+				return Invalid("邮箱已存在")
+			}
+			return err
+		}
+		return audit(ctx, q, actor, "user.update_profile", "user", u.ID,
+			map[string]any{"displayName": in.DisplayName, "email": in.Email})
+	})
+	if err != nil {
+		return UserView{}, err
+	}
+	u, err := store.UserByID(ctx, s.DB.Q(), actor.UserID)
+	if err != nil {
+		return UserView{}, err
+	}
+	return viewUser(u), nil
+}
+
+// minPasswordLen 是自助改密的最小长度（与建成员/重置密码表单一致）。
+const minPasswordLen = 8
+
+// ChangeOwnPassword 本人改密：须校验当前平台密码。
+// LDAP-only 成员的本地 hash 是随机占位，改密必须走目录服务，这里直接拒绝。
+func (s *Service) ChangeOwnPassword(ctx context.Context, actor Actor, currentPassword, newPassword string) error {
+	if len([]rune(newPassword)) < minPasswordLen {
+		return Invalid("新密码至少 %d 位", minPasswordLen)
+	}
+	u, err := store.UserByID(ctx, s.DB.Q(), actor.UserID)
+	if err != nil {
+		return wrapNotFound(err, "成员不存在")
+	}
+	if u.AuthSource == identity.AuthLDAP {
+		return Invalid("LDAP 认证成员的密码由目录服务管理，无法在平台修改")
+	}
+	ok, err := auth.VerifyPassword(currentPassword, u.PasswordHash)
+	if err != nil || !ok {
+		return Invalid("当前密码不正确")
+	}
+	hash, err := auth.HashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+	return s.DB.WithTx(ctx, func(q store.Querier) error {
+		if err := store.UpdateUserPassword(ctx, q, u.ID, hash); err != nil {
+			return wrapNotFound(err, "成员不存在")
+		}
+		return audit(ctx, q, actor, "user.change_password", "user", u.ID, nil)
+	})
+}
+
 // SetPassword 重置密码（admin 或本人）。
 func (s *Service) SetPassword(ctx context.Context, actor Actor, id, newPassword string) error {
 	if !actor.IsAdmin && actor.UserID != id {

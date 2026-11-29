@@ -67,6 +67,18 @@ export interface UpdateUserInput {
   authSource: string // local | ldap | both
 }
 
+/** 个人属性：本人仅可改显示名与邮箱（角色/状态/认证来源由 admin 调整）。 */
+export interface UpdateProfileInput {
+  displayName: string
+  email: string
+}
+
+/** 本人改密：当前平台密码 + 新密码。 */
+export interface ChangePasswordInput {
+  currentPassword: string
+  newPassword: string
+}
+
 // ---- catalog ----
 
 export interface ProductView {

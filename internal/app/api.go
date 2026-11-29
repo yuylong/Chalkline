@@ -25,7 +25,11 @@ type API interface {
 	ListUsers(ctx context.Context, actor Actor) ([]UserView, error)
 	GetUser(ctx context.Context, actor Actor, id string) (UserView, error)
 	UpdateUser(ctx context.Context, actor Actor, id string, in UpdateUserInput) (UserView, error)
+	// UpdateProfile 本人维护显示名与邮箱（角色/状态/认证来源不可自助修改）。
+	UpdateProfile(ctx context.Context, actor Actor, in UpdateProfileInput) (UserView, error)
 	SetPassword(ctx context.Context, actor Actor, id, newPassword string) error
+	// ChangeOwnPassword 本人改密：校验当前平台密码后覆写 hash。
+	ChangeOwnPassword(ctx context.Context, actor Actor, currentPassword, newPassword string) error
 
 	// catalog
 	CreateProduct(ctx context.Context, actor Actor, in CreateProductInput) (ProductView, error)

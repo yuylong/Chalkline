@@ -64,6 +64,8 @@ func NewRouter(d Deps) http.Handler {
 
 			// identity：PAT 与本人信息
 			g.Get("/auth/me", h.me)
+			g.Patch("/auth/me", h.updateProfile)
+			g.Post("/auth/me/password", h.changeOwnPassword)
 			g.Post("/auth/pat", h.createPAT)
 			g.Get("/auth/pats", h.listPATs)
 			g.Delete("/auth/pats/{id}", h.revokePAT)

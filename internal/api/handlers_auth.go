@@ -42,6 +42,55 @@ func (h *handlers) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
+type updateProfileReq struct {
+	DisplayName string `json:"displayName"`
+	Email       string `json:"email"`
+}
+
+func (h *handlers) updateProfile(w http.ResponseWriter, r *http.Request) {
+	actor, err := h.actor(r)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	var req updateProfileReq
+	if err := decode(r, &req); err != nil {
+		writeAppError(w, err)
+		return
+	}
+	view, err := h.svc().UpdateProfile(r.Context(), actor, app.UpdateProfileInput{
+		DisplayName: req.DisplayName, Email: req.Email,
+	})
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+type changePasswordReq struct {
+	CurrentPassword string `json:"currentPassword"`
+	NewPassword     string `json:"newPassword"`
+}
+
+func (h *handlers) changeOwnPassword(w http.ResponseWriter, r *http.Request) {
+	actor, err := h.actor(r)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	var req changePasswordReq
+	if err := decode(r, &req); err != nil {
+		writeAppError(w, err)
+		return
+	}
+	if err := h.svc().ChangeOwnPassword(r.Context(), actor, req.CurrentPassword, req.NewPassword); err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
 type createPATReq struct {
 	Name    string `json:"name"`
 	TTLDays int    `json:"ttlDays"`

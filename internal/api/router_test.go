@@ -27,6 +27,8 @@ type fakeAPI struct {
 	clearFn      func(ctx context.Context, actor app.Actor) error
 	delTaskFn    func(ctx context.Context, actor app.Actor, id string) error
 	updateUserFn func(ctx context.Context, actor app.Actor, id string, in app.UpdateUserInput) (app.UserView, error)
+	updateProfFn func(ctx context.Context, actor app.Actor, in app.UpdateProfileInput) (app.UserView, error)
+	changePwdFn  func(ctx context.Context, actor app.Actor, current, next string) error
 }
 
 func (f fakeAPI) Login(ctx context.Context, username, password string) (app.LoginResult, error) {
@@ -51,6 +53,14 @@ func (f fakeAPI) DeleteTask(ctx context.Context, actor app.Actor, id string) err
 
 func (f fakeAPI) UpdateUser(ctx context.Context, actor app.Actor, id string, in app.UpdateUserInput) (app.UserView, error) {
 	return f.updateUserFn(ctx, actor, id, in)
+}
+
+func (f fakeAPI) UpdateProfile(ctx context.Context, actor app.Actor, in app.UpdateProfileInput) (app.UserView, error) {
+	return f.updateProfFn(ctx, actor, in)
+}
+
+func (f fakeAPI) ChangeOwnPassword(ctx context.Context, actor app.Actor, current, next string) error {
+	return f.changePwdFn(ctx, actor, current, next)
 }
 
 func testDeps(loginFn func(context.Context, string, string) (app.LoginResult, error)) Deps {
@@ -211,6 +221,57 @@ func TestUpdateUserProfile(t *testing.T) {
 	rec = patch(`{"displayName":"张三","email":"zhang@example.com","roles":["dev"],"status":"bogus"}`)
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"INVALID_PARAMETER"`) {
 		t.Fatalf("非法状态应 422，实际 %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestSelfServiceIdentityEndpoints 验证本人维护属性与改密端点：actor 由鉴权链注入，
+// 属性透传显示名/邮箱，改密透传当前/新密码。
+func TestSelfServiceIdentityEndpoints(t *testing.T) {
+	var gotActor app.Actor
+	var profile app.UpdateProfileInput
+	var current, next string
+	d := testDeps(nil)
+	d.Svc = func() app.API {
+		return fakeAPI{
+			updateProfFn: func(_ context.Context, actor app.Actor, in app.UpdateProfileInput) (app.UserView, error) {
+				gotActor, profile = actor, in
+				return app.UserView{ID: actor.UserID, Username: "t", DisplayName: in.DisplayName, Email: in.Email}, nil
+			},
+			changePwdFn: func(_ context.Context, actor app.Actor, cur, nw string) error {
+				gotActor, current, next = actor, cur, nw
+				return nil
+			},
+		}
+	}
+	r := NewRouter(d)
+
+	call := func(method, path, body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(rec, req)
+		return rec
+	}
+
+	rec := call(http.MethodPatch, "/api/v1/auth/me", `{"displayName":"张三","email":"zhang@example.com"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("更新个人属性应 200，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if gotActor.UserID != "usr_1" || profile.DisplayName != "张三" || profile.Email != "zhang@example.com" {
+		t.Fatalf("个人属性未正确透传，实际 actor=%+v in=%+v", gotActor, profile)
+	}
+
+	rec = call(http.MethodPost, "/api/v1/auth/me/password", `{"currentPassword":"old-pw","newPassword":"new-pw-123"}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"ok"`) {
+		t.Fatalf("修改密码应 200，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if current != "old-pw" || next != "new-pw-123" {
+		t.Fatalf("改密参数未正确透传，实际 current=%q next=%q", current, next)
+	}
+
+	rec = call(http.MethodPost, "/api/v1/auth/me/password", `{bad-json`)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"INVALID_PARAMETER"`) {
+		t.Fatalf("非法请求体应 422，实际 %d %s", rec.Code, rec.Body.String())
 	}
 }
 

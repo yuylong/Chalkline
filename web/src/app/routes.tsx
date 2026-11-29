@@ -10,6 +10,8 @@ import AuditList from '../features/audit/List'
 import Login from '../features/auth/Login'
 import McpKeys from '../features/mcp/Keys'
 import MyCredentials from '../features/credentials/My'
+import Password from '../features/profile/Password'
+import Profile from '../features/profile/Profile'
 import ProviderConfigs from '../features/integrations/Providers'
 import CurrentIterationPage from '../features/iterations/Current'
 import IterationCurrentNode from '../features/iterations/CurrentNode'
@@ -50,6 +52,8 @@ export default function AppRoutes() {
           <Route path="/reviews" element={<ReviewQueue />} />
           <Route path="/mcpconfig" element={<McpKeys />} />
           <Route path="/credentials" element={<MyCredentials />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/password" element={<Password />} />
           <Route path="/audit" element={<AuditList />} />
           <Route path="/smtp" element={<SmtpConfig />} />
           <Route path="/ldap" element={<LdapConfig />} />

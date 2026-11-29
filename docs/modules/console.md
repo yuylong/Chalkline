@@ -29,6 +29,7 @@
 | `gates` | 门禁材料查看与提交、审批操作、成果物按步骤浏览（任务/迭代详情卡片 + 审批队列弹窗） | workflow |
 | `reviews` | 审批队列、审批历史 | workflow + identity |
 | `users` | 用户管理（admin）：成员列表、新建、改显示名/邮箱/角色/启禁用/认证来源（本地/LDAP/双认证）、重置密码 | identity |
+| `profile` | 个人属性与修改密码（右上角头像下拉，全员）：本人显示名/邮箱、当前密码 + 新密码 | identity |
 | `ldap` | LDAP 认证（admin）：服务器配置（地址/TLS/绑定账号/用户检索）、测试连接、测试用户登录 | identity |
 | `mcp` | MCP 接入（全员）：API Key（PAT）生成/吊销 + 只读连接信息 | identity |
 | `workflows` | 工作流模板：列表、YAML 编辑（新建/更新）、导入/导出、归档 | workflow |
@@ -37,6 +38,8 @@
 ### 导航结构
 
 左侧菜单顺序固定为：**当前迭代、审批** ｜ 分割线 ｜ **产品、审计、MCP 接入** ｜ 分割线 ｜ **用户管理、Provider 管理、工作流管理、邮箱配置、LDAP 认证、Webhook 订阅**（除工作流管理外后五项仅 admin 可见；MCP 接入对全员开放）。
+
+右上角头像下拉（全员）：**个人属性**（`/profile`，维护本人显示名与邮箱，用户名/角色/状态/认证来源只读）、**修改密码**（`/password`，当前密码 + 新密码；`ldap`-only 成员显示提示并隐藏表单）、**登出**。这两个页面不属于左侧菜单，进入时左侧不高亮任何菜单项。
 
 - **MCP 接入**（`/mcpconfig`，与 MCP 服务端点 `POST /mcp` 区分）：只读展示 MCP 连接信息（端点 `POST /mcp`、streamable HTTP、`Authorization: Bearer <API Key>`，端点按当前 origin 拼接）；API Key（PAT）可生成多个、仅本人可见（后端按 actor 过滤），明文只在签发时展示一次，支持吊销。
 
