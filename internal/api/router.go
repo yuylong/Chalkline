@@ -146,6 +146,8 @@ func NewRouter(d Deps) http.Handler {
 			g.Post("/iterations/{id}/steps/start", h.iterationStartStep)
 			g.Post("/iterations/{id}/steps/submit", h.iterationSubmitStep)
 			g.Post("/iterations/{id}/steps/review", h.iterationReviewStep)
+			// 补挂材料：任务与迭代同构（awaiting_review 期间替换即产生新版本并重置审批）。
+			g.Post("/iterations/{id}/artifacts", h.iterationAttachArtifact)
 			g.Get("/iterations/{id}/next-action", h.iterationNextAction)
 
 			// identity：用户管理（admin）

@@ -304,18 +304,16 @@ export function CurrentNodeDetail({
           {node.status === 'awaiting_review' && (
             <Space direction="vertical" size={12} style={{ width: '100%' }}>
               <ReviewActions scope={scope} workItemId={workItemId} nodeId={node.id} onDone={onDone} />
-              {scope === 'task' && (
-                <ArtifactSubmitForm
-                  scope={scope}
-                  workItemId={workItemId}
-                  nodeId={node.id}
-                  mode="attach"
-                  nodeTitle={node.name}
-                  artifacts={artifacts}
-                  memberNames={memberNames}
-                  onDone={onDone}
-                />
-              )}
+              <ArtifactSubmitForm
+                scope={scope}
+                workItemId={workItemId}
+                nodeId={node.id}
+                mode="attach"
+                nodeTitle={node.name}
+                artifacts={artifacts}
+                memberNames={memberNames}
+                onDone={onDone}
+              />
             </Space>
           )}
           {node.status === 'passed' && (

@@ -16,6 +16,7 @@ import (
 	"github.com/yuylong/Chalkline/internal/app"
 	"github.com/yuylong/Chalkline/internal/auth"
 	"github.com/yuylong/Chalkline/internal/domain/identity"
+	"github.com/yuylong/Chalkline/internal/domain/workitem"
 	"github.com/yuylong/Chalkline/internal/platform"
 )
 
@@ -29,6 +30,7 @@ type fakeAPI struct {
 	updateUserFn func(ctx context.Context, actor app.Actor, id string, in app.UpdateUserInput) (app.UserView, error)
 	updateProfFn func(ctx context.Context, actor app.Actor, in app.UpdateProfileInput) (app.UserView, error)
 	changePwdFn  func(ctx context.Context, actor app.Actor, current, next string) error
+	attachFn     func(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID string, in app.ArtifactInput) (app.NodeOpResult, error)
 }
 
 func (f fakeAPI) Login(ctx context.Context, username, password string) (app.LoginResult, error) {
@@ -61,6 +63,10 @@ func (f fakeAPI) UpdateProfile(ctx context.Context, actor app.Actor, in app.Upda
 
 func (f fakeAPI) ChangeOwnPassword(ctx context.Context, actor app.Actor, current, next string) error {
 	return f.changePwdFn(ctx, actor, current, next)
+}
+
+func (f fakeAPI) AttachArtifact(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID string, in app.ArtifactInput) (app.NodeOpResult, error) {
+	return f.attachFn(ctx, actor, wtype, workItemID, nodeID, in)
 }
 
 func testDeps(loginFn func(context.Context, string, string) (app.LoginResult, error)) Deps {
@@ -415,6 +421,66 @@ func TestDeleteTaskEndpoint(t *testing.T) {
 	rec = del("/api/v1/tasks/tsk_missing")
 	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `"NOT_FOUND"`) {
 		t.Fatalf("不存在应 404，实际 %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestAttachArtifactEndpoint 验证补挂材料端点：任务与迭代同构，scope 透传给 app 层，
+// app 错误按统一包络映射（404 不可见 / 409 状态不允许）。
+func TestAttachArtifactEndpoint(t *testing.T) {
+	type call struct {
+		scope      workitem.Scope
+		workItemID string
+		nodeID     string
+		kind       string
+		content    string
+	}
+	var calls []call
+
+	d := testDeps(nil)
+	d.Svc = func() app.API {
+		return fakeAPI{attachFn: func(_ context.Context, _ app.Actor, wtype workitem.Scope, workItemID, nodeID string, in app.ArtifactInput) (app.NodeOpResult, error) {
+			switch workItemID {
+			case "gone":
+				return app.NodeOpResult{}, app.NotFound("迭代不存在或不可见")
+			case "passed":
+				return app.NodeOpResult{}, &app.Error{Status: http.StatusConflict, Code: "INVALID_TRANSITION", Message: "节点已通过，不可再补挂材料"}
+			}
+			calls = append(calls, call{scope: wtype, workItemID: workItemID, nodeID: nodeID, kind: in.Kind, content: in.Content})
+			return app.NodeOpResult{Node: app.NodeStateView{ID: nodeID, Status: string(workitem.StatusAwaitingReview)}}, nil
+		}}
+	}
+	r := NewRouter(d)
+
+	post := func(path string) *httptest.ResponseRecorder {
+		body := `{"nodeId":"planning","artifact":{"kind":"spec","provider":"inline","content":"v2"}}`
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(rec, req)
+		return rec
+	}
+
+	for _, path := range []string{"/api/v1/tasks/tsk_1/artifacts", "/api/v1/iterations/itr_1/artifacts"} {
+		if rec := post(path); rec.Code != http.StatusOK {
+			t.Fatalf("%s 应 200，实际 %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	if len(calls) != 2 {
+		t.Fatalf("应调用两次 AttachArtifact，实际 %d", len(calls))
+	}
+	if calls[0].scope != workitem.ScopeTask || calls[1].scope != workitem.ScopeIteration {
+		t.Fatalf("scope 应分别为 task / iteration，实际 %v / %v", calls[0].scope, calls[1].scope)
+	}
+	if calls[1].workItemID != "itr_1" || calls[1].nodeID != "planning" ||
+		calls[1].kind != "spec" || calls[1].content != "v2" {
+		t.Fatalf("迭代补挂入参未透传：%+v", calls[1])
+	}
+
+	if rec := post("/api/v1/iterations/gone/artifacts"); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `"NOT_FOUND"`) {
+		t.Fatalf("不可见迭代应 404，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := post("/api/v1/iterations/passed/artifacts"); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"INVALID_TRANSITION"`) {
+		t.Fatalf("不可补挂状态应 409 INVALID_TRANSITION，实际 %d %s", rec.Code, rec.Body.String())
 	}
 }
 

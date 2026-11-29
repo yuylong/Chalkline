@@ -46,6 +46,7 @@ REST（M1，部分与 planning 共用路径）：
 | `POST /api/v1/workflows/{id}/archive` | 软删 |
 | `GET /api/v1/tasks/{id}/workflow` | 本实例各节点状态 + 模板定义 |
 | `GET /api/v1/reviews/pending` | 待我审批的门禁（评审人视角） |
+| `POST /api/v1/{tasks\|iterations}/{id}/artifacts` | 补挂材料（任务与迭代同构）：提交前补充，或 `awaiting_review` 期间替换成新版本——替换已评审材料即作废旧审批、旧版归档到 `artifact_versions` |
 
 MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `review_step` / `get_workflow` / `list_workflows` / `get_pending_reviews`（契约见 [mcp.md](../domain/mcp.md)）。
 

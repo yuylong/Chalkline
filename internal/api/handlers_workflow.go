@@ -311,6 +311,15 @@ type attachArtifactReq struct {
 }
 
 func (h *handlers) taskAttachArtifact(w http.ResponseWriter, r *http.Request) {
+	h.attachArtifact(w, r, workitem.ScopeTask)
+}
+
+func (h *handlers) iterationAttachArtifact(w http.ResponseWriter, r *http.Request) {
+	h.attachArtifact(w, r, workitem.ScopeIteration)
+}
+
+// attachArtifact 任务与迭代同构：提交前补充材料，或 awaiting_review 期间替换成新版本。
+func (h *handlers) attachArtifact(w http.ResponseWriter, r *http.Request, wtype workitem.Scope) {
 	actor, err := h.actor(r)
 	if err != nil {
 		writeAppError(w, err)
@@ -321,7 +330,7 @@ func (h *handlers) taskAttachArtifact(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, err)
 		return
 	}
-	res, err := h.svc().AttachArtifact(r.Context(), actor, workitem.ScopeTask, pathParam(r, "id"),
+	res, err := h.svc().AttachArtifact(r.Context(), actor, wtype, pathParam(r, "id"),
 		req.NodeID, app.ArtifactInput(req.Artifact))
 	if err != nil {
 		writeAppError(w, err)

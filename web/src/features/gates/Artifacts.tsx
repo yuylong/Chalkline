@@ -318,7 +318,7 @@ interface SubmitFormProps {
   workItemId: string
   nodeId: string
   nodeTitle: string
-  /** submit：随节点提交（含说明与材料）；attach：单独补挂材料（仅任务）。 */
+  /** submit：随节点提交（含说明与材料）；attach：单独补挂材料（提交前补充或评审期间替换版本）。 */
   mode: 'submit' | 'attach'
   /** 该工作项当前生效的材料：用于提示「提交会替换谁的材料」（同类型仅一份）。 */
   artifacts?: ArtifactRef[]
@@ -649,7 +649,7 @@ export function ArtifactSubmitForm({
     setBusy(true)
     try {
       if (mode === 'attach') {
-        await apiPost<NodeOpResult>(`/tasks/${workItemId}/artifacts`, {
+        await apiPost<NodeOpResult>(`/${scope}s/${workItemId}/artifacts`, {
           nodeId,
           artifact: values as ArtifactFormValues,
         })
