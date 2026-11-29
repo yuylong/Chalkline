@@ -102,6 +102,9 @@ func NewRouter(d Deps) http.Handler {
 			g.Get("/tasks/{id}", h.getTask)
 			g.Patch("/tasks/{id}", h.updateTask)
 			g.Delete("/tasks/{id}", h.deleteTask)
+			g.Post("/tasks/{id}/promote", h.promoteTask)
+			g.Post("/tasks/{id}/cancel-request", h.requestTaskCancel)
+			g.Post("/tasks/{id}/cancel-review", h.reviewTaskCancel)
 			g.Post("/tasks/{id}/children", h.decomposeTask)
 			g.Post("/tasks/{id}/modules", h.linkModule)
 

@@ -33,14 +33,17 @@ type notifyAudience struct {
 
 // notifyAudiences 是事件 → 相关用户映射（与 notify 包可发邮件的事件集合一致）。
 var notifyAudiences = map[string]notifyAudience{
-	"node.ready":       {Responsible: true},
-	"node.passed":      {Responsible: true, Owners: true},
-	"node.rejected":    {Responsible: true, Owners: true},
-	"gate.pending":     {Responsible: true, Reviewers: true},
-	"gate.overdue":     {Responsible: true, Reviewers: true},
-	"gate.escalated":   {Responsible: true, Reviewers: true, Owners: true, Admins: true},
-	"task.assigned":    {Responsible: true},
-	"iteration.closed": {Responsible: true, Owners: true, IterationAssignees: true},
+	"node.ready":            {Responsible: true},
+	"node.passed":           {Responsible: true, Owners: true},
+	"node.rejected":          {Responsible: true, Owners: true},
+	"gate.pending":           {Responsible: true, Reviewers: true},
+	"gate.overdue":           {Responsible: true, Reviewers: true},
+	"gate.escalated":         {Responsible: true, Reviewers: true, Owners: true, Admins: true},
+	"task.assigned":          {Responsible: true},
+	"task.cancel_requested":  {Responsible: true, Owners: true},
+	"task.cancelled":         {Responsible: true, Owners: true},
+	"task.cancel_rejected":   {Responsible: true},
+	"iteration.closed":       {Responsible: true, Owners: true, IterationAssignees: true},
 }
 
 // NotifyRecipients 按事件解析邮件收件人邮箱；空结果表示没有相关用户。

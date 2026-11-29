@@ -26,11 +26,18 @@
 
 ## 任务拆解
 
-- 只有 `allows_task_kinds` 白名单包含该类型的节点能建任务：默认「任务拆解」全类型、「研发」`[dev, bug]`、「测试设计」`[test]`、「测评」`[bug]`。
+- **正式任务**只能建在 `allows_task_kinds` 白名单包含该类型的节点：默认「任务拆解」全类型、「研发」`[dev, bug]`、「测试设计」`[test]`、「测评」`[bug]`。
+- 阶段未到但想先记录规划：用 `chalkline_create_task(draft=true)` 建**草稿**（不占编号、不进流程）；等走到允许节点再用 `chalkline_promote_task` 转正（整棵草稿树一并转正）。草稿可随意删除。
 - 一级任务 `CHK-12`，二级 `CHK-12.3`，最多到三级；**不能跨迭代拆**，父子关系不可改。
 - 二/三级子任务是纯开发拆解（实现切片），测试设计/测试执行在一级任务上做。
-- 拆解用 `chalkline_decompose_task` 批量创建，父任务负责人负责收口。
-- 父任务终态要等所有子任务 `done`，叶子任务才是真正执行单元。
+- 拆解用 `chalkline_decompose_task` 批量创建，父任务负责人负责收口；草稿父任务拆出的子任务一律是草稿。
+- 父任务终态要等所有子任务终结（`done` 或经中止 `cancelled`），叶子任务才是真正执行单元。
+
+## 任务终止
+
+- **正式任务不可删除**。要终止须发起中止：`chalkline_request_task_cancel(taskId, reason)`（理由必填）→ 由产品 owner / pm / admin 用 `chalkline_review_task_cancel` 审批。
+- 批准后任务状态为 `cancelled`（节点状态保留，历史留痕）；驳回必填理由，可修正后重新发起。
+- 同一任务同时只能有一条待审批的中止请求（409 `CANCEL_REQUEST_PENDING`）；草稿任务直接删除即可，无需中止。
 
 ## 缺陷（bug）
 

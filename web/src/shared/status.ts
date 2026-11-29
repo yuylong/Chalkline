@@ -14,6 +14,7 @@ export const nodeStatusMeta: Record<string, { label: string; color: string }> = 
 export const ACTIONABLE_STATUSES = new Set(['ready', 'in_progress', 'awaiting_review', 'rejected'])
 
 export const taskStatusMeta: Record<string, { label: string; color: string }> = {
+  draft: { label: '草稿', color: 'warning' },
   open: { label: '未终结', color: 'processing' },
   done: { label: '已完成', color: 'success' },
   cancelled: { label: '已取消', color: 'default' },

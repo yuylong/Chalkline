@@ -12,6 +12,7 @@ import {
   Progress,
   Select,
   Space,
+  Switch,
   Tag,
   TreeSelect,
   Typography,
@@ -148,9 +149,10 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         assigneeId: v.assigneeId ?? '',
         moduleIds: v.moduleIds ?? [],
         workflowId: v.workflowId ?? '',
+        draft: v.draft ?? false,
       }),
-    onSuccess: () => {
-      message.success('任务已创建')
+    onSuccess: (res) => {
+      message.success(res.draft ? '草稿任务已创建（转正后才取号并进入流程）' : '任务已创建')
       setTaskOpen(false)
       taskForm.resetFields()
       queryClient.invalidateQueries({ queryKey: ['tasks', id] })
@@ -159,14 +161,17 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
     onError: (err: Error) => message.error(err.message),
   })
 
-  // 逐任务取实例视图（泳道归类与燃尽时间戳共用，键与任务详情页一致）。
+  // 逐任务取实例视图（泳道归类与燃尽时间戳共用，键与任务详情页一致）；
+  // 草稿无工作流实例，跳过查询。
   const wfQueries = useQueries({
     queries: tasks.map((t) => ({
       queryKey: ['task-workflow', t.id],
       queryFn: () => apiGet<InstanceView>(`/tasks/${t.id}/workflow`),
+      enabled: !t.draft,
     })),
   })
-  const wfLoading = wfQueries.some((q) => q.isPending)
+  // 草稿无实例视图（查询被禁用，isPending 恒为 true），用 isLoading 判定真正在拉取。
+  const wfLoading = wfQueries.some((q) => q.isLoading)
   const wfMap = new Map<string, InstanceView | undefined>()
   tasks.forEach((t, i) => wfMap.set(t.id, wfQueries[i].data))
   const memberNames = memberNameMap(membersQuery.data?.items ?? [])
@@ -353,9 +358,13 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
             name="title"
             label="标题"
             rules={[{ required: true, message: '请输入标题' }]}
-            extra="仅当前阶段 allows_task_kinds 白名单包含所选类型时可创建；缺陷（bug）只能作为一级任务"
+            extra="不勾选「创建为草稿」时，仅当前阶段 allows_task_kinds 白名单包含所选类型可创建；缺陷（bug）只能作为一级任务"
           >
             <Input />
+          </Form.Item>
+          <Form.Item name="draft" label="创建为草稿" valuePropName="checked" initialValue={false}
+            extra="草稿不占任务编号、不进入流程；等迭代走到允许该类型的阶段再「转正」">
+            <Switch checkedChildren="草稿" unCheckedChildren="正式" />
           </Form.Item>
           <Form.Item name="description" label="描述（可选）">
             <Input.TextArea rows={2} />

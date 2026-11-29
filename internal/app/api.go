@@ -62,6 +62,12 @@ type API interface {
 	ClearCurrentIteration(ctx context.Context, actor Actor) error
 	CreateTask(ctx context.Context, actor Actor, in CreateTaskInput) (TaskView, error)
 	DecomposeTask(ctx context.Context, actor Actor, parentTaskID string, children []CreateTaskInput) ([]TaskView, error)
+	// PromoteTask 草稿转正：整棵草稿树一并转正（当前阶段须允许子树内全部类型）。
+	PromoteTask(ctx context.Context, actor Actor, taskID string) ([]TaskView, error)
+	// RequestTaskCancel 发起中止请求（理由必填；同一任务同时至多一条待审批）。
+	RequestTaskCancel(ctx context.Context, actor Actor, taskID, reason string) (TaskCancelRequestView, error)
+	// ReviewTaskCancel 审批中止请求（owner / pm / admin；reject 必填理由）。
+	ReviewTaskCancel(ctx context.Context, actor Actor, taskID string, in TaskCancelReviewInput) (TaskCancelRequestView, error)
 	GetTask(ctx context.Context, actor Actor, id string) (TaskDetail, error)
 	// GetArtifact 读取节点当前生效的材料（inline 含正文；外部 provider 只回引用与快照）。
 	GetArtifact(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID, kind string) (ArtifactView, error)

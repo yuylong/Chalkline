@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | 定义解析与 Normalize | `internal/workflow/definition.go` | ✅ 已测 |
 | DAG 校验（环/可达性/终态/边引用/多终态 outcome） | `validate.go` | ✅ 已测 |
-| 状态机与门禁裁决（Start/Submit/Review/Evaluate） | `engine.go` | ✅ 已测 |
+| 状态机与门禁裁决（Start/Submit/Review/Cancel/Evaluate） | `engine.go` | ✅ 已测 |
 | 并行 fork/AND 汇合、单支驳回不连坐 | `engine.go` | ✅ 已测 |
 | 驳回重提保留累计审批、同评审人最近决策为准 | `engine.go` | ✅ 已测 |
 | 乐观锁版本控制、`STATE_CONFLICT` | `engine.go` | ✅ 已测 |
@@ -32,7 +32,7 @@
 
 Go（被 app 调用，已存在或 M1 新增）：
 
-- 引擎：`NewInstance` / `Start` / `Submit` / `Review` / `Evaluate` / `NextAction` / `State` / `Progress` / `Terminal`（M0 已有）。
+- 引擎：`NewInstance` / `Start` / `Submit` / `Review` / `Cancel` / `Evaluate` / `NextAction` / `State` / `Progress` / `Terminal`（M0 已有；`Cancel` 为实例级中止，见 [workflow.md](../domain/workflow.md)「中止」）。
 - 模板：`LoadBuiltins` / `ParseYAML`（M0 已有）；M1 新增仓储 `ListWorkflows` / `GetWorkflow` / `CreateWorkflow` / `UpdateWorkflow`（升版本）/ `ArchiveWorkflow`。
 - 实例：M1 新增仓储 `LoadInstance` / `SaveInstance`（含节点状态、审批、材料）。
 

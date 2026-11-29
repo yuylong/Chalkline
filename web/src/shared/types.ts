@@ -248,14 +248,31 @@ export interface TaskView {
   kind: string
   assigneeId?: string
   priority: string
-  status: string // open | done | cancelled（终态投影）
+  status: string // draft | open | done | cancelled（终态投影；draft 为 is_draft 投影）
   workflowId: string
+  /** 草稿任务：无编号（转正时才取号）、无工作流实例；可随意删除。 */
+  draft: boolean
 }
 
 export interface TaskDetail extends TaskView {
   children: TaskView[]
   modules: ModuleView[]
   workflow?: InstanceView
+  /** 最近一条中止请求（正式任务；无则空）。 */
+  cancelRequest?: CancelRequestView
+}
+
+/** 任务中止请求：请求 → owner / pm / admin 审批 → 引擎置位 cancelled。 */
+export interface CancelRequestView {
+  id: string
+  taskId: string
+  reason: string
+  requestedBy: string
+  status: string // pending | approved | rejected
+  decidedBy?: string
+  comment?: string
+  decidedAt?: string
+  createdAt: string
 }
 
 // ---- workflow ----
@@ -599,4 +616,6 @@ export interface CreateTaskInput {
   moduleIds?: string[]
   workflowId?: string
   parentTaskId?: string
+  /** 建为草稿：任意阶段可建，转正时才取号与实例化。 */
+  draft?: boolean
 }

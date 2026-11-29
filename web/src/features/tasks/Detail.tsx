@@ -2,6 +2,7 @@
 // 审批时间线、子任务树 + 拆解表单。所有写操作以响应为准，失败即提示。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  Alert,
   App,
   Button,
   Card,
@@ -36,6 +37,7 @@ import {
 import { BlockerList, DetailError, PageLoading } from '../../shared/ui'
 import type {
   Blocker,
+  CancelRequestView,
   CreateTaskInput,
   ListEnvelope,
   MemberView,
@@ -58,9 +60,11 @@ export default function TaskDetailPage() {
     queryKey: ['task', id],
     queryFn: () => apiGet<TaskDetail>(`/tasks/${id}`),
   })
+  // 草稿无工作流实例，没有「下一步」。
   const nextQuery = useQuery({
     queryKey: ['next-action', 'task', id],
     queryFn: () => apiGet<NextActionReport>(`/tasks/${id}/next-action`),
+    enabled: taskQuery.data != null && !taskQuery.data.draft,
   })
 
   const productId = taskQuery.data?.productId ?? ''
@@ -118,6 +122,44 @@ export default function TaskDetailPage() {
     onError: (err: Error) => message.error(err.message),
   })
 
+  // ---- 转正（草稿） ----
+  const promoteMut = useMutation({
+    mutationFn: () => apiPost<{ items: TaskView[] }>(`/tasks/${id}/promote`, {}),
+    onSuccess: (res) => {
+      message.success(`已转正 ${res.items.length} 个任务（编号已分配，进入正式流程）`)
+      invalidate()
+    },
+    onError: (err: Error) => message.error(err.message),
+  })
+
+  // ---- 中止（正式任务的唯一终止出口） ----
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [cancelForm] = Form.useForm<{ reason: string }>()
+  const requestCancelMut = useMutation({
+    mutationFn: (v: { reason: string }) =>
+      apiPost<CancelRequestView>(`/tasks/${id}/cancel-request`, { reason: v.reason }),
+    onSuccess: () => {
+      message.success('中止请求已提交，等待产品 owner / pm 审批')
+      setCancelOpen(false)
+      cancelForm.resetFields()
+      invalidate()
+    },
+    onError: (err: Error) => message.error(err.message),
+  })
+  const [rejectOpen, setRejectOpen] = useState(false)
+  const [rejectForm] = Form.useForm<{ comment: string }>()
+  const reviewCancelMut = useMutation({
+    mutationFn: (v: { decision: string; comment?: string }) =>
+      apiPost<CancelRequestView>(`/tasks/${id}/cancel-review`, v),
+    onSuccess: (res) => {
+      message.success(res.status === 'approved' ? '已批准中止，任务转为已取消' : '已驳回中止请求')
+      setRejectOpen(false)
+      rejectForm.resetFields()
+      invalidate()
+    },
+    onError: (err: Error) => message.error(err.message),
+  })
+
   // ---- 编辑 / 删除 ----
   const [editOpen, setEditOpen] = useState(false)
   const [editForm] = Form.useForm<{
@@ -162,12 +204,25 @@ export default function TaskDetailPage() {
     nextQuery.data?.nextActions.find((a) => a.nodeId === nodeId)?.blockers
   const approvals = t.workflow?.approvals
   const assignee = t.assigneeId ? memberNameOf(memberNames, t.assigneeId) : '未指派'
+  const cancelReq = t.cancelRequest
+  const terminal = t.status === 'done' || t.status === 'cancelled'
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <Card
         extra={
           <Space>
+            {t.draft && (
+              <Popconfirm
+                title="转正为正式任务？"
+                description="整棵草稿子树一并转正；当前阶段须允许子树内全部任务类型"
+                onConfirm={() => promoteMut.mutate()}
+              >
+                <Button size="small" type="primary" loading={promoteMut.isPending}>
+                  转正
+                </Button>
+              </Popconfirm>
+            )}
             <Button
               size="small"
               onClick={() => {
@@ -182,22 +237,28 @@ export default function TaskDetailPage() {
             >
               编辑
             </Button>
-            <Popconfirm
-              title="确认删除该任务？"
-              description="仅未终结且无子任务的任务可删除"
-              onConfirm={() => deleteMut.mutate()}
-            >
-              <Button size="small" danger loading={deleteMut.isPending}>
-                删除
+            {t.draft ? (
+              <Popconfirm
+                title="确认删除该草稿？"
+                description="草稿可随意删除，整棵草稿子树一并删除"
+                onConfirm={() => deleteMut.mutate()}
+              >
+                <Button size="small" danger loading={deleteMut.isPending}>
+                  删除
+                </Button>
+              </Popconfirm>
+            ) : !terminal ? (
+              <Button size="small" danger onClick={() => setCancelOpen(true)}>
+                中止
               </Button>
-            </Popconfirm>
+            ) : undefined}
           </Space>
         }
       >
         <Space direction="vertical" size={6} style={{ width: '100%' }}>
           <Space wrap>
             <Typography.Title level={4} style={{ margin: 0 }}>
-              {t.number} {t.title}
+              {t.draft ? '草稿任务' : `${t.number}`} {t.title}
             </Typography.Title>
             <Tag color={taskStatusMeta[t.status]?.color}>
               {taskStatusMeta[t.status]?.label ?? t.status}
@@ -255,11 +316,59 @@ export default function TaskDetailPage() {
               {t.description}
             </Typography.Paragraph>
           )}
+          {t.draft && (
+            <Alert
+              type="warning"
+              showIcon
+              message="草稿任务"
+              description="草稿不占任务编号、未进入工作流；在迭代允许该类型的阶段「转正」后才开始执行。草稿可随意删除（整棵草稿子树一并删除）。"
+            />
+          )}
+          {!t.draft && cancelReq && (
+            <Alert
+              type={cancelReq.status === 'pending' ? 'warning' : cancelReq.status === 'approved' ? 'error' : 'info'}
+              showIcon
+              message={
+                cancelReq.status === 'pending'
+                  ? '中止请求待审批'
+                  : cancelReq.status === 'approved'
+                    ? '任务已经审批中止'
+                    : '中止请求已被驳回'
+              }
+              description={
+                <div>
+                  <div>理由：{cancelReq.reason}</div>
+                  {cancelReq.status === 'rejected' && cancelReq.comment && (
+                    <div>驳回意见：{cancelReq.comment}</div>
+                  )}
+                  {cancelReq.status === 'pending' && (
+                    <Space style={{ marginTop: 8 }}>
+                      <Button
+                        size="small"
+                        type="primary"
+                        loading={reviewCancelMut.isPending}
+                        onClick={() => reviewCancelMut.mutate({ decision: 'approve' })}
+                      >
+                        批准中止
+                      </Button>
+                      <Button size="small" danger onClick={() => setRejectOpen(true)}>
+                        驳回
+                      </Button>
+                    </Space>
+                  )}
+                </div>
+              }
+            />
+          )}
         </Space>
       </Card>
 
       <Card title="节点状态与操作">
-        {nodes.length === 0 ? (
+        {t.draft ? (
+          <Typography.Text type="secondary">
+            草稿未实例化任务流；转正后此处显示节点推进与门禁操作。
+          </Typography.Text>
+        ) : nodes.length === 0 ? (
           <Typography.Text type="secondary">未加载到任务流实例。</Typography.Text>
         ) : (
           nodes.map((n) => {
@@ -332,42 +441,46 @@ export default function TaskDetailPage() {
         )}
       </Card>
 
-      <Card title="成果物（按步骤组织）">
-        <ArtifactBrowser
-          artifacts={t.workflow?.artifacts}
-          nodes={t.workflow?.nodes}
-          memberNames={memberNames}
-        />
-      </Card>
-
-      <Card title="审批时间线">
-        {approvals && approvals.length > 0 ? (
-          <Timeline
-            items={approvals.map((a, i) => ({
-              key: `${a.reviewerId}-${i}`,
-              color: a.decision === 'approve' ? 'green' : 'red',
-              children: (
-                <div>
-                  <Space>
-                    <Typography.Text strong>
-                      {memberNameOf(memberNames, a.reviewerId)}
-                    </Typography.Text>
-                    <Tag color={a.decision === 'approve' ? 'green' : 'red'}>
-                      {a.decision === 'approve' ? '通过' : '驳回'}
-                    </Tag>
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {fmtTime(a.createdAt)}
-                    </Typography.Text>
-                  </Space>
-                  {a.comment && <div>{a.comment}</div>}
-                </div>
-              ),
-            }))}
+      {!t.draft && (
+        <Card title="成果物（按步骤组织）">
+          <ArtifactBrowser
+            artifacts={t.workflow?.artifacts}
+            nodes={t.workflow?.nodes}
+            memberNames={memberNames}
           />
-        ) : (
-          <Typography.Text type="secondary">暂无审批记录。</Typography.Text>
-        )}
-      </Card>
+        </Card>
+      )}
+
+      {!t.draft && (
+        <Card title="审批时间线">
+          {approvals && approvals.length > 0 ? (
+            <Timeline
+              items={approvals.map((a, i) => ({
+                key: `${a.reviewerId}-${i}`,
+                color: a.decision === 'approve' ? 'green' : 'red',
+                children: (
+                  <div>
+                    <Space>
+                      <Typography.Text strong>
+                        {memberNameOf(memberNames, a.reviewerId)}
+                      </Typography.Text>
+                      <Tag color={a.decision === 'approve' ? 'green' : 'red'}>
+                        {a.decision === 'approve' ? '通过' : '驳回'}
+                      </Tag>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        {fmtTime(a.createdAt)}
+                      </Typography.Text>
+                    </Space>
+                    {a.comment && <div>{a.comment}</div>}
+                  </div>
+                ),
+              }))}
+            />
+          ) : (
+            <Typography.Text type="secondary">暂无审批记录。</Typography.Text>
+          )}
+        </Card>
+      )}
 
       <Card
         title="子任务"
@@ -462,6 +575,57 @@ export default function TaskDetailPage() {
               </>
             )}
           </Form.List>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="发起中止请求"
+        open={cancelOpen}
+        onCancel={() => setCancelOpen(false)}
+        confirmLoading={requestCancelMut.isPending}
+        onOk={() => cancelForm.submit()}
+        destroyOnHidden
+      >
+        <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>
+          正式任务不可删除；中止是唯一的终止出口。请求提交后由产品 owner / pm 审批，
+          批准后任务转为「已取消」，历史与留痕完整保留。
+        </Typography.Paragraph>
+        <Form
+          form={cancelForm}
+          layout="vertical"
+          onFinish={(v: { reason: string }) => requestCancelMut.mutate(v)}
+        >
+          <Form.Item
+            name="reason"
+            label="中止理由"
+            rules={[{ required: true, message: '请填写中止理由（审批与审计留痕依据）' }]}
+          >
+            <Input.TextArea rows={3} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="驳回中止请求"
+        open={rejectOpen}
+        onCancel={() => setRejectOpen(false)}
+        confirmLoading={reviewCancelMut.isPending}
+        onOk={() => rejectForm.submit()}
+        destroyOnHidden
+      >
+        <Form
+          form={rejectForm}
+          layout="vertical"
+          onFinish={(v: { comment: string }) => reviewCancelMut.mutate({ decision: 'reject', comment: v.comment })}
+          style={{ marginTop: 16 }}
+        >
+          <Form.Item
+            name="comment"
+            label="驳回理由"
+            rules={[{ required: true, message: '驳回必须填写理由' }]}
+          >
+            <Input.TextArea rows={3} />
+          </Form.Item>
         </Form>
       </Modal>
 

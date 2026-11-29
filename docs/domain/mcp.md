@@ -46,9 +46,12 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_create_iteration` | 建迭代（一条新生命周期），指定模板与 `providers`（成果物必选且唯一，流程记录可选，代码库可选可多个） | pm |
 | `chalkline_set_iteration_providers` | 整组替换迭代 provider 绑定（结构配置；已提交成果物后 `409 PROVIDERS_LOCKED`） | pm / 产品 owner |
 | `chalkline_set_iteration_provider_credential` | 轮换 provider 写权限凭据（token / 用户名密码；加密落库、永不回显；**不受冻结限制**） | pm / 产品 owner |
-| `chalkline_create_task` | 建任务：`kind`（`bug` 只能作为一级任务）、父任务、多个模块，返回分配的多级编号 | pm / admin |
-| `chalkline_decompose_task` | 拆解为子任务（批量），返回 `CHK-12.3` 形式的编号 | 任务负责人 / pm |
+| `chalkline_create_task` | 建任务：`kind`（`bug` 只能作为一级任务）、父任务、多个模块，返回分配的多级编号；`draft=true` 任意阶段可建草稿（不占编号、无工作流实例，转正后才取号） | pm / admin |
+| `chalkline_decompose_task` | 拆解为子任务（批量），返回 `CHK-12.3` 形式的编号；草稿父任务拆出的子任务一律是草稿 | 任务负责人 / pm |
+| `chalkline_promote_task` | 草稿转正：对草稿链顶端的草稿调用，整棵草稿子树一并转正；当前阶段须允许子树内全部类型（否则 `409 STAGE_NOT_ALLOW_TASK`） | pm / admin |
 | `chalkline_assign_task` | 指派负责人 | pm / 任务负责人 |
+| `chalkline_request_task_cancel` | 发起任务中止请求（理由必填；正式任务不可删除，中止是唯一终止出口；同一任务同时至多一条待审批，`409 CANCEL_REQUEST_PENDING`） | 任务负责人 / pm |
+| `chalkline_review_task_cancel` | 审批中止请求：approve 经引擎置位实例级中止（任务转 `cancelled` 终态）；reject 必填理由 | 产品 owner / pm / admin |
 | `chalkline_link_module` | 增删任务与模块的关联 | pm / 任务负责人 |
 | `chalkline_update_module` | 更新模块基本信息：功能简介、技术栈、责任人、开发者、测试者（整组替换语义，不改名/不移动） | pm 产品成员 / 产品 owner / admin |
 | `chalkline_start_step` | 开始当前可执行节点 | 任务负责人 |
@@ -119,10 +122,12 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | code | HTTP | 触发 |
 | --- | --- | --- |
 | `NOT_READY` | 409 | 前驱节点未完成时调 `start_step` |
-| `STAGE_NOT_ALLOW_TASK` | 409 | 当前迭代阶段不允许创建任务 |
+| `STAGE_NOT_ALLOW_TASK` | 409 | 当前迭代阶段不允许创建（或转正）该类型任务 |
 | `GATE_BLOCKED` | 409 | 门禁未满足时调 `submit_step` |
 | `INVALID_TRANSITION` | 409 | 节点状态不允许该操作 |
 | `STATE_CONFLICT` | 409 | 节点状态已被并发修改（乐观锁冲突），刷新状态后重试 |
+| `TASK_NOT_DELETABLE` | 409 | 正式任务不可删除；终止走中止流程（`request_task_cancel` → 审批） |
+| `CANCEL_REQUEST_PENDING` | 409 | 该任务已有待审批的中止请求 |
 | `ARTIFACT_MISSING` | 422 | 提交时缺必需材料 |
 | `INVALID_ARTIFACT_REF` | 422 | 材料引用格式非法，或 provider 与 kind 不匹配 |
 | `INTEGRATION_UNAVAILABLE` | 503 | 模板要求外部校验，但对应适配器未连通 |
@@ -152,7 +157,7 @@ Agent: chalkline_get_next_action(taskId=tsk_7f3a)
 ## 约定
 
 - 所有 ID 带类型前缀：`prd_` / `mod_` / `itr_` / `tsk_` / `wf_` / `doc_` / `usr_`。
-- 任务编号（`CHK-12.3`）由服务端分配并返回，客户端不可指定、不可修改。
+- 任务编号（`CHK-12.3`）由服务端分配并返回，客户端不可指定、不可修改；草稿任务（`draft=true` 创建）无编号，转正（`promote_task`）时才分配。
 - 列表接口一律分页，默认 50，上限 200。
 - 写接口幂等：`submit_step` 重复提交同一节点返回当前状态而非报错。
 - `awaiting_review` 期间可补挂材料；替换已进入评审的材料会重置该节点的审批收集，语义见 [workflow.md](workflow.md)「材料变更」。

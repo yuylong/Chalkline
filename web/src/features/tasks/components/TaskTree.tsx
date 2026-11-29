@@ -22,7 +22,7 @@ export default function TaskTree({ roots, memberNames }: TaskTreeProps) {
   const titleOf = (t: TaskView) => (
     <span onClick={() => navigate(`/tasks/${t.id}`)} style={{ cursor: 'pointer' }}>
       <Typography.Text strong style={{ fontSize: 12, marginInlineEnd: 8 }}>
-        {t.number}
+        {t.draft ? '草稿' : t.number}
       </Typography.Text>
       <span style={{ marginInlineEnd: 8 }}>{t.title}</span>
       {t.status !== 'open' && (

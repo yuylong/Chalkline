@@ -123,15 +123,22 @@ type InstanceRow struct {
 	WorkItemID      string
 	DefinitionJSON  json.RawMessage
 	TerminalNodeID  string
+	// CancelledAt 实例级中止时间（NULL = 未中止）；由引擎 Cancel 置位、app 层写回。
+	CancelledAt *time.Time
 }
 
 // InsertInstance 在事务内创建实例与全部初始节点状态。
 func InsertInstance(ctx context.Context, q Querier, row InstanceRow, inst *workflow.Instance) error {
+	var cancelledAt *time.Time
+	if !inst.CancelledAt.IsZero() {
+		t := inst.CancelledAt
+		cancelledAt = &t
+	}
 	_, err := q.Exec(ctx,
-		`INSERT INTO workflow_instances (id, workflow_id, workflow_version, work_item_type, work_item_id, definition, terminal_node_id)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		`INSERT INTO workflow_instances (id, workflow_id, workflow_version, work_item_type, work_item_id, definition, terminal_node_id, cancelled_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 		row.ID, row.WorkflowID, row.WorkflowVersion, string(row.WorkItemType),
-		row.WorkItemID, row.DefinitionJSON, inst.TerminalNodeID)
+		row.WorkItemID, row.DefinitionJSON, inst.TerminalNodeID, cancelledAt)
 	if err != nil {
 		return err
 	}
@@ -142,11 +149,18 @@ func InsertInstance(ctx context.Context, q Querier, row InstanceRow, inst *workf
 func InstanceByWorkItem(ctx context.Context, q Querier, wtype workitem.Scope, workItemID string) (InstanceRow, error) {
 	var r InstanceRow
 	err := q.QueryRow(ctx,
-		`SELECT id, workflow_id, workflow_version, work_item_type, work_item_id, definition, terminal_node_id
+		`SELECT id, workflow_id, workflow_version, work_item_type, work_item_id, definition, terminal_node_id, cancelled_at
 		 FROM workflow_instances WHERE work_item_type = $1 AND work_item_id = $2`,
 		string(wtype), workItemID).
-		Scan(&r.ID, &r.WorkflowID, &r.WorkflowVersion, &r.WorkItemType, &r.WorkItemID, &r.DefinitionJSON, &r.TerminalNodeID)
+		Scan(&r.ID, &r.WorkflowID, &r.WorkflowVersion, &r.WorkItemType, &r.WorkItemID, &r.DefinitionJSON, &r.TerminalNodeID, &r.CancelledAt)
 	return r, err
+}
+
+// SetInstanceCancelled 写回实例级中止（引擎 Cancel 判定后的唯一落点）。
+func SetInstanceCancelled(ctx context.Context, q Querier, instanceID string, at time.Time) error {
+	_, err := q.Exec(ctx,
+		`UPDATE workflow_instances SET cancelled_at = $2 WHERE id = $1`, instanceID, at)
+	return err
 }
 
 // DeleteInstance 删实例行（node_states / gate_approvals / artifacts 随外键级联清理）。
@@ -383,10 +397,11 @@ func ListAwaitingNodes(ctx context.Context, q Querier, productIDs []string) ([]A
 		`SELECT wi.id, wi.work_item_type, wi.work_item_id, ns.node_id, ns.entered_at
 		 FROM workflow_instances wi
 		 JOIN node_states ns ON ns.instance_id = wi.id AND ns.status = 'awaiting_review'
-		 WHERE (wi.work_item_type = 'task'
+		 WHERE wi.cancelled_at IS NULL
+		   AND ((wi.work_item_type = 'task'
 		          AND (SELECT t.product_id FROM tasks t WHERE t.id = wi.work_item_id) = ANY($1))
 		    OR (wi.work_item_type = 'iteration'
-		          AND (SELECT it.product_id FROM iterations it WHERE it.id = wi.work_item_id) = ANY($1))
+		          AND (SELECT it.product_id FROM iterations it WHERE it.id = wi.work_item_id) = ANY($1)))
 		 ORDER BY ns.entered_at`,
 		func(row rowScanner) (AwaitingNodeRow, error) {
 			var a AwaitingNodeRow
@@ -417,7 +432,7 @@ func ListOverdueAwaiting(ctx context.Context, q Querier, cutoff time.Time) ([]Ov
 		        ns.entered_at
 		 FROM workflow_instances wi
 		 JOIN node_states ns ON ns.instance_id = wi.id AND ns.status = 'awaiting_review'
-		 WHERE ns.entered_at < $1
+		 WHERE wi.cancelled_at IS NULL AND ns.entered_at < $1
 		 ORDER BY ns.entered_at`,
 		func(row rowScanner) (OverdueAwaitingRow, error) {
 			var r OverdueAwaitingRow
@@ -508,6 +523,10 @@ func RowsToInstance(row InstanceRow, states []workflow.NodeState) (*workflow.Ins
 		return nil, fmt.Errorf("store: 实例 %s 模板快照非法: %w", row.ID, err)
 	}
 	inst := &workflow.Instance{Definition: def, Nodes: map[string]*workflow.NodeState{}, TerminalNodeID: row.TerminalNodeID}
+	if row.CancelledAt != nil {
+		inst.Cancelled = true
+		inst.CancelledAt = *row.CancelledAt
+	}
 	for _, st := range states {
 		s := st
 		inst.Nodes[st.NodeID] = &s

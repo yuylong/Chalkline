@@ -188,11 +188,14 @@ Redmine 明确**不反向回写状态**：流程状态的唯一事实来源是 C
 | `gate.overdue` | 评审超过 SLA 未裁决，提醒评审人（M3） |
 | `gate.escalated` | 评审超过升级阈值，升级给产品 owner / admin（M3） |
 | `task.assigned` | 任务指派 |
+| `task.cancel_requested` | 发起任务中止请求，通知负责人与产品 owner |
+| `task.cancelled` | 中止审批通过，任务转为 cancelled 终态 |
+| `task.cancel_rejected` | 中止请求被驳回，通知发起人 |
 | `iteration.closed` | 迭代收尾 |
 
 投递规则：
 
-- **邮件收件人按事件解析**：投递器注入 `notify.SMTP.Recipients`（server 组装层调 `app.Service.NotifyRecipients`），按事件语义取相关成员邮箱：节点进展 → 工作项责任人；`gate.pending` / `gate.overdue` → 责任人 + 当前节点合格评审人（按实例模板 `gate.roles`）；`node.passed` / `node.rejected` → 另加产品 owner；`gate.escalated` → 另加 admin；`task.assigned` → 被指派人；`iteration.closed` → 创建人 + 产品 owner + 迭代内任务负责人。解析不出时回退 `CHALKLINE_NOTIFY_EMAILS`（兜底收件人，可留空）。
+- **邮件收件人按事件解析**：投递器注入 `notify.SMTP.Recipients`（server 组装层调 `app.Service.NotifyRecipients`），按事件语义取相关成员邮箱：节点进展 → 工作项责任人；`gate.pending` / `gate.overdue` → 责任人 + 当前节点合格评审人（按实例模板 `gate.roles`）；`node.passed` / `node.rejected` → 另加产品 owner；`gate.escalated` → 另加 admin；`task.assigned` → 被指派人；`task.cancel_requested` / `task.cancelled` → 责任人 + 产品 owner；`task.cancel_rejected` → 责任人；`iteration.closed` → 创建人 + 产品 owner + 迭代内任务负责人。解析不出时回退 `CHALKLINE_NOTIFY_EMAILS`（兜底收件人，可留空）。
 - **邮件正文按 HTML 模板渲染**：投递器注入 `notify.SMTP.Data`（server 组装层调 `app.Service.NotifyEmailData`），发送前把动态信息填入模板——产品名、工作项编号与标题、节点名、评审人/被指派人显示名、超期时长、收尾状态。展示一律以**显示信息**为准，内部 ID 放在括号里（如「设计评审」（node_review）、「张三」（usr_1））；全部动态值经 `html/template` 转义。每类邮件事件一个正文模板（`notify/email.go`），共用统一布局（品牌头 + 语义配色横幅 + 事实表 + 页脚）；信体为 `multipart/alternative`（HTML + 降级纯文本），主题按 RFC 2047 编码。主体已删除或解析失败时回退通用模板（只展示事件元数据），不阻断投递。
 - 静态通道（环境变量 `CHALKLINE_WEBHOOK_URL` / SMTP）：指数退避重试，最多 5 次，超过标记 `failed` 并在控制台告警。SMTP 发件服务器与账号可经管理台「邮箱配置」维护（见下节），环境变量仍是默认值与回退来源。
 - **Webhook 订阅（M3）**：投递器每轮读取 `webhook_subscriptions` 中 `active` 的订阅，按 `event_types` 过滤后 POST 到各自 URL，带 `X-Chalkline-Subscription-Id` 与 `X-Chalkline-Signature` 头；**尽力而为**——单个订阅失败只记在该订阅行（`last_error`），不阻断事件流转，也不触发事件重试。

@@ -25,6 +25,10 @@ type Instance struct {
 	Nodes      map[string]*NodeState `json:"nodes"`
 	// TerminalNodeID 已抵达的终态节点（空即未抵达）。
 	TerminalNodeID string `json:"terminal_node_id"`
+	// Cancelled 实例级中止（docs/domain/workflow.md「中止」）：经审批后由引擎置位，
+	// 不依赖模板声明 cancelled 终态节点；中止后不可推进、不可回退。
+	Cancelled   bool      `json:"cancelled"`
+	CancelledAt time.Time `json:"cancelled_at,omitempty"`
 }
 
 // NodeInput 是引擎判定某个节点所需的全部外部输入（材料、审批、收口状态）。
@@ -79,6 +83,9 @@ func (i *Instance) readyToStart(nodeID string) bool {
 // Start 开始节点：ready → in_progress。仅 ready 状态可开始。
 // expectedVersion 用于乐观锁校验。
 func (i *Instance) Start(nodeID string, expectedVersion int64, now time.Time) error {
+	if i.Cancelled {
+		return fmt.Errorf("%w: 实例已中止，不可再推进", ErrInvalidTransition)
+	}
 	st, err := i.State(nodeID)
 	if err != nil {
 		return err
@@ -103,6 +110,9 @@ func (i *Instance) Start(nodeID string, expectedVersion int64, now time.Time) er
 // 无门禁的节点提交即 passed；有门禁的进入 awaiting_review，
 // 随后立即重算——驳回重提且累计审批已够时可直接通过。
 func (i *Instance) Submit(nodeID string, expectedVersion int64, in NodeInput, now time.Time) error {
+	if i.Cancelled {
+		return fmt.Errorf("%w: 实例已中止，不可再提交", ErrInvalidTransition)
+	}
 	st, err := i.State(nodeID)
 	if err != nil {
 		return err
@@ -160,6 +170,9 @@ func (i *Instance) passOrAwait(node Node, st *NodeState, in NodeInput, now time.
 // expectedVersion 用于乐观锁校验；返回合并后的决策列表，由 app 层持久化，引擎自身不写库。
 func (i *Instance) Review(nodeID string, expectedVersion int64, decision workitem.ReviewDecision,
 	existing []workitem.ReviewDecision, in NodeInput, now time.Time) (GateResult, []workitem.ReviewDecision, error) {
+	if i.Cancelled {
+		return GateResult{}, nil, fmt.Errorf("%w: 实例已中止，不可再评审", ErrInvalidTransition)
+	}
 	if err := decision.Validate(); err != nil {
 		return GateResult{}, nil, fmt.Errorf("workflow: %w", err)
 	}
@@ -263,8 +276,26 @@ func (i *Instance) cascade(from []string, now time.Time) {
 	}
 }
 
-// Terminal 返回终态结论；未抵达时 ok 为 false。
+// Cancel 实例级中止：置 Cancelled 并记录时间，节点状态原样保留（历史事实：
+// 中止时工作停在哪一步仍可读）。已终态或已中止的实例不可再中止（不可回退）。
+// 中止只能经引擎本方法置位（红线 1），由 app 层在审批通过后调用。
+func (i *Instance) Cancel(now time.Time) error {
+	if i.TerminalNodeID != "" {
+		return fmt.Errorf("%w: 实例已达终态，不可中止", ErrInvalidTransition)
+	}
+	if i.Cancelled {
+		return fmt.Errorf("%w: 实例已中止", ErrInvalidTransition)
+	}
+	i.Cancelled = true
+	i.CancelledAt = now
+	return nil
+}
+
+// Terminal 返回终态结论；未抵达时 ok 为 false。实例级中止视为 cancelled 终态。
 func (i *Instance) Terminal() (outcome workitem.Outcome, ok bool) {
+	if i.Cancelled {
+		return workitem.OutcomeCancelled, true
+	}
 	if i.TerminalNodeID == "" {
 		return "", false
 	}
@@ -294,7 +325,11 @@ func succMap(d Definition) map[string][]string {
 
 // CurrentNodes 返回「当前节点」集合：最近进入且未完成（actionable）的节点，
 // 按 id 排序保证稳定（并行分支时是集合，串行模板长度恒为 1）。
+// 已中止的实例没有可推进的当前节点。
 func (i *Instance) CurrentNodes() []string {
+	if i.Cancelled {
+		return nil
+	}
 	var out []string
 	for id, st := range i.Nodes {
 		if st.Status.Actionable() {

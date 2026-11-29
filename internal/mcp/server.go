@@ -534,8 +534,8 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 	})
 
 	mcp.AddTool[taskCreateArg, any](s, &mcp.Tool{
-		Name:        "chalkline_create_task",
-		Description: "建任务（parentTaskId 非空即拆解）：编号由服务端分配并返回；只能在迭代当前阶段 allows_task_kinds 白名单包含该类型的节点调用；bug 只能作为一级任务。",
+		Name: "chalkline_create_task",
+		Description: "建任务（parentTaskId 非空即拆解）：编号由服务端分配并返回；不传 draft 时只能在迭代当前阶段 allows_task_kinds 白名单包含该类型的节点调用；draft=true 任意阶段可建草稿（不占编号、无工作流实例，须在允许节点经 chalkline_promote_task 转正）；bug 只能作为一级任务。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in taskCreateArg) (*mcp.CallToolResult, any, error) {
 		svc, actor, err := d.svc(ctx)
 		if err != nil {
@@ -552,8 +552,8 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		TaskID   string          `json:"taskId"`
 		Children []taskCreateArg `json:"children"`
 	}, any](s, &mcp.Tool{
-		Name:        "chalkline_decompose_task",
-		Description: "批量拆解为子任务，返回 <parent>.m 形式的编号；子任务继承父任务模板与模块；bug 任务不可拆解。",
+		Name: "chalkline_decompose_task",
+		Description: "批量拆解为子任务，返回 <parent>.m 形式的编号；子任务继承父任务模板与模块；bug 任务不可拆解；草稿父任务拆出的子任务一律是草稿（父转正时整树转正）。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		TaskID   string          `json:"taskId"`
 		Children []taskCreateArg `json:"children"`
@@ -573,6 +573,71 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 			return fail(err)
 		}
 		return nil, map[string]any{"items": out}, nil
+	})
+
+	mcp.AddTool[struct {
+		TaskID string `json:"taskId"`
+	}, any](s, &mcp.Tool{
+		Name: "chalkline_promote_task",
+		Description: "草稿转正：对草稿链顶端的草稿调用，整棵草稿子树一并转正；当前迭代节点必须允许子树内出现的每种任务类型（否则 409 STAGE_NOT_ALLOW_TASK）；转正即取号、实例化任务流、建票，此后任务不可删除，终止只能走中止流程。",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		TaskID string `json:"taskId"`
+	}) (*mcp.CallToolResult, any, error) {
+		svc, actor, err := d.svc(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		out, err := svc.PromoteTask(ctx, actor, in.TaskID)
+		if err != nil {
+			return fail(err)
+		}
+		return nil, map[string]any{"items": out}, nil
+	})
+
+	mcp.AddTool[struct {
+		TaskID string `json:"taskId"`
+		Reason string `json:"reason"`
+	}, any](s, &mcp.Tool{
+		Name: "chalkline_request_task_cancel",
+		Description: "发起任务中止请求（正式任务不可删除，中止是唯一终止出口）：理由必填；任务负责人 / owner / pm / admin 可发起；同一任务同时至多一条待审批请求（409 CANCEL_REQUEST_PENDING）；草稿任务请直接删除。",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		TaskID string `json:"taskId"`
+		Reason string `json:"reason"`
+	}) (*mcp.CallToolResult, any, error) {
+		svc, actor, err := d.svc(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		out, err := svc.RequestTaskCancel(ctx, actor, in.TaskID, in.Reason)
+		if err != nil {
+			return fail(err)
+		}
+		return nil, out, nil
+	})
+
+	mcp.AddTool[struct {
+		TaskID   string `json:"taskId"`
+		Decision string `json:"decision"`
+		Comment  string `json:"comment,omitempty"`
+	}, any](s, &mcp.Tool{
+		Name: "chalkline_review_task_cancel",
+		Description: "审批中止请求（产品 owner / 持 pm 的成员 / admin）：approve 经引擎置位实例级中止，任务转为 cancelled 终态（历史与留痕保留）；reject 必填理由，发起人可修正后重新发起。",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		TaskID   string `json:"taskId"`
+		Decision string `json:"decision"`
+		Comment  string `json:"comment,omitempty"`
+	}) (*mcp.CallToolResult, any, error) {
+		svc, actor, err := d.svc(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		out, err := svc.ReviewTaskCancel(ctx, actor, in.TaskID, app.TaskCancelReviewInput{
+			Decision: in.Decision, Comment: in.Comment,
+		})
+		if err != nil {
+			return fail(err)
+		}
+		return nil, out, nil
 	})
 
 	mcp.AddTool[struct {
@@ -839,6 +904,9 @@ type taskCreateArg struct {
 	AssigneeID   string   `json:"assigneeId,omitempty"`
 	ModuleIDs    []string `json:"moduleIds,omitempty"`
 	WorkflowID   string   `json:"workflowId,omitempty"`
+	// Draft 建为草稿：任意阶段可建，不占编号、无工作流实例；
+	// 在允许节点经 chalkline_promote_task 转正。
+	Draft bool `json:"draft,omitempty"`
 }
 
 func (a taskCreateArg) toInput() app.CreateTaskInput {
@@ -854,7 +922,7 @@ func (a taskCreateArg) toInput() app.CreateTaskInput {
 		IterationID: a.IterationID, ParentTaskID: a.ParentTaskID,
 		Title: a.Title, Description: a.Description,
 		Kind: kind, Priority: priority, AssigneeID: a.AssigneeID,
-		ModuleIDs: a.ModuleIDs, WorkflowID: a.WorkflowID,
+		ModuleIDs: a.ModuleIDs, WorkflowID: a.WorkflowID, Draft: a.Draft,
 	}
 }
 

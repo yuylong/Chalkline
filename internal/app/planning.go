@@ -309,6 +309,8 @@ type TaskView struct {
 	Priority    string `json:"priority"`
 	Status      string `json:"status"`
 	WorkflowID  string `json:"workflowId"`
+	// Draft 草稿任务：number 为空（转正时才取号）、status 为 draft、无工作流实例。
+	Draft bool `json:"draft"`
 }
 
 func (s *Service) viewTask(ctx context.Context, q store.Querier, t store.TaskRow) TaskView {
@@ -321,17 +323,27 @@ func (s *Service) viewTask(ctx context.Context, q store.Querier, t store.TaskRow
 	if t.ParentID != nil {
 		v.ParentID = *t.ParentID
 	}
+	if t.IsDraft {
+		v.Draft = true
+		v.Number = ""
+		v.Status = string(planning.TaskStatusDraft)
+		return v
+	}
 	// 状态投影：读实例终态（tasks 不存 status 列）。
 	instRow, err := store.InstanceByWorkItem(ctx, q, workitem.ScopeTask, t.ID)
 	if err != nil {
 		return v // 无实例即 open
 	}
-	v.Status = string(taskStatusOf(instRow.TerminalNodeID, instRow.DefinitionJSON))
+	v.Status = string(taskStatusOf(instRow.TerminalNodeID, instRow.DefinitionJSON, instRow.CancelledAt != nil))
 	return v
 }
 
 // taskStatusOf 由终态节点 + 模板快照推导任务状态（纯函数）。
-func taskStatusOf(terminalNodeID string, defJSON []byte) planning.TaskStatus {
+// cancelled 为实例级中止（引擎 Cancel 置位），优先于节点终态判定。
+func taskStatusOf(terminalNodeID string, defJSON []byte, cancelled bool) planning.TaskStatus {
+	if cancelled {
+		return planning.TaskCancelled
+	}
 	if terminalNodeID == "" {
 		return planning.TaskOpen
 	}
@@ -360,10 +372,14 @@ type CreateTaskInput struct {
 	AssigneeID   string // 可选
 	ModuleIDs    []string
 	WorkflowID   string // 可选；子任务默认继承父任务模板
+	// Draft 建为草稿：任意阶段可建，不占编号、不实例化任务流、不建票；
+	// 在 allows_task_kinds 白名单节点经 PromoteTask 转正。草稿父任务的子任务只能是草稿。
+	Draft bool
 }
 
-// CreateTask 建任务：校验当前迭代阶段允许该类型（不变量 5，allows_task_kinds 白名单）、
-// 编号按父级维度原子分配、同产品同迭代（不变量 2）、实例化任务流。
+// CreateTask 建任务：正式任务校验当前迭代阶段允许该类型（不变量 5，allows_task_kinds
+// 白名单）；草稿（Draft=true）任意阶段可建。编号按父级维度原子分配、同产品同迭代
+// （不变量 2）、正式任务实例化任务流。
 func (s *Service) CreateTask(ctx context.Context, actor Actor, in CreateTaskInput) (TaskView, error) {
 	var out TaskView
 	err := s.DB.WithTx(ctx, func(q store.Querier) error {
@@ -374,8 +390,8 @@ func (s *Service) CreateTask(ctx context.Context, actor Actor, in CreateTaskInpu
 		out = v
 		return nil
 	})
-	if err == nil {
-		// 流程记录：每个任务在绑定的 project 建票（首次动作时惰性建票）。
+	if err == nil && !out.Draft {
+		// 流程记录：每个正式任务在绑定的 project 建票（首次动作时惰性建票）；草稿转正时才建。
 		s.recordProcess(taskCreateProcessAction(actor, out.ID, out.Number, out.Title))
 	}
 	return out, err
@@ -415,6 +431,12 @@ func (s *Service) createTaskInTx(ctx context.Context, q store.Querier, actor Act
 	kind := in.Kind
 	if kind == "" {
 		kind = planning.KindDev
+	}
+	if in.Draft {
+		return s.createDraftTaskInTx(ctx, q, actor, in, it, parent, kind)
+	}
+	if parent != nil && parent.IsDraft {
+		return TaskView{}, Invalid("草稿任务「%s」未转正，不能挂正式子任务；请先转正或以草稿拆解", parent.Title)
 	}
 	if err := s.ensureIterationAllowsKind(ctx, q, it, kind); err != nil {
 		return TaskView{}, err
@@ -575,6 +597,153 @@ func (s *Service) createTaskInTx(ctx context.Context, q store.Querier, actor Act
 	}, nil
 }
 
+// createDraftTaskInTx 草稿建任务：任意阶段可建（迭代终态除外），不占编号
+// （number 存 draft:<id> 占位）、不实例化任务流、不建票、不发指派通知；
+// 父任务（如指定）必须是草稿——正式任务的子任务仍受不变量 5 约束。
+func (s *Service) createDraftTaskInTx(ctx context.Context, q store.Querier, actor Actor,
+	in CreateTaskInput, it store.IterationRow, parent *store.TaskRow, kind planning.TaskKind) (TaskView, error) {
+	if it.Status.Terminal() {
+		return TaskView{}, Invalid("迭代 %s 已终态，不可再建任务草稿", it.Number)
+	}
+	var parentDom *planning.Task
+	if parent != nil {
+		if !parent.IsDraft {
+			return TaskView{}, Invalid("正式任务「%s」的子任务须在允许阶段创建，不能以草稿挂接", parent.Title)
+		}
+		dom, err := s.draftDomainOf(ctx, q, *parent)
+		if err != nil {
+			return TaskView{}, err
+		}
+		parentDom = &dom
+	}
+
+	p, err := store.ProductByID(ctx, q, it.ProductID)
+	if err != nil {
+		return TaskView{}, err
+	}
+
+	// 任务流模板：草稿只固化模板选择（转正时实例化），解析链与正式任务一致。
+	wfID := in.WorkflowID
+	if wfID == "" && parent != nil {
+		wfID = parent.WorkflowID
+	}
+	if wfID == "" {
+		wfID = p.TaskWorkflowDefaults[string(kind)]
+	}
+	if wfID == "" {
+		wfID = p.DefaultTaskWorkflowID
+	}
+	wf, err := store.WorkflowByID(ctx, q, wfID)
+	if err != nil {
+		return TaskView{}, wrapNotFound(err, "任务流模板不存在")
+	}
+	if wf.Scope != workitem.ScopeTask {
+		return TaskView{}, Invalid("模板 %s 不是 task 作用域", wfID)
+	}
+	if wf.Status == "archived" {
+		return TaskView{}, Invalid("模板 %s 已归档", wfID)
+	}
+
+	priority := in.Priority
+	if priority == "" {
+		priority = planning.PriorityNormal
+	}
+	dom, err := planning.NewDraftTask(s.newID("tsk"), it.ProductID, it.ID, parentDom,
+		in.Title, kind, priority, wfID)
+	if err != nil {
+		return TaskView{}, MapError(err)
+	}
+
+	row := store.TaskRow{
+		ID: dom.ID, ProductID: dom.ProductID, IterationID: dom.IterationID,
+		ParentID: nil, Number: "draft:" + dom.ID, Title: dom.Title, Description: in.Description,
+		Kind: dom.Kind, AssigneeID: in.AssigneeID, Priority: dom.Priority,
+		WorkflowID: wfID, CreatedBy: actor.UserID, IsDraft: true,
+	}
+	if parent != nil {
+		pid := parent.ID
+		row.ParentID = &pid
+	}
+	if err := store.InsertTask(ctx, q, row); err != nil {
+		return TaskView{}, err
+	}
+
+	// 模块关联：草稿子任务默认继承草稿父任务模块（不变量 2：同产品）。
+	moduleIDs := in.ModuleIDs
+	if parent != nil && len(moduleIDs) == 0 {
+		parentMods, err := store.ListTaskModules(ctx, q, parent.ID)
+		if err != nil {
+			return TaskView{}, err
+		}
+		for _, m := range parentMods {
+			moduleIDs = append(moduleIDs, m.ID)
+		}
+	}
+	for _, mid := range moduleIDs {
+		m, err := store.ModuleByID(ctx, q, mid)
+		if err != nil {
+			return TaskView{}, wrapNotFound(err, "模块不存在或不可见")
+		}
+		if err := planning.EnsureModuleSameProduct(it.ProductID, m.ProductID); err != nil {
+			return TaskView{}, MapError(err)
+		}
+		if err := store.AddTaskModule(ctx, q, dom.ID, mid); err != nil {
+			return TaskView{}, err
+		}
+	}
+
+	// 指派人存在性（草稿不发指派通知，转正时随建票一并生效）。
+	if in.AssigneeID != "" {
+		if _, err := store.UserByID(ctx, q, in.AssigneeID); err != nil {
+			return TaskView{}, wrapNotFound(err, "指派目标成员不存在")
+		}
+	}
+
+	if err := audit(ctx, q, actor, "task.create", "task", dom.ID,
+		map[string]any{"kind": string(kind), "parentId": in.ParentTaskID, "draft": true}); err != nil {
+		return TaskView{}, err
+	}
+	return TaskView{
+		ID: dom.ID, ProductID: dom.ProductID, IterationID: dom.IterationID,
+		ParentID: in.ParentTaskID, Title: dom.Title,
+		Description: in.Description, Kind: string(kind), AssigneeID: in.AssigneeID,
+		Priority: string(priority), Status: string(planning.TaskStatusDraft), WorkflowID: wfID,
+		Draft: true,
+	}, nil
+}
+
+// draftDomainOf 把草稿任务行还原为领域形态（含沿父链推导的草稿深度）。
+func (s *Service) draftDomainOf(ctx context.Context, q store.Querier, t store.TaskRow) (planning.Task, error) {
+	depth, err := s.draftDepthOf(ctx, q, t)
+	if err != nil {
+		return planning.Task{}, err
+	}
+	dom := planning.Task{
+		ID: t.ID, ProductID: t.ProductID, IterationID: t.IterationID,
+		Kind: t.Kind, Priority: t.Priority, WorkflowID: t.WorkflowID,
+		IsDraft: true, DraftDepth: depth,
+	}
+	if t.ParentID != nil {
+		dom.ParentID = *t.ParentID
+	}
+	return dom, nil
+}
+
+// draftDepthOf 数草稿任务在草稿树中的层级（顶层草稿 = 1；深度上限不变量 1）。
+func (s *Service) draftDepthOf(ctx context.Context, q store.Querier, t store.TaskRow) (int, error) {
+	depth := 1
+	cur := t
+	for cur.ParentID != nil {
+		p, err := store.TaskByID(ctx, q, *cur.ParentID)
+		if err != nil {
+			return 0, err
+		}
+		cur = p
+		depth++
+	}
+	return depth, nil
+}
+
 func parentTaskDomain(t store.TaskRow) planning.Task {
 	dom := planning.Task{
 		ID: t.ID, ProductID: t.ProductID, IterationID: t.IterationID,
@@ -626,6 +795,8 @@ func stageNodeName(inst *workflow.Instance) string {
 }
 
 // DecomposeTask 批量拆子任务（一个事务内逐个取号）。
+// 草稿父任务拆出的子任务一律是草稿（父转正时整树转正）；正式父任务保持
+// 阶段白名单校验，子任务为正式任务。
 func (s *Service) DecomposeTask(ctx context.Context, actor Actor, parentTaskID string, children []CreateTaskInput) ([]TaskView, error) {
 	var out []TaskView
 	err := s.DB.WithTx(ctx, func(q store.Querier) error {
@@ -642,6 +813,7 @@ func (s *Service) DecomposeTask(ctx context.Context, actor Actor, parentTaskID s
 		for i := range children {
 			children[i].ParentTaskID = parentTaskID
 			children[i].IterationID = parent.IterationID
+			children[i].Draft = parent.IsDraft
 			v, err := s.createTaskInTx(ctx, q, actor, children[i])
 			if err != nil {
 				return err
@@ -653,12 +825,14 @@ func (s *Service) DecomposeTask(ctx context.Context, actor Actor, parentTaskID s
 	return out, err
 }
 
-// TaskDetail 是任务详情：子树、模块、工作流状态。
+// TaskDetail 是任务详情：子树、模块、工作流状态、中止请求。
 type TaskDetail struct {
 	TaskView
 	Children []TaskView    `json:"children"`
 	Modules  []ModuleView  `json:"modules"`
 	Workflow *InstanceView `json:"workflow,omitempty"`
+	// CancelRequest 最近一条中止请求（无则空）：待审批时供 owner / pm / admin 裁决。
+	CancelRequest *TaskCancelRequestView `json:"cancelRequest,omitempty"`
 }
 
 // InstanceView 是实例视图：模板 + 各节点状态 + 终态 + 材料/审批投影
@@ -747,6 +921,14 @@ func (s *Service) GetTask(ctx context.Context, actor Actor, id string) (TaskDeta
 		iv, err := s.instanceView(ctx, q, instRow)
 		if err == nil {
 			detail.Workflow = &iv
+		}
+	}
+
+	// 中止请求投影：草稿无中止语义，仅正式任务透出。
+	if !t.IsDraft {
+		if req, err := store.LatestCancelRequestByTask(ctx, q, id); err == nil {
+			v := cancelRequestViewOf(req)
+			detail.CancelRequest = &v
 		}
 	}
 	return detail, nil
@@ -898,15 +1080,15 @@ func (s *Service) ListTasks(ctx context.Context, actor Actor, f TaskFilter) ([]T
 	}
 	tset := map[string]planning.TaskStatus{}
 	for _, tr := range terminals {
-		tset[tr.WorkItemID] = taskStatusOf(tr.TerminalNodeID, tr.DefinitionJSON)
+		tset[tr.WorkItemID] = taskStatusOf(tr.TerminalNodeID, tr.DefinitionJSON, tr.Cancelled)
 	}
 	for _, t := range rows {
 		v := s.viewTaskWithoutInstance(t)
 		if st, ok := tset[t.ID]; ok {
 			v.Status = string(st)
 		}
-		if f.AssigneeID != "" && t.AssigneeID != f.AssigneeID {
-			continue
+		if f.AssigneeID != "" && (t.IsDraft || t.AssigneeID != f.AssigneeID) {
+			continue // 草稿未生效，不计入按负责人的过滤结果
 		}
 		out = append(out, v)
 	}
@@ -952,6 +1134,11 @@ func (s *Service) viewTaskWithoutInstance(t store.TaskRow) TaskView {
 	if t.ParentID != nil {
 		v.ParentID = *t.ParentID
 	}
+	if t.IsDraft {
+		v.Draft = true
+		v.Number = ""
+		v.Status = string(planning.TaskStatusDraft)
+	}
 	return v
 }
 
@@ -982,9 +1169,12 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, id string, in Tas
 			if _, err := store.UserByID(ctx, q, *in.AssigneeID); err != nil {
 				return wrapNotFound(err, "指派目标成员不存在")
 			}
-			if err := store.InsertOutbox(ctx, q, "task.assigned", "task", id,
-				map[string]any{"assignee": *in.AssigneeID, "number": t.Number}); err != nil {
-				return err
+			// 草稿未生效，不发指派通知（转正时统一通知）。
+			if !t.IsDraft {
+				if err := store.InsertOutbox(ctx, q, "task.assigned", "task", id,
+					map[string]any{"assignee": *in.AssigneeID, "number": t.Number}); err != nil {
+					return err
+				}
 			}
 		}
 		if err := store.UpdateTask(ctx, q, id, store.TaskUpdate{
@@ -1005,9 +1195,10 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, id string, in Tas
 	return out, err
 }
 
-// DeleteTask 删任务：仅限未终结且无子任务的任务（已终结历史保留，呼应不变量
-// 10「不允许静默丢弃」；有子任务须先删子任务）。权限同改任务字段（不变量 4）。
-// 任务流实例随任务一并删除（node_states / gate_approvals / artifacts 外键级联）。
+// DeleteTask 删任务：草稿随意删（整棵草稿子树随外键级联，无实例无历史负担）；
+// 正式任务不可删除（不变量 24：转正即留痕，历史不允许静默丢弃）——终止走
+// 中止流程（RequestTaskCancel → 审批 → 引擎 Cancel → cancelled 终态）。
+// 权限同改任务字段（不变量 4）。
 func (s *Service) DeleteTask(ctx context.Context, actor Actor, id string) error {
 	return s.DB.WithTx(ctx, func(q store.Querier) error {
 		t, err := store.TaskByID(ctx, q, id)
@@ -1021,26 +1212,17 @@ func (s *Service) DeleteTask(ctx context.Context, actor Actor, id string) error 
 		if err := canWorkTask(mc, actor, t.AssigneeID); err != nil {
 			return err
 		}
-		if status := s.viewTask(ctx, q, t).Status; status != string(planning.TaskOpen) {
-			return TaskNotDeletable("任务 %s 已终结（%s），历史保留不可删除", t.Number, status)
+		if !t.IsDraft {
+			return TaskNotDeletable(
+				"正式任务 %s 不可删除（历史保留，不变量 24）；如需终止请发起中止请求，经审批后转为 cancelled",
+				t.Number)
 		}
-		children, err := store.ListChildren(ctx, q, id)
-		if err != nil {
-			return err
-		}
-		if len(children) > 0 {
-			return TaskNotDeletable("任务 %s 有 %d 个子任务，请先删除子任务", t.Number, len(children))
-		}
-		if t.WorkflowInstanceID != "" {
-			if err := store.DeleteInstance(ctx, q, t.WorkflowInstanceID); err != nil {
-				return err
-			}
-		}
+		// 草稿子树随 parent_id 外键级联删除；草稿无工作流实例，无需清理实例。
 		if err := store.DeleteTask(ctx, q, id); err != nil {
 			return wrapNotFound(err, "任务不存在或不可见")
 		}
 		return audit(ctx, q, actor, "task.delete", "task", id,
-			map[string]any{"number": t.Number, "title": t.Title})
+			map[string]any{"title": t.Title, "draft": true})
 	})
 }
 

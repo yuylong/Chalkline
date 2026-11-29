@@ -948,6 +948,13 @@ func (s *Service) GetNextAction(ctx context.Context, actor Actor, wtype workitem
 		return workflow.NextActionReport{}, err
 	}
 
+	// 草稿任务未实例化工作流，没有「下一步」；先转正才进入流程。
+	if wtype == workitem.ScopeTask {
+		if t, err := store.TaskByID(ctx, q, workItemID); err == nil && t.IsDraft {
+			return workflow.NextActionReport{}, Invalid("任务「%s」是草稿，尚未转正；请先转正（promote）再推进", t.Title)
+		}
+	}
+
 	li, err := s.loadInstance(ctx, q, wtype, workItemID)
 	if err != nil {
 		return workflow.NextActionReport{}, err

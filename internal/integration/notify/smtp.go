@@ -61,14 +61,17 @@ type SMTPRuntime struct {
 // notifyEvents 是发送邮件的事件集合（其余事件只走 webhook）；
 // 具体收件人由 app 层按事件语义解析为相关成员。
 var notifyEvents = map[string]string{
-	"node.ready":       "节点可开始",
-	"node.passed":      "节点已通过",
-	"node.rejected":    "节点被驳回",
-	"gate.pending":     "门禁待审批",
-	"gate.overdue":     "评审超期提醒",
-	"gate.escalated":   "评审超时升级",
-	"task.assigned":    "任务已指派",
-	"iteration.closed": "迭代已收尾",
+	"node.ready":            "节点可开始",
+	"node.passed":           "节点已通过",
+	"node.rejected":         "节点被驳回",
+	"gate.pending":          "门禁待审批",
+	"gate.overdue":          "评审超期提醒",
+	"gate.escalated":        "评审超时升级",
+	"task.assigned":         "任务已指派",
+	"task.cancel_requested": "任务中止待审批",
+	"task.cancelled":        "任务已中止",
+	"task.cancel_rejected":  "任务中止被驳回",
+	"iteration.closed":      "迭代已收尾",
 }
 
 func (m *SMTP) Name() string { return "smtp" }

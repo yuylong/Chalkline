@@ -1,12 +1,14 @@
 // 迭代任务看板：按各任务工作流的「当前节点」分列泳道；不同模板的节点名
 // 依首次出现顺序并列追加；done 任务归入其模板终态节点列（终态约定在模板
-// 节点序最后），cancelled 单独成列。并行分支节点天然并列展示。
+// 节点序最后），cancelled 单独成列，草稿（未转正、无工作流实例）单独成列。
+// 并行分支节点天然并列展示。
 import { Card, Empty, Skeleton, Space, Tag, Typography } from 'antd'
 import { useNavigate } from 'react-router'
 import { ACTIONABLE_STATUSES, memberNameOf, priorityMeta, taskKindMeta } from '../../shared/status'
 import type { InstanceView, TaskView } from '../../shared/types'
 
 const CANCELLED_LANE = '已取消'
+const DRAFT_LANE = '草稿'
 
 interface BoardProps {
   tasks: TaskView[]
@@ -17,6 +19,7 @@ interface BoardProps {
 }
 
 function laneOf(task: TaskView, wf?: InstanceView): string {
+  if (task.draft) return DRAFT_LANE
   if (task.status === 'cancelled') return CANCELLED_LANE
   if (task.status === 'done') {
     // 终态节点在模板节点序最后（docs/domain/workflow.md 内置模板均如此）。
@@ -32,7 +35,7 @@ export default function TaskBoard({ tasks, workflows, memberNames, loading }: Bo
 
   if (loading) return <Skeleton active paragraph={{ rows: 6 }} />
   if (tasks.length === 0) {
-    return <Empty description="迭代下暂无任务（在允许建任务的阶段创建）" />
+    return <Empty description="迭代下暂无任务（正式任务须在允许阶段创建；任意阶段可先建草稿）" />
   }
 
   // 泳道顺序：首个可用模板的节点序优先，其余模板追加未见过的节点名。
@@ -42,6 +45,7 @@ export default function TaskBoard({ tasks, workflows, memberNames, loading }: Bo
       if (!laneTitles.includes(n.name)) laneTitles.push(n.name)
     }
   }
+  if (!laneTitles.includes(DRAFT_LANE)) laneTitles.push(DRAFT_LANE)
   if (!laneTitles.includes(CANCELLED_LANE)) laneTitles.push(CANCELLED_LANE)
 
   const groups = new Map<string, TaskView[]>()
@@ -84,7 +88,7 @@ export default function TaskBoard({ tasks, workflows, memberNames, loading }: Bo
                   >
                     <Space size={6} wrap style={{ marginBottom: 2 }}>
                       <Typography.Text strong style={{ fontSize: 12 }}>
-                        {t.number}
+                        {t.draft ? '草稿' : t.number}
                       </Typography.Text>
                       <Tag
                         color={taskKindMeta[t.kind]?.color ?? 'default'}

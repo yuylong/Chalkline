@@ -99,17 +99,17 @@ func CountOverview(ctx context.Context, q Querier, productIDs []string, overdueB
 		  (SELECT count(*) FROM iterations
 		    WHERE product_id = ANY($1) AND status IN ('planned', 'active')),
 		  (SELECT count(*) FROM tasks t
-		    WHERE t.product_id = ANY($1)
+		    WHERE t.product_id = ANY($1) AND NOT t.is_draft
 		      AND NOT EXISTS (SELECT 1 FROM workflow_instances wi
 		                      WHERE wi.work_item_type = 'task' AND wi.work_item_id = t.id
-		                        AND wi.terminal_node_id <> '')),
+		                        AND (wi.terminal_node_id <> '' OR wi.cancelled_at IS NOT NULL))),
 		  (SELECT count(*) FROM workflow_instances wi
 		    JOIN node_states ns ON ns.instance_id = wi.id AND ns.status = 'awaiting_review'
-		    WHERE `+overviewWorkItem+`),
+		    WHERE wi.cancelled_at IS NULL AND `+overviewWorkItem+`),
 		  (SELECT count(*) FROM workflow_instances wi
 		    JOIN node_states ns ON ns.instance_id = wi.id AND ns.status = 'awaiting_review'
 		                           AND ns.entered_at < $2
-		    WHERE `+overviewWorkItem+`)`,
+		    WHERE wi.cancelled_at IS NULL AND `+overviewWorkItem+`)`,
 		productIDs, overdueBefore).Scan(
 		&c.ActiveIterations, &c.OpenTasks, &c.PendingGates, &c.OverdueGates)
 	return c, err
@@ -138,19 +138,20 @@ func CountUnfinishedTasksInIteration(ctx context.Context, q Querier, iterationID
 	var n int64
 	err := q.QueryRow(ctx,
 		`SELECT count(*) FROM tasks t
-		 WHERE t.iteration_id = $1
+		 WHERE t.iteration_id = $1 AND NOT t.is_draft
 		   AND NOT EXISTS (
 		     SELECT 1 FROM workflow_instances wi
-		     WHERE wi.work_item_type = 'task' AND wi.work_item_id = t.id AND wi.terminal_node_id <> '')`,
+		     WHERE wi.work_item_type = 'task' AND wi.work_item_id = t.id
+		       AND (wi.terminal_node_id <> '' OR wi.cancelled_at IS NOT NULL))`,
 		iterationID).Scan(&n)
 	return n, err
 }
 
-// ListIterationAssigneeIDs 列迭代内任务的负责人 id（迭代收尾通知的受众）。
+// ListIterationAssigneeIDs 列迭代内任务的负责人 id（迭代收尾通知的受众；草稿不计）。
 func ListIterationAssigneeIDs(ctx context.Context, q Querier, iterationID string) ([]string, error) {
 	return scanAll(ctx, q,
 		`SELECT DISTINCT assignee_id FROM tasks
-		 WHERE iteration_id = $1 AND assignee_id <> ''`,
+		 WHERE iteration_id = $1 AND assignee_id <> '' AND NOT is_draft`,
 		scanString, iterationID)
 }
 
@@ -170,26 +171,42 @@ type TaskRow struct {
 	WorkflowInstanceID string
 	CreatedBy          string
 	CreatedAt          time.Time
+	// IsDraft 草稿任务：number 存 draft:<id> 占位（转正时更新为正式编号），无工作流实例。
+	IsDraft bool
 }
 
-const taskCols = `id, product_id, iteration_id, parent_id, number, title, description, kind, assignee_id, priority, workflow_id, workflow_instance_id, created_by, created_at`
+const taskCols = `id, product_id, iteration_id, parent_id, number, title, description, kind, assignee_id, priority, workflow_id, workflow_instance_id, created_by, created_at, is_draft`
 
 func scanTask(row rowScanner) (TaskRow, error) {
 	var t TaskRow
 	err := row.Scan(&t.ID, &t.ProductID, &t.IterationID, &t.ParentID, &t.Number, &t.Title,
 		&t.Description, &t.Kind, &t.AssigneeID, &t.Priority, &t.WorkflowID, &t.WorkflowInstanceID,
-		&t.CreatedBy, &t.CreatedAt)
+		&t.CreatedBy, &t.CreatedAt, &t.IsDraft)
 	return t, err
 }
 
 // InsertTask 写入任务。
 func InsertTask(ctx context.Context, q Querier, t TaskRow) error {
 	_, err := q.Exec(ctx,
-		`INSERT INTO tasks (id, product_id, iteration_id, parent_id, number, title, description, kind, assignee_id, priority, workflow_id, created_by)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		`INSERT INTO tasks (id, product_id, iteration_id, parent_id, number, title, description, kind, assignee_id, priority, workflow_id, created_by, is_draft)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
 		t.ID, t.ProductID, t.IterationID, t.ParentID, t.Number, t.Title, t.Description,
-		string(t.Kind), t.AssigneeID, string(t.Priority), t.WorkflowID, t.CreatedBy)
+		string(t.Kind), t.AssigneeID, string(t.Priority), t.WorkflowID, t.CreatedBy, t.IsDraft)
 	return err
+}
+
+// PromoteTask 草稿转正：更新为正式编号并清除草稿标记（实例绑定由调用方另行写回）。
+func PromoteTask(ctx context.Context, q Querier, id, number string) error {
+	tag, err := q.Exec(ctx,
+		`UPDATE tasks SET number = $2, is_draft = false, updated_at = now() WHERE id = $1 AND is_draft`,
+		id, number)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // TaskByID 取任务。
@@ -215,16 +232,19 @@ func ListTasksByIteration(ctx context.Context, q Querier, iterationID string, to
 }
 
 // ListChildren 列子任务（收口校验与任务树视图）。
+// 草稿子任务无编号，按创建时间排序；正式子任务按编号（同事务批量创建时
+// created_at 相同，回退编号序）。
 func ListChildren(ctx context.Context, q Querier, parentID string) ([]TaskRow, error) {
 	return scanAll(ctx, q,
-		`SELECT `+taskCols+` FROM tasks WHERE parent_id = $1 ORDER BY number`,
+		`SELECT `+taskCols+` FROM tasks WHERE parent_id = $1
+		 ORDER BY is_draft, created_at, number`,
 		scanTask, parentID)
 }
 
-// ListTasksByAssignee 列产品内某人负责的任务。
+// ListTasksByAssignee 列产品内某人负责的任务（草稿未生效，不计入）。
 func ListTasksByAssignee(ctx context.Context, q Querier, productID, userID string) ([]TaskRow, error) {
 	return scanAll(ctx, q,
-		`SELECT `+taskCols+` FROM tasks WHERE product_id = $1 AND assignee_id = $2 ORDER BY number`,
+		`SELECT `+taskCols+` FROM tasks WHERE product_id = $1 AND assignee_id = $2 AND NOT is_draft ORDER BY number`,
 		scanTask, productID, userID)
 }
 
@@ -326,6 +346,8 @@ type TerminalInfoRow struct {
 	WorkItemID     string
 	TerminalNodeID string
 	DefinitionJSON []byte
+	// Cancelled 实例级中止（engine.Cancel 置位）：任务状态投影为 cancelled。
+	Cancelled bool
 }
 
 // ListTaskTerminals 批量取任务实例终态（列表视图的状态投影）。
@@ -334,24 +356,26 @@ func ListTaskTerminals(ctx context.Context, q Querier, taskIDs []string) ([]Term
 		return nil, nil
 	}
 	return scanAll(ctx, q,
-		`SELECT work_item_id, terminal_node_id, definition
+		`SELECT work_item_id, terminal_node_id, definition, (cancelled_at IS NOT NULL)
 		 FROM workflow_instances WHERE work_item_type = 'task' AND work_item_id = ANY($1)`,
 		func(row rowScanner) (TerminalInfoRow, error) {
 			var r TerminalInfoRow
-			err := row.Scan(&r.WorkItemID, &r.TerminalNodeID, &r.DefinitionJSON)
+			err := row.Scan(&r.WorkItemID, &r.TerminalNodeID, &r.DefinitionJSON, &r.Cancelled)
 			return r, err
 		}, taskIDs)
 }
 
 // CountUnfinishedChildren 父任务收口（不变量 9）：未终结子任务数。
+// 已中止（cancelled）的子任务视为已处理，不阻塞父任务收口。
 func CountUnfinishedChildren(ctx context.Context, q Querier, taskID string) (int64, error) {
 	var n int64
 	err := q.QueryRow(ctx,
 		`SELECT count(*) FROM tasks t
-		 WHERE t.parent_id = $1
+		 WHERE t.parent_id = $1 AND NOT t.is_draft
 		   AND NOT EXISTS (
 		     SELECT 1 FROM workflow_instances wi
-		     WHERE wi.work_item_type = 'task' AND wi.work_item_id = t.id AND wi.terminal_node_id <> '')`,
+		     WHERE wi.work_item_type = 'task' AND wi.work_item_id = t.id
+		       AND (wi.terminal_node_id <> '' OR wi.cancelled_at IS NOT NULL))`,
 		taskID).Scan(&n)
 	return n, err
 }

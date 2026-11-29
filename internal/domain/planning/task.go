@@ -55,6 +55,9 @@ const (
 	TaskOpen      TaskStatus = "open"
 	TaskDone      TaskStatus = "done"
 	TaskCancelled TaskStatus = "cancelled"
+	// TaskStatusDraft 草稿任务：不是工作流终态投影，是 tasks.is_draft 列的投影
+	// （草稿无工作流实例）；转正后回到 open。
+	TaskStatusDraft TaskStatus = "draft"
 )
 
 // Terminal 报告任务是否已终结；不变量 9 / 10 的「终结」即 done / cancelled。
@@ -75,6 +78,12 @@ type Task struct {
 	Status      TaskStatus
 	WorkflowID  string // 子任务默认继承父任务模板，可按 kind 覆盖
 	CreatedAt   time.Time
+	// IsDraft 草稿任务：任意阶段可建，不占编号、不实例化任务流、不建票；
+	// 只能在迭代 allows_task_kinds 白名单节点转正（PromoteTask），草稿可随意删除。
+	IsDraft bool
+	// DraftDepth 草稿树深度（顶层草稿 = 1）：草稿无编号，深度不能用编号推导；
+	// 正式任务不用此字段。
+	DraftDepth int
 }
 
 // NewTask 构造并校验任务。parent 非空时强制：同产品、同迭代、深度上限、编号层级匹配（不变量 2）。
@@ -92,6 +101,65 @@ func NewTask(id, productID, iterationID string, parent *Task, number TaskNumber,
 		return Task{}, err
 	}
 	return t, nil
+}
+
+// NewDraftTask 构造草稿任务：任意迭代阶段可建，不占编号（转正时才取号）、
+// 不实例化任务流、不建票。父任务非空时必须也是草稿——正式任务的子任务
+// 仍须在 allows_task_kinds 白名单节点创建（不变量 5）；父草稿转正时整树转正。
+func NewDraftTask(id, productID, iterationID string, parent *Task, title string,
+	kind TaskKind, priority Priority, workflowID string) (Task, error) {
+	t := Task{ID: id, ProductID: productID, IterationID: iterationID,
+		Title: title, Kind: kind, Priority: priority, Status: TaskOpen,
+		WorkflowID: workflowID, IsDraft: true, DraftDepth: 1}
+	if parent != nil {
+		if !parent.IsDraft {
+			return Task{}, fmt.Errorf("%w: 正式任务 %s 的子任务须在允许阶段创建，不能以草稿挂接", ErrValidation, parent.Number)
+		}
+		t.ParentID = parent.ID
+		t.DraftDepth = parent.DraftDepth + 1
+		if err := ensureDraftDecomposable(parent, &t); err != nil {
+			return Task{}, err
+		}
+	}
+	if err := t.Validate(); err != nil {
+		return Task{}, err
+	}
+	return t, nil
+}
+
+// ensureDraftDecomposable 草稿拆解规则：与正式拆解同源的产品/迭代/bug/深度约束，
+// 编号层级匹配留到转正取号时自然满足（草稿无编号）。
+func ensureDraftDecomposable(parent *Task, child *Task) error {
+	if parent.Kind == KindBug {
+		return fmt.Errorf("%w: bug 任务不可拆解，缺陷修复是原子工作", ErrValidation)
+	}
+	if child.Kind == KindBug {
+		return fmt.Errorf("%w: bug 只能作为一级任务，不可挂为子任务", ErrValidation)
+	}
+	if parent.ProductID != child.ProductID {
+		return fmt.Errorf("%w: 子任务与父任务必须同产品（不变量 2）", ErrValidation)
+	}
+	if parent.IterationID != child.IterationID {
+		return fmt.Errorf("%w: 子任务与父任务必须同迭代，跨迭代需新建一级任务", ErrValidation)
+	}
+	if parent.DraftDepth >= MaxTaskDepth {
+		return fmt.Errorf("%w: 父草稿已在第 %d 层，不可再拆（上限 %d）",
+			ErrValidation, parent.DraftDepth, MaxTaskDepth)
+	}
+	return nil
+}
+
+// Promote 草稿转正：分配正式编号，自此编号不可变（不变量 3）、任务不可再随意删除。
+func (t *Task) Promote(number TaskNumber) error {
+	if !t.IsDraft {
+		return fmt.Errorf("%w: 仅草稿任务可转正", ErrValidation)
+	}
+	if err := number.Validate(); err != nil {
+		return fmt.Errorf("%w: %w", ErrValidation, err)
+	}
+	t.Number = number
+	t.IsDraft = false
+	return nil
 }
 
 // ensureDecomposable 强制任务拆解规则：子任务必须与父任务同产品、同迭代，
@@ -147,13 +215,15 @@ func childNumberExtendsParent(parent, child TaskNumber) error {
 	return nil
 }
 
-// Validate 检查字段级不变量。
+// Validate 检查字段级不变量。草稿无编号（转正时才取号），跳过编号校验。
 func (t Task) Validate() error {
 	if t.ID == "" || t.ProductID == "" || t.IterationID == "" {
 		return fmt.Errorf("%w: id、product_id、iteration_id 均不可为空", ErrValidation)
 	}
-	if err := t.Number.Validate(); err != nil {
-		return fmt.Errorf("%w: %w", ErrValidation, err)
+	if !t.IsDraft {
+		if err := t.Number.Validate(); err != nil {
+			return fmt.Errorf("%w: %w", ErrValidation, err)
+		}
 	}
 	if t.Title == "" {
 		return fmt.Errorf("%w: title 为空", ErrValidation)
@@ -179,15 +249,16 @@ func (t *Task) Reassign(assigneeID string) error {
 	return nil
 }
 
-// EnsureChildrenDone 强制不变量 9：任务进入终态前全部子任务必须 done
-// （可由模板 require_children_done 关闭）。
+// EnsureChildrenDone 强制不变量 9：任务进入终态前全部子任务必须终结
+// （done，或经中止流程 cancelled——已放弃的子工作不阻塞父任务收口；
+// 可由模板 require_children_done 关闭）。
 func EnsureChildrenDone(children []Task, required bool) error {
 	if !required {
 		return nil
 	}
 	for _, c := range children {
-		if c.Status != TaskDone {
-			return fmt.Errorf("%w: 子任务 %s 尚未 done，父任务不可进入终态（不变量 9）",
+		if c.Status != TaskDone && c.Status != TaskCancelled {
+			return fmt.Errorf("%w: 子任务 %s 尚未终结，父任务不可进入终态（不变量 9）",
 				ErrValidation, c.Number)
 		}
 	}

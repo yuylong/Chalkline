@@ -53,6 +53,11 @@ func TaskNotDeletable(format string, args ...any) *Error {
 	return &Error{Status: http.StatusConflict, Code: "TASK_NOT_DELETABLE", Message: fmt.Sprintf(format, args...)}
 }
 
+// CancelRequestPending 表示该任务已有待审批的中止请求（同一任务同时至多一条）。
+func CancelRequestPending(format string, args ...any) *Error {
+	return &Error{Status: http.StatusConflict, Code: "CANCEL_REQUEST_PENDING", Message: fmt.Sprintf(format, args...)}
+}
+
 // ProvidersLocked 表示迭代 provider 绑定已冻结（已提交成果物或迭代终态，不变量 22）。
 func ProvidersLocked(format string, args ...any) *Error {
 	return &Error{Status: http.StatusConflict, Code: "PROVIDERS_LOCKED", Message: fmt.Sprintf(format, args...)}

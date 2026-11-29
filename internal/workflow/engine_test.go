@@ -411,3 +411,71 @@ func TestProgress(t *testing.T) {
 		t.Fatalf("进度 = %d/%d, 期望 1/4", passed, total)
 	}
 }
+
+// TestInstanceCancel 实例级中止（docs/domain/workflow.md「中止」）：
+// 审批通过后置位，节点状态原样保留；中止后不可推进、不可评审、不可重复中止，
+// 终态结论为 cancelled，当前节点集合为空。
+func TestInstanceCancel(t *testing.T) {
+	inst := stdInstance(t)
+	mustStart(t, inst, "clarify", 1)
+
+	if err := inst.Cancel(now); err != nil {
+		t.Fatalf("进行中实例应可中止: %v", err)
+	}
+	if !inst.Cancelled {
+		t.Fatal("中止应置 Cancelled")
+	}
+	if outcome, ok := inst.Terminal(); !ok || outcome != workitem.OutcomeCancelled {
+		t.Fatalf("中止后终态应为 cancelled, 实际 %v ok=%v", outcome, ok)
+	}
+	if cur := inst.CurrentNodes(); len(cur) != 0 {
+		t.Fatalf("中止后不应有当前节点, 实际 %v", cur)
+	}
+
+	// 中止后节点状态保留（历史事实：停在哪一步仍可读）。
+	st, err := inst.State("clarify")
+	if err != nil || st.Status != workitem.StatusInProgress {
+		t.Fatalf("中止应保留节点状态, 实际 %v err=%v", st.Status, err)
+	}
+
+	// 中止后不可推进 / 提交 / 评审。
+	if err := inst.Start("spec", 1, now); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("中止后 start 应拒绝: %v", err)
+	}
+	if err := inst.Submit("clarify", 2, NodeInput{}, now); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("中止后 submit 应拒绝: %v", err)
+	}
+	if _, _, err := inst.Review("spec", 1, approve("spec", "usr_pm", identity.RolePM), nil, NodeInput{}, now); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("中止后 review 应拒绝: %v", err)
+	}
+
+	// 重复中止拒绝。
+	if err := inst.Cancel(now); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("重复中止应拒绝: %v", err)
+	}
+}
+
+// TestInstanceCancelAfterTerminal 终态实例不可中止（不可回退）。
+func TestInstanceCancelAfterTerminal(t *testing.T) {
+	inst := stdInstance(t)
+	mustStart(t, inst, "clarify", 1)
+	mustSubmit(t, inst, "clarify", 2, NodeInput{})
+	mustStart(t, inst, "spec", 1)
+	mustSubmit(t, inst, "spec", 2, NodeInput{Artifacts: []workitem.ArtifactRef{specArtifact()}})
+	var decisions []workitem.ReviewDecision
+	_, decisions, err := inst.Review("spec", 3, approve("spec", "usr_pm", identity.RolePM),
+		decisions, NodeInput{Artifacts: []workitem.ArtifactRef{specArtifact()}}, now)
+	if err != nil {
+		t.Fatalf("review spec: %v", err)
+	}
+	mustStart(t, inst, "implement", 1)
+	mustSubmit(t, inst, "implement", 2, NodeInput{})
+	mustStart(t, inst, "done", 1)
+	mustSubmit(t, inst, "done", 2, NodeInput{ChildrenDone: true})
+	if _, ok := inst.Terminal(); !ok {
+		t.Fatal("前置条件：实例应已达终态")
+	}
+	if err := inst.Cancel(now); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("终态实例不可中止: %v", err)
+	}
+}

@@ -9,7 +9,9 @@
 | 409 | `NOT_READY` | 前驱节点未完成 | 说明还差哪个前驱节点，先去推进它 |
 | 409 | `GATE_BLOCKED` | 门禁未满足 | 读 `blockers`：缺材料就挂材料，缺审批就说清找谁 |
 | 409 | `STATE_CONFLICT` | 状态已被并发修改 | 重新 `get_next_action` 再决定，不要重复提交 |
-| 409 | `STAGE_NOT_ALLOW_TASK` | 当前节点不允许建任务 | 说明流程走到哪个节点才能拆解 |
+| 409 | `STAGE_NOT_ALLOW_TASK` | 当前节点不允许建/转正该类型任务 | 正式任务说明流程走到哪个节点才能建；规划可先用 `create_task(draft=true)` 建草稿 |
+| 409 | `TASK_NOT_DELETABLE` | 正式任务不可删除 | 说明终止须走中止流程：`request_task_cancel` → 审批 |
+| 409 | `CANCEL_REQUEST_PENDING` | 该任务已有待审批的中止请求 | 告诉用户等待审批，不要重复发起 |
 | 409 | `INVALID_TRANSITION` | 节点状态不允许该操作 | 重新读状态，按 `nextActions` 走 |
 | 422 | `ARTIFACT_MISSING` | 提交时缺必需材料 | 按 `blockers` 列出的 `kind` 补挂 |
 | 422 | `INVALID_ARTIFACT_REF` | 引用格式错或 provider 与 kind 不匹配 | 检查 URL 与 provider，`pr` 只能来自 `git`/`svn` |

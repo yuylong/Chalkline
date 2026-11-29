@@ -43,14 +43,17 @@ const (
 
 // eventAccents 事件类型 → 横幅配色。
 var eventAccents = map[string]string{
-	"node.ready":       emailAccentInfo,
-	"node.passed":      emailAccentSuccess,
-	"node.rejected":    emailAccentDanger,
-	"gate.pending":     emailAccentInfo,
-	"gate.overdue":     emailAccentWarning,
-	"gate.escalated":   emailAccentDanger,
-	"task.assigned":    emailAccentInfo,
-	"iteration.closed": emailAccentSuccess,
+	"node.ready":            emailAccentInfo,
+	"node.passed":           emailAccentSuccess,
+	"node.rejected":         emailAccentDanger,
+	"gate.pending":          emailAccentInfo,
+	"gate.overdue":          emailAccentWarning,
+	"gate.escalated":        emailAccentDanger,
+	"task.assigned":         emailAccentInfo,
+	"task.cancel_requested": emailAccentWarning,
+	"task.cancelled":        emailAccentDanger,
+	"task.cancel_rejected":  emailAccentDanger,
+	"iteration.closed":      emailAccentSuccess,
 }
 
 func eventAccent(eventType string) string {
@@ -142,6 +145,8 @@ func eventRows(eventType string, d EmailData) []factRow {
 		add("节点", d.NodeRef())
 	case "task.assigned":
 		add("负责人", d.ActorRef())
+	case "task.cancel_requested", "task.cancelled", "task.cancel_rejected":
+		// 中止类事件：工作项行已足够，理由与决策意见在控制台任务详情查看。
 	case "iteration.closed":
 		add("收尾状态", d.StatusLabel())
 	}
@@ -261,6 +266,27 @@ const emailTemplateSrc = `
 {{define "evt_task_assigned"}}
 {{template "frame_head" .}}
 <p>{{.Data.WorkItemRef}} 已指派{{if .Data.ActorRef}}给 {{.Data.ActorRef}}{{end}}，请及时开始。</p>
+{{template "facts" .Rows}}
+{{template "frame_foot" .}}
+{{end}}
+
+{{define "evt_task_cancel_requested"}}
+{{template "frame_head" .}}
+<p>{{.Data.WorkItemRef}} 的负责人发起了中止请求，等待产品 owner / pm 审批。请前往控制台任务详情查看理由并裁决。</p>
+{{template "facts" .Rows}}
+{{template "frame_foot" .}}
+{{end}}
+
+{{define "evt_task_cancelled"}}
+{{template "frame_head" .}}
+<p>{{.Data.WorkItemRef}} 已中止：审批通过，任务转为 cancelled 终态，历史与留痕完整保留。</p>
+{{template "facts" .Rows}}
+{{template "frame_foot" .}}
+{{end}}
+
+{{define "evt_task_cancel_rejected"}}
+{{template "frame_head" .}}
+<p>{{.Data.WorkItemRef}} 的中止请求被驳回，请查看驳回理由；如仍需终止可修正后重新发起。</p>
 {{template "facts" .Rows}}
 {{template "frame_foot" .}}
 {{end}}

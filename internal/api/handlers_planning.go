@@ -247,6 +247,8 @@ type createTaskReq struct {
 	ModuleIDs    []string `json:"moduleIds"`
 	WorkflowID   string   `json:"workflowId"`
 	ParentTaskID string   `json:"parentTaskId"`
+	// Draft 建为草稿：任意阶段可建，转正时才取号与实例化。
+	Draft bool `json:"draft"`
 }
 
 func toTaskInput(req createTaskReq, iterationID string) (app.CreateTaskInput, error) {
@@ -268,7 +270,7 @@ func toTaskInput(req createTaskReq, iterationID string) (app.CreateTaskInput, er
 		IterationID: iterationID, ParentTaskID: req.ParentTaskID,
 		Title: req.Title, Description: req.Description,
 		Kind: kind, Priority: priority, AssigneeID: req.AssigneeID,
-		ModuleIDs: req.ModuleIDs, WorkflowID: req.WorkflowID,
+		ModuleIDs: req.ModuleIDs, WorkflowID: req.WorkflowID, Draft: req.Draft,
 	}, nil
 }
 
@@ -401,7 +403,8 @@ func (h *handlers) updateTask(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
-// deleteTask 删任务：仅未终结且无子任务（规则在 app 层，409 TASK_NOT_DELETABLE）。
+// deleteTask 删任务：草稿随意删（整棵草稿子树级联）；正式任务不可删
+// （409 TASK_NOT_DELETABLE，终止走中止流程）。
 func (h *handlers) deleteTask(w http.ResponseWriter, r *http.Request) {
 	actor, err := h.actor(r)
 	if err != nil {
@@ -413,6 +416,71 @@ func (h *handlers) deleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+// promoteTask 草稿转正：整棵草稿树一并转正（当前阶段须允许子树内全部类型）。
+func (h *handlers) promoteTask(w http.ResponseWriter, r *http.Request) {
+	actor, err := h.actor(r)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	items, err := h.svc().PromoteTask(r.Context(), actor, pathParam(r, "id"))
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+type cancelRequestReq struct {
+	Reason string `json:"reason"`
+}
+
+// requestTaskCancel 发起中止请求（理由必填；同一任务同时至多一条待审批）。
+func (h *handlers) requestTaskCancel(w http.ResponseWriter, r *http.Request) {
+	actor, err := h.actor(r)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	var req cancelRequestReq
+	if err := decode(r, &req); err != nil {
+		writeAppError(w, err)
+		return
+	}
+	view, err := h.svc().RequestTaskCancel(r.Context(), actor, pathParam(r, "id"), req.Reason)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, view)
+}
+
+type cancelReviewReq struct {
+	Decision string `json:"decision"`
+	Comment  string `json:"comment"`
+}
+
+// reviewTaskCancel 审批中止请求（owner / pm / admin；reject 必填理由）。
+func (h *handlers) reviewTaskCancel(w http.ResponseWriter, r *http.Request) {
+	actor, err := h.actor(r)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	var req cancelReviewReq
+	if err := decode(r, &req); err != nil {
+		writeAppError(w, err)
+		return
+	}
+	view, err := h.svc().ReviewTaskCancel(r.Context(), actor, pathParam(r, "id"),
+		app.TaskCancelReviewInput{Decision: req.Decision, Comment: req.Comment})
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
 }
 
 type linkModuleReq struct {

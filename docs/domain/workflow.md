@@ -138,9 +138,15 @@ edges:
   （无 gate 的节点：提交即 passed）
 ```
 
-父任务收口：`require_children_done: true` 时，父任务的终态节点在全部子任务 `done` 之前保持阻塞。
+父任务收口：`require_children_done: true` 时，父任务的终态节点在全部子任务终结（`done`，或经中止流程 `cancelled`）之前保持阻塞。
 
 迭代收口：节点声明 `require_iteration_tasks_done: true` 时，迭代下存在未终结任务（`open`）则该节点保持阻塞，`get_next_action` 在 `blockers` 中返回缺失项。
+
+**中止（实例级）**：正式任务的终止出口（任务不可删除，见 [model.md](model.md)「任务中止」）。中止不依赖模板声明 `cancelled` 终态节点——由引擎在审批通过后置位实例级 `Cancelled`：
+
+- 置位后 `Terminal()` 返回 `cancelled`，任务状态投影为 `cancelled`；节点状态**原样保留**（中止时工作停在哪一步仍可读）。
+- 置位后不可推进（`start` / `submit` / `review` 一律 `409 INVALID_TRANSITION`）、不可回退、不可重复中止；已抵达模板终态的实例不可中止。
+- 状态只能经引擎修改（红线 1）：`workflow_instances.cancelled_at` 由 app 层在审批事务内调 `Instance.Cancel` 后写回，任何入口不得直接 UPDATE。
 
 驳回重提：重新提交不清零既有 `approve`（保留累计）；「未决 reject」即评审人最近一次决策为 `reject`——原驳回人重新表态前持续阻塞准出，但不再次触发节点回退。重提后再次进入 `awaiting_review` 并重发 `gate.pending` 通知。
 

@@ -23,6 +23,9 @@ func TestNotifyAudiences(t *testing.T) {
 		{"gate.overdue", notifyAudience{Responsible: true, Reviewers: true}},
 		{"gate.escalated", notifyAudience{Responsible: true, Reviewers: true, Owners: true, Admins: true}},
 		{"task.assigned", notifyAudience{Responsible: true}},
+		{"task.cancel_requested", notifyAudience{Responsible: true, Owners: true}},
+		{"task.cancelled", notifyAudience{Responsible: true, Owners: true}},
+		{"task.cancel_rejected", notifyAudience{Responsible: true}},
 		{"iteration.closed", notifyAudience{Responsible: true, Owners: true, IterationAssignees: true}},
 	}
 	if got := len(notifyAudiences); got != len(cases) {

@@ -280,15 +280,16 @@ func ListMembersLite(ctx context.Context, q Querier, productID string) ([]produc
 }
 
 // CountOpenTasksByAssigneeInProduct：成员移除前校验——其在产品内的未终结任务数（不变量 17）。
-// 任务状态是实例终态投影：无终态即未终结（tasks 不存 status 列）。
+// 任务状态是实例终态投影：无终态且未中止即未终结（tasks 不存 status 列）；草稿未生效，不计。
 func CountOpenTasksByAssigneeInProduct(ctx context.Context, q Querier, productID, userID string) (int64, error) {
 	var n int64
 	err := q.QueryRow(ctx,
 		`SELECT count(*) FROM tasks t
-		 WHERE t.product_id = $1 AND t.assignee_id = $2
+		 WHERE t.product_id = $1 AND t.assignee_id = $2 AND NOT t.is_draft
 		   AND NOT EXISTS (
 		     SELECT 1 FROM workflow_instances wi
-		     WHERE wi.work_item_type = 'task' AND wi.work_item_id = t.id AND wi.terminal_node_id <> '')`,
+		     WHERE wi.work_item_type = 'task' AND wi.work_item_id = t.id
+		       AND (wi.terminal_node_id <> '' OR wi.cancelled_at IS NOT NULL))`,
 		productID, userID).Scan(&n)
 	return n, err
 }
