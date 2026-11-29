@@ -317,7 +317,7 @@ func RemoveTaskModule(ctx context.Context, q Querier, taskID, moduleID string) e
 // ListTaskModules 列任务关联的模块。
 func ListTaskModules(ctx context.Context, q Querier, taskID string) ([]ModuleRow, error) {
 	return scanAll(ctx, q,
-		`SELECT m.id, m.product_id, m.parent_id, m.name, m.path, m.sort_order
+		`SELECT `+qualifiedModuleCols("m")+`
 		 FROM modules m JOIN task_modules tm ON tm.module_id = m.id
 		 WHERE tm.task_id = $1 ORDER BY m.path`,
 		scanModule, taskID)

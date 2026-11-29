@@ -319,6 +319,13 @@ func scanModule(row rowScanner) (ModuleRow, error) {
 
 const moduleCols = "id, product_id, parent_id, name, path, sort_order, description, tech_stack, owner_id, developers, testers"
 
+func qualifiedModuleCols(alias string) string {
+	return alias + ".id, " + alias + ".product_id, " + alias + ".parent_id, " +
+		alias + ".name, " + alias + ".path, " + alias + ".sort_order, " +
+		alias + ".description, " + alias + ".tech_stack, " + alias + ".owner_id, " +
+		alias + ".developers, " + alias + ".testers"
+}
+
 // InsertModule 写入模块。
 func InsertModule(ctx context.Context, q Querier, m ModuleRow) error {
 	_, err := q.Exec(ctx,
