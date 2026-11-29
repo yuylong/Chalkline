@@ -87,10 +87,12 @@ func Run(ctx context.Context) error {
 
 	// M4 邮箱配置：SMTP 通道单实例——投递器与「发送测试邮件」共用同一拨号/TLS 路径。
 	// 收件人按事件解析为相关成员邮箱（app.NotifyRecipients）；To 仅作解析不出时的兜底。
+	// 动态信息按事件解析（app.NotifyEmailData），发送前填入 HTML 模板。
 	smtpSender := &notify.SMTP{
 		To:         cfg.NotifyEmails,
 		Resolve:    resolveSMTP(getSvc),
 		Recipients: resolveNotifyRecipients(getSvc),
+		Data:       resolveNotifyEmailData(getSvc),
 	}
 
 	// 迭代级 provider 分发通道（成果物推送 + 流程记录）。凭据只来自环境变量；
@@ -116,7 +118,7 @@ func Run(ctx context.Context) error {
 							EnvSecretConfigured: map[string]bool{
 								"git":     cfg.GitToken != "",
 								"svn":     cfg.SVNToken != "",
-								"outline":  cfg.OutlineToken != "",
+								"outline": cfg.OutlineToken != "",
 								"redmine": cfg.RedmineToken != "",
 							},
 							// M4 邮箱配置：环境变量默认值 + 密码加密密钥（管理台保存的配置覆盖前者）。
@@ -307,6 +309,30 @@ func resolveNotifyRecipients(getSvc func() app.API) func(context.Context, store.
 			return nil, errors.New("服务未就绪")
 		}
 		return s.NotifyRecipients(ctx, ev)
+	}
+}
+
+// resolveNotifyEmailData 构造邮件动态信息解析器：按事件解析产品名、工作项标题、
+// 节点名、操作者显示名等（app 层解析形态 → notify 模板入参，依赖倒置转换）。
+// 服务未就绪或主体已删除时返回 ok=false，投递器回退通用模板。
+func resolveNotifyEmailData(getSvc func() app.API) func(context.Context, store.OutboxRow) (notify.EmailData, bool) {
+	return func(ctx context.Context, ev store.OutboxRow) (notify.EmailData, bool) {
+		s, ok := getSvc().(*app.Service)
+		if !ok {
+			return notify.EmailData{}, false
+		}
+		d, ok := s.NotifyEmailData(ctx, ev)
+		if !ok {
+			return notify.EmailData{}, false
+		}
+		return notify.EmailData{
+			ProductName: d.ProductName, ProductID: d.ProductID,
+			WorkItemTitle: d.WorkItemTitle, WorkItemNumber: d.WorkItemNumber,
+			WorkItemType: d.WorkItemType, WorkItemID: d.WorkItemID,
+			NodeName: d.NodeName, NodeID: d.NodeID,
+			ActorName: d.ActorName, ActorID: d.ActorID,
+			OverdueHours: d.OverdueHours, IterationStatus: d.IterationStatus,
+		}, true
 	}
 }
 

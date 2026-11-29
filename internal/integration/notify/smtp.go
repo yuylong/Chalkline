@@ -3,7 +3,7 @@ package notify
 import (
 	"context"
 	"crypto/tls"
-	"encoding/json"
+	"encoding/base64"
 	"fmt"
 	"net"
 	"net/smtp"
@@ -40,6 +40,10 @@ type SMTP struct {
 	// Recipients 按事件解析收件人邮箱（server 组装层注入 app.NotifyRecipients）。
 	// nil 时退化为静态 To（环境变量直配部署）。
 	Recipients func(ctx context.Context, ev store.OutboxRow) ([]string, error)
+	// Data 按事件解析邮件动态信息（server 组装层注入 app.NotifyEmailData）：
+	// 产品名、工作项标题、节点名、操作者显示名等，发送前填入 HTML 模板。
+	// nil 或解析失败时回退通用模板（只展示事件元数据，不阻断投递）。
+	Data func(ctx context.Context, ev store.OutboxRow) (EmailData, bool)
 }
 
 // SMTPRuntime 是运行时解析出的生效发件配置。
@@ -130,12 +134,23 @@ func (m *SMTP) Send(ctx context.Context, ev store.OutboxRow) error {
 	if len(recipients) == 0 {
 		return nil // 无相关用户且无兜底收件人：静默跳过
 	}
-	msg, err := m.buildMessage(from, recipients, ev, label)
+	data, hasData := m.emailData(ctx, ev)
+	subject, body, err := renderEventEmail(ev, label, data, hasData)
 	if err != nil {
 		return err
 	}
+	msg := buildHTMLMessage(from, recipients, subject, body)
 	addr := net.JoinHostPort(host, fmt.Sprintf("%d", port))
 	return m.sendMail(ctx, addr, host, username, password, from, tlsMode, skipVerify, recipients, msg)
+}
+
+// emailData 解析本封邮件的动态信息：注入 Data 时按事件解析（主体已删除等
+// 情况返回 ok=false）；未注入时同样回退通用模板，不阻断投递。
+func (m *SMTP) emailData(ctx context.Context, ev store.OutboxRow) (EmailData, bool) {
+	if m.Data == nil {
+		return EmailData{}, false
+	}
+	return m.Data(ctx, ev)
 }
 
 // recipients 解析本封邮件的收件人：注入 Recipients 时按事件解析相关成员邮箱；
@@ -160,46 +175,115 @@ func (m *SMTP) SendTest(ctx context.Context, cfg SMTPRuntime, to []string) error
 	if port == 0 {
 		port = 25
 	}
-	msg := m.buildTestMessage(cfg.From, to)
+	msg, err := m.buildTestMessage(cfg.From, to)
+	if err != nil {
+		return err
+	}
 	addr := net.JoinHostPort(cfg.Host, fmt.Sprintf("%d", port))
 	return m.sendMail(ctx, addr, cfg.Host, cfg.Username, cfg.Password, cfg.From,
 		normalizeTLSMode(cfg.TLSMode), cfg.TLSSkipVerify, to, msg)
 }
 
-// buildTestMessage 构造测试邮件（固定提示文本，便于收件人一眼识别来源）。
-func (m *SMTP) buildTestMessage(from string, to []string) []byte {
-	var b strings.Builder
-	b.WriteString("From: " + from + "\r\n")
-	b.WriteString("To: " + strings.Join(to, ", ") + "\r\n")
-	b.WriteString("Subject: [Chalkline] 测试邮件\r\n")
-	b.WriteString("MIME-Version: 1.0\r\n")
-	b.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
-	b.WriteString("\r\n")
-	b.WriteString("这是一封来自 Chalkline 控制台「邮箱配置」页的测试邮件。收到本邮件即表示当前发件配置有效。\r\n")
-	return []byte(b.String())
-}
-
-// buildMessage 构造纯文本邮件（正文为事件元数据 JSON，不携带业务正文）。
-func (m *SMTP) buildMessage(from string, to []string, ev store.OutboxRow, label string) ([]byte, error) {
-	meta, err := json.Marshal(map[string]any{
-		"event_type":   ev.EventType,
-		"subject_type": ev.SubjectType,
-		"subject_id":   ev.SubjectID,
-		"payload":      ev.Payload,
-		"created_at":   ev.CreatedAt.Format(time.RFC3339),
-	})
+// buildTestMessage 构造测试邮件（HTML 模板渲染，便于收件人一眼识别来源）。
+func (m *SMTP) buildTestMessage(from string, to []string) ([]byte, error) {
+	body, err := renderTestEmail()
 	if err != nil {
 		return nil, err
 	}
+	return buildHTMLMessage(from, to, encodeSubject("[Chalkline] 测试邮件"), body), nil
+}
+
+// buildHTMLMessage 组装 HTML 邮件：multipart/alternative 外层 + text/plain 降级
+// 正文 + text/html 正文。降级正文给不支持 HTML 的客户端，内容与 HTML 版一致。
+func buildHTMLMessage(from string, to []string, subject string, html []byte) []byte {
+	alt := "multipart/alternative; boundary=\"_chalkline_alt_\""
 	var b strings.Builder
 	b.WriteString("From: " + from + "\r\n")
 	b.WriteString("To: " + strings.Join(to, ", ") + "\r\n")
-	b.WriteString("Subject: [Chalkline] " + label + "\r\n")
+	b.WriteString("Subject: " + subject + "\r\n")
 	b.WriteString("MIME-Version: 1.0\r\n")
-	b.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
+	b.WriteString("Content-Type: " + alt + "\r\n")
 	b.WriteString("\r\n")
-	b.Write(meta)
-	return []byte(b.String()), nil
+	b.WriteString("--_chalkline_alt_\r\n")
+	b.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
+	b.WriteString("Content-Transfer-Encoding: base64\r\n")
+	b.WriteString("\r\n")
+	b.WriteString(encodeBase64Lines(plainAlternative(html)))
+	b.WriteString("\r\n--_chalkline_alt_\r\n")
+	b.WriteString("Content-Type: text/html; charset=utf-8\r\n")
+	b.WriteString("Content-Transfer-Encoding: base64\r\n")
+	b.WriteString("\r\n")
+	b.WriteString(encodeBase64Lines(html))
+	b.WriteString("\r\n--_chalkline_alt_--\r\n")
+	return []byte(b.String())
+}
+
+// plainAlternative 从 HTML 正文提取降级纯文本：剥掉标签、还原关键实体、
+// 每行去首尾空白。收件端不支持 HTML 时仍能读到全部事实。
+func plainAlternative(html []byte) []byte {
+	text := string(html)
+	if start := strings.Index(text, "<body"); start >= 0 {
+		if end := strings.Index(text[start:], ">"); end >= 0 {
+			text = text[start+end+1:]
+		}
+	}
+	if end := strings.Index(text, "</body>"); end >= 0 {
+		text = text[:end]
+	}
+	text = strings.ReplaceAll(text, "</p>", "\n")
+	text = strings.ReplaceAll(text, "</tr>", "\n")
+	text = strings.ReplaceAll(text, "</td>", " | ")
+	text = strings.ReplaceAll(text, "</h1>", "\n")
+	text = strings.ReplaceAll(text, "<br>", "\n")
+	text = stripTags(text)
+	text = htmlUnescape(text)
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimSpace(line)
+	}
+	return []byte(strings.Join(lines, "\n"))
+}
+
+// stripTags 删除全部 HTML 标签（降级正文用，不做完整解析）。
+func stripTags(s string) string {
+	var b strings.Builder
+	depth := 0
+	for _, r := range s {
+		switch {
+		case r == '<':
+			depth++
+		case r == '>':
+			if depth > 0 {
+				depth--
+			}
+		case depth == 0:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// htmlUnescape 还原模板转义产生的常见实体（降级正文可读性）。
+func htmlUnescape(s string) string {
+	replacer := strings.NewReplacer(
+		"&lt;", "<", "&gt;", ">", "&quot;", "\"", "&#39;", "'", "&#34;", "\"", "&amp;", "&",
+	)
+	return replacer.Replace(s)
+}
+
+// encodeBase64Lines 按 RFC 2045 每行 76 字符输出 base64（CRLF 结尾）。
+func encodeBase64Lines(body []byte) string {
+	const lineLen = 76
+	enc := base64.StdEncoding.EncodeToString(body)
+	var b strings.Builder
+	for len(enc) > lineLen {
+		b.WriteString(enc[:lineLen])
+		b.WriteString("\r\n")
+		enc = enc[lineLen:]
+	}
+	b.WriteString(enc)
+	b.WriteString("\r\n")
+	return b.String()
 }
 
 // sendMail 带 deadline 的 SMTP 投递（net/smtp.SendMail 无超时控制，自行实现拨号）。

@@ -6,8 +6,11 @@ package notify
 
 import (
 	"bufio"
+	"encoding/base64"
 	"fmt"
+	"mime"
 	"net"
+	"strings"
 	"sync"
 	"time"
 )
@@ -93,4 +96,43 @@ func serveSMTP(l net.Listener, mail *safeBuffer, rcpts ...*safeBuffer) {
 
 func starts(line, prefix string) bool {
 	return len(line) >= len(prefix) && line[:len(prefix)] == prefix
+}
+
+// mailSubject 解码信头里 RFC 2047 编码的主题（断言用）。
+func mailSubject(mail string) string {
+	dec := new(mime.WordDecoder)
+	for _, line := range strings.Split(mail, "\r\n") {
+		if strings.HasPrefix(line, "Subject: ") {
+			s, err := dec.DecodeHeader(strings.TrimPrefix(line, "Subject: "))
+			if err != nil {
+				return strings.TrimPrefix(line, "Subject: ")
+			}
+			return s
+		}
+	}
+	return ""
+}
+
+// mailText 解码信体里全部 base64 段并拼接（断言正文内容用；
+// multipart/alternative 的纯文本与 HTML 两段都会拼进来）。
+func mailText(mail string) string {
+	var out strings.Builder
+	const marker = "Content-Transfer-Encoding: base64\r\n\r\n"
+	for rest := mail; ; {
+		i := strings.Index(rest, marker)
+		if i < 0 {
+			break
+		}
+		rest = rest[i+len(marker):]
+		j := strings.Index(rest, "\r\n--_chalkline_alt_")
+		if j < 0 {
+			j = len(rest)
+		}
+		block := strings.ReplaceAll(rest[:j], "\r\n", "")
+		if b, err := base64.StdEncoding.DecodeString(block); err == nil {
+			out.Write(b)
+		}
+		rest = rest[j:]
+	}
+	return out.String()
 }

@@ -67,3 +67,16 @@ func TestPayloadString(t *testing.T) {
 		}
 	}
 }
+
+// TestPayloadFloat 数值字段读取（SLA 事件的 hours_overdue）。
+func TestPayloadFloat(t *testing.T) {
+	payload := map[string]any{"hours_overdue": 26.5, "level": 2, "node": "node_design"}
+	if v, ok := payloadFloat(payload, "hours_overdue"); !ok || v != 26.5 {
+		t.Fatalf("应读出数值字段，实际 %v %v", v, ok)
+	}
+	for _, key := range []string{"missing", "node"} {
+		if _, ok := payloadFloat(payload, key); ok {
+			t.Fatalf("%s 非数值字段应返回 false", key)
+		}
+	}
+}

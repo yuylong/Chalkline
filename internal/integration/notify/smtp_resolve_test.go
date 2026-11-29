@@ -33,8 +33,8 @@ func TestSMTPResolveRuntime(t *testing.T) {
 	if !strings.Contains(got, "From: chalk@example.com") {
 		t.Fatalf("发件人应取解析值: %q", got)
 	}
-	if !strings.Contains(got, "Subject: [Chalkline] 门禁待审批") {
-		t.Fatalf("邮件应含事件主题: %q", got)
+	if subject := mailSubject(got); subject != "[Chalkline] 门禁待审批" {
+		t.Fatalf("邮件应含事件主题: %q", subject)
 	}
 }
 
@@ -77,10 +77,13 @@ func TestSMTPSendTest(t *testing.T) {
 		t.Fatalf("测试邮件发送失败: %v", err)
 	}
 	got := mail.String()
-	if !strings.Contains(got, "Subject: [Chalkline] 测试邮件") {
-		t.Fatalf("测试邮件应含固定主题: %q", got)
+	if subject := mailSubject(got); subject != "[Chalkline] 测试邮件" {
+		t.Fatalf("测试邮件应含固定主题: %q", subject)
 	}
 	if !strings.Contains(got, "To: pm@example.com") {
 		t.Fatalf("测试邮件应发给指定收件人: %q", got)
+	}
+	if !strings.Contains(mailText(got), "测试邮件") {
+		t.Fatalf("测试邮件正文应可读: %q", got)
 	}
 }

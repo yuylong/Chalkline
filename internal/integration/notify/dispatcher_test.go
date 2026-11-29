@@ -166,6 +166,7 @@ func TestWebhookNon2xxFails(t *testing.T) {
 }
 
 // TestSMTPSendAgainstStub 用内存 SMTP 桩验证完整投递（HELO→DATA→QUIT）。
+// 正文为 HTML 模板渲染：主题带事件标签，正文含动态信息与事实表。
 func TestSMTPSendAgainstStub(t *testing.T) {
 	var mail safeBuffer
 	l, err := newInmemorySMTP(&mail)
@@ -176,16 +177,35 @@ func TestSMTPSendAgainstStub(t *testing.T) {
 	go serveSMTP(l, &mail) //nolint:errcheck // 测试桩
 
 	m := &SMTP{Host: "127.0.0.1", Port: l.Addr().(*net.TCPAddr).Port,
-		From: "chalk@example.com", To: []string{"pm@example.com"}, Timeout: 2 * time.Second}
+		From: "chalk@example.com", To: []string{"pm@example.com"}, Timeout: 2 * time.Second,
+		Data: func(context.Context, store.OutboxRow) (EmailData, bool) {
+			return EmailData{ProductName: "墨线平台", ProductID: "prd_1",
+				WorkItemTitle: "用户登录开发", WorkItemNumber: "CHK-11",
+				WorkItemType: "task", WorkItemID: "tsk_11",
+				NodeName: "设计评审", NodeID: "node_design"}, true
+		}}
 	if err := m.Send(context.Background(), ev(11, 0)); err != nil {
 		t.Fatalf("投递失败: %v", err)
 	}
 	got := mail.String()
-	if !strings.Contains(got, "Subject: [Chalkline] 门禁待审批") {
-		t.Fatalf("邮件应含事件主题: %q", got)
+	if subject := mailSubject(got); subject != "[Chalkline] 门禁待审批：CHK-11用户登录开发" {
+		t.Fatalf("邮件主题应为事件标签 + 工作项: %q", subject)
 	}
-	if !strings.Contains(got, "gate.pending") {
-		t.Fatalf("邮件正文应含事件元数据: %q", got)
+	if !strings.Contains(got, "Content-Type: multipart/alternative") {
+		t.Fatalf("邮件应为 multipart/alternative: %q", got)
+	}
+	text := mailText(got)
+	if !strings.Contains(text, "任务 CHK-11「用户登录开发」（tsk_11）") {
+		t.Fatalf("正文应以显示信息展示工作项: %q", text)
+	}
+	if !strings.Contains(text, "设计评审（node_design）") {
+		t.Fatalf("节点应显示名称并在括号内带内部 ID: %q", text)
+	}
+	if !strings.Contains(text, "墨线平台（prd_1）") {
+		t.Fatalf("产品应显示名称并在括号内带内部 ID: %q", text)
+	}
+	if !strings.Contains(text, "等待审批") {
+		t.Fatalf("正文应含事件语义描述: %q", text)
 	}
 }
 

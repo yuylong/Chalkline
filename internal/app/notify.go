@@ -102,6 +102,99 @@ func (s *Service) NotifyRecipients(ctx context.Context, ev store.OutboxRow) ([]s
 	return store.EmailsOfUsers(ctx, q, ids)
 }
 
+// EmailData 是一封事件邮件的动态信息（app 层解析形态；notify 包有同名字段集，
+// server 组装层做转换——依赖倒置：app 不 import integration）。
+// 字段以显示名为主；内部 ID 由 notify 模板拼进括号展示。
+type EmailData struct {
+	ProductName     string
+	ProductID       string
+	WorkItemTitle   string // 任务标题 / 迭代名
+	WorkItemNumber  string // CHK-12 / CHK-IT3
+	WorkItemType    string // task | iteration
+	WorkItemID      string
+	NodeName        string
+	NodeID          string
+	ActorName       string // 评审人 / 被指派人显示名
+	ActorID         string
+	OverdueHours    float64 // gate.overdue / gate.escalated 的超期时长
+	IterationStatus string  // iteration.closed 的收尾状态
+}
+
+// NotifyEmailData 按事件解析邮件动态信息（产品名、工作项标题、节点名、
+// 操作者显示名等），供投递器发送前填入 HTML 模板。ok=false 表示主体已删除
+// 或非工作项事件：投递器回退通用模板，不阻断投递。
+func (s *Service) NotifyEmailData(ctx context.Context, ev store.OutboxRow) (EmailData, bool) {
+	wtype := workitem.Scope(ev.SubjectType)
+	if wtype != workitem.ScopeTask && wtype != workitem.ScopeIteration {
+		return EmailData{}, false
+	}
+	q := s.DB.Q()
+	productID, err := store.ProductIDOfSubject(ctx, q, ev.SubjectType, ev.SubjectID)
+	if err != nil {
+		return EmailData{}, false // 主体已删除或数据库异常：回退通用模板
+	}
+	d := EmailData{ProductID: productID, WorkItemType: ev.SubjectType, WorkItemID: ev.SubjectID}
+	if p, err := store.ProductByID(ctx, q, productID); err == nil {
+		d.ProductName = p.Name
+	}
+	switch wtype {
+	case workitem.ScopeTask:
+		t, err := store.TaskByID(ctx, q, ev.SubjectID)
+		if err != nil {
+			return EmailData{}, false
+		}
+		d.WorkItemTitle, d.WorkItemNumber = t.Title, t.Number
+	case workitem.ScopeIteration:
+		it, err := store.IterationByID(ctx, q, ev.SubjectID)
+		if err != nil {
+			return EmailData{}, false
+		}
+		d.WorkItemTitle, d.WorkItemNumber = it.Name, it.Number
+		d.IterationStatus = payloadString(ev.Payload, "status")
+	}
+	if nodeID := payloadString(ev.Payload, "node"); nodeID != "" {
+		d.NodeID = nodeID
+		d.NodeName = s.nodeNameOfSubject(ctx, q, wtype, ev.SubjectID, nodeID)
+	}
+	actorID := payloadString(ev.Payload, "reviewer")
+	if ev.EventType == "task.assigned" {
+		actorID = payloadString(ev.Payload, "assignee")
+	}
+	if actorID != "" {
+		d.ActorID = actorID
+		if u, err := store.UserByID(ctx, q, actorID); err == nil {
+			d.ActorName = u.DisplayName
+		}
+	}
+	if hours, ok := payloadFloat(ev.Payload, "hours_overdue"); ok {
+		d.OverdueHours = hours
+	}
+	return d, true
+}
+
+// nodeNameOfSubject 解析事件主体当前实例里某节点的显示名（缺失退化为节点 id）。
+func (s *Service) nodeNameOfSubject(ctx context.Context, q store.Querier,
+	wtype workitem.Scope, workItemID, nodeID string) string {
+	row, err := store.InstanceByWorkItem(ctx, q, wtype, workItemID)
+	if err != nil {
+		return nodeID
+	}
+	def, err := workflow.ParseJSON(row.DefinitionJSON)
+	if err != nil {
+		return nodeID
+	}
+	if n, ok := def.Node(nodeID); ok && n.Name != "" {
+		return n.Name
+	}
+	return nodeID
+}
+
+// payloadFloat 读 outbox 载荷里的数值字段（JSON 解出为 float64）。
+func payloadFloat(payload map[string]any, key string) (float64, bool) {
+	v, ok := payload[key].(float64)
+	return v, ok
+}
+
 // notifyResponsibleIDs 取工作项责任人：任务 = 负责人（指派事件用事件里的被指派人），
 // 迭代 = 创建人（迭代无「负责人」字段，创建人即推进者）。
 func (s *Service) notifyResponsibleIDs(ctx context.Context, q store.Querier,
