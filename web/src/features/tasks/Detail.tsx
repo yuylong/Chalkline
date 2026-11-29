@@ -20,6 +20,7 @@ import {
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../../shared/api'
+import { Markdown } from '../../shared/markdown'
 import {
   ACTIONABLE_STATUSES,
   fmtTime,
@@ -312,9 +313,7 @@ export default function TaskDetailPage() {
             ]}
           />
           {t.description && (
-            <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>
-              {t.description}
-            </Typography.Paragraph>
+            <Markdown text={t.description} />
           )}
           {t.draft && (
             <Alert
