@@ -31,7 +31,7 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_get_iteration` | 迭代详情：当前节点、provider 绑定、**材料清单（inline 含正文）与审批时间线（含驳回理由）** |
 | `chalkline_get_artifact` | 读取某节点当前生效的材料：inline 返回正文，外部 provider 返回 URL 与提交时快照 |
 | `chalkline_list_tasks` | 任务列表，可按迭代、模块、负责人、状态过滤 |
-| `chalkline_get_task` | 任务详情：子树、关联模块、工作流节点状态、材料、审批 |
+| `chalkline_get_task` | 任务详情：子树、关联模块、工作流节点状态、材料、审批、流程记录票（`ticket`） |
 | `chalkline_get_next_action` | **当前工作项下一步与阻塞原因** |
 | `chalkline_get_workflow` | 模板定义 + 本实例各节点状态 |
 | `chalkline_list_workflows` | 可用模板列表（按 scope 过滤，含内置模板） |

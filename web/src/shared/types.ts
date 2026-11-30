@@ -272,6 +272,15 @@ export interface TaskDetail extends TaskView {
   workflow?: InstanceView
   /** 最近一条中止请求（正式任务；无则空）。 */
   cancelRequest?: CancelRequestView
+  /** 流程记录 provider（如 Redmine）上的票；未配置流程记录或尚未建票时为空。 */
+  ticket?: ProcessTicketView
+}
+
+/** 流程记录票：票号 + 直达链接（任务详情展示连接用）。 */
+export interface ProcessTicketView {
+  provider: string
+  externalId: string
+  url?: string
 }
 
 /** 任务中止请求：请求 → owner / pm / admin 审批 → 引擎置位 cancelled。 */

@@ -825,7 +825,7 @@ func (s *Service) DecomposeTask(ctx context.Context, actor Actor, parentTaskID s
 	return out, err
 }
 
-// TaskDetail 是任务详情：子树、模块、工作流状态、中止请求。
+// TaskDetail 是任务详情：子树、模块、工作流状态、中止请求、流程记录票。
 type TaskDetail struct {
 	TaskView
 	Children []TaskView    `json:"children"`
@@ -833,6 +833,15 @@ type TaskDetail struct {
 	Workflow *InstanceView `json:"workflow,omitempty"`
 	// CancelRequest 最近一条中止请求（无则空）：待审批时供 owner / pm / admin 裁决。
 	CancelRequest *TaskCancelRequestView `json:"cancelRequest,omitempty"`
+	// Ticket 任务在流程记录 provider（如 Redmine）上的票；未配置流程记录或尚未建票时为空。
+	Ticket *ProcessTicketView `json:"ticket,omitempty"`
+}
+
+// ProcessTicketView 是流程记录 provider 上的票：票号 + 直达链接（控制台展示连接）。
+type ProcessTicketView struct {
+	Provider   string `json:"provider"`
+	ExternalID string `json:"externalId"`
+	URL        string `json:"url,omitempty"`
 }
 
 // InstanceView 是实例视图：模板 + 各节点状态 + 终态 + 材料/审批投影
@@ -933,6 +942,19 @@ func (s *Service) GetTask(ctx context.Context, actor Actor, id string) (TaskDeta
 		if req, err := store.LatestCancelRequestByTask(ctx, q, id); err == nil {
 			v := cancelRequestViewOf(req)
 			detail.CancelRequest = &v
+		}
+	}
+
+	// 流程记录票：任务在流程记录 provider（Redmine）上的票号与链接。
+	// 未配置流程记录、或尚未发生流程动作（惰性建票）时为空。
+	if bindings, err := s.iterationBindings(ctx, q, t.IterationID); err == nil {
+		if b, ok := workitem.ProcessBinding(bindings); ok {
+			if link, err := store.ExternalLinkBySubject(ctx, q, "task", t.ID, string(b.Provider)); err == nil &&
+				link.ExternalID != "" {
+				detail.Ticket = &ProcessTicketView{
+					Provider: string(b.Provider), ExternalID: link.ExternalID, URL: link.URL,
+				}
+			}
 		}
 	}
 	return detail, nil

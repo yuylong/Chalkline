@@ -29,7 +29,7 @@ REST（M1）：
 | `PUT /api/v1/current-iteration` | 设为当前迭代（须对该产品可见、非终态） | 该产品成员 |
 | `DELETE /api/v1/current-iteration` | 取消当前迭代（幂等） | 登录用户 |
 | `POST /api/v1/iterations/{id}/tasks` | 建一级任务（正式任务校验当前阶段允许该类型；`draft=true` 任意阶段建草稿） | `pm` / `admin` / 产品成员 |
-| `GET /api/v1/tasks/{id}` | 任务详情：子树、模块、工作流状态、材料、审批、中止请求 | 该产品成员 |
+| `GET /api/v1/tasks/{id}` | 任务详情：子树、模块、工作流状态、材料、审批、中止请求、流程记录票（Redmine 票号与链接） | 该产品成员 |
 | `POST /api/v1/tasks/{id}/children` | 批量拆子任务（草稿父任务的子任务一律草稿） | 任务负责人 / `pm` |
 | `POST /api/v1/tasks/{id}/promote` | 草稿转正：整棵草稿子树一并转正（当前阶段须允许子树内全部类型） | `pm` / `admin` / 产品成员 |
 | `POST /api/v1/tasks/{id}/cancel-request` | 发起中止请求（理由必填；同一任务同时至多一条待审批，409 `CANCEL_REQUEST_PENDING`） | 任务负责人 / `pm` |

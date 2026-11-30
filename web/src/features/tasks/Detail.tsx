@@ -299,6 +299,22 @@ export default function TaskDetailPage() {
                 label: '任务流模板',
                 children: t.workflowId,
               },
+              // 流程记录票：任务在 Redmine 等流程记录系统上的票号与直达链接。
+              ...(t.ticket
+                ? [
+                    {
+                      key: 'ticket',
+                      label: `流程票（${t.ticket.provider}）`,
+                      children: t.ticket.url ? (
+                        <a href={t.ticket.url} target="_blank" rel="noreferrer">
+                          #{t.ticket.externalId}
+                        </a>
+                      ) : (
+                        `#${t.ticket.externalId}`
+                      ),
+                    },
+                  ]
+                : []),
               {
                 key: 'modules',
                 label: '关联模块',

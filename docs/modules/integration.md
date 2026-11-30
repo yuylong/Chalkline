@@ -126,7 +126,7 @@ type Provider interface {
   - `POST /api/v1/products/{pid}/iterations` 新增 `providers`（成果物必选）。
   - `GET /api/v1/iterations/{id}/providers`（成员）/ `PUT /api/v1/iterations/{id}/providers`（产品成员持 pm、owner、admin）：返回 `items` + `locked` / `editable` / `lockedReason`；结构修改在冻结后返回 `409 PROVIDERS_LOCKED`。
   - `PUT /api/v1/iterations/{id}/providers/{providerId}/credential`（产品成员持 pm、owner、admin）：**只更新认证方式与凭据，不受冻结限制**；`authSecret` 留空表示保持库内已有密文；审计 `iteration.providers.credential` 只记录方式与「是否更换」，绝不写密钥。
-  - `GET /api/v1/iterations/{id}` 的 `providers` 字段随详情返回，节点详情页据此展示连接。
+  - `GET /api/v1/iterations/{id}` 的 `providers` 字段随详情返回，迭代详情页据此展示连接配置（节点详情页不重复展示 Provider 配置块）。
 - **MCP**：`chalkline_create_iteration` 接收 `providers`；新增 `chalkline_get_iteration_providers` / `chalkline_set_iteration_providers` / `chalkline_set_iteration_provider_credential`（轮换 Key，不受冻结限制）。材料提交时来源必须与绑定一致，否则 `422 INVALID_ARTIFACT_REF`。
 - **分发**（`internal/integration/dispatch.go`，app 经 `ArtifactDistributor` / `ProcessRecorder` 依赖倒置调用）
   - 成果物：`outline` 建文档（集合 + 标题）；`git` 走 GitLab 兼容 `repository/commits`（文件已存在自动改用 `update`）；`svn` 走 WebDAV（`MKCOL` 建目录 + `PUT` 写文件）。
@@ -134,7 +134,7 @@ type Provider interface {
   - 事务提交后执行（server 注入 `Async: go fn()`），失败只写 `integration_syncs.error`，不改变节点状态（不变量 15）。
   - 外部 provider 的成果物只落摘要：inline 正文经分发写入外部后即从平台清除，并回填 `url` / `external_id`；已带外部 URL 的引用不再外推。
 - **凭据**：出站解析顺序为 **提交人个人凭据 → 迭代级 `authType`（token / basic）+ `authSecret`（AES-GCM 密文）→ `CHALKLINE_OUTLINE_TOKEN` / `CHALKLINE_REDMINE_TOKEN` / `CHALKLINE_GIT_TOKEN` / `CHALKLINE_SVN_TOKEN`**。出站仍过 `CHALKLINE_OUTBOUND_ALLOWLIST`。
-- **控制台**：Provider 卡片位于迭代详情页**最下方**（初始化配置，不需要日常关注）；结构配置在冻结后只读，但「更新凭据」按钮任何时候可用；节点详情页「阶段连接」展示三类绑定并可点击跳转；材料提交表单提示本迭代绑定。绑定视图为每条外部绑定标注查看人的 `personalSecretConfigured`，未配置个人 Key 时提示「将以公共凭据出站」并引导到「我的凭据」页。
+- **控制台**：Provider 卡片位于迭代详情页**最下方**（初始化配置，不需要日常关注）；结构配置在冻结后只读，但「更新凭据」按钮任何时候可用；节点详情页不展示 Provider 配置块——文档元数据处直接给出 Outline 文档链接，任务详情顶部展示流程记录票（Redmine 票号 + 直达链接，随 `GET /api/v1/tasks/{id}` 的 `ticket` 返回）；材料提交表单提示本迭代绑定。绑定视图为每条外部绑定标注查看人的 `personalSecretConfigured`，未配置个人 Key 时提示「将以公共凭据出站」并引导到「我的凭据」页。
 - **测试**：`domain/workitem/provider_binding_test.go`（整套绑定校验、材料来源判定、链接与目录模板）、`integration/dispatch_test.go`（Outline 建文档、Git 已存在转 update、SVN MKCOL+PUT、Redmine 建票与回复、白名单拒绝出站）、`app/provider_endpoint_test.go`（目录入参校验、视图组装、个人凭据视图不泄露 Secret）。
 
 ## M6 增量：连接目录与个人凭据（已交付）

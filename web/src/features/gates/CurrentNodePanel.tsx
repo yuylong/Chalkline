@@ -2,13 +2,14 @@
 // - CurrentNodeSummary：迭代页「当前节点摘要」卡中的可点行——阶段名、状态、
 //   成果物/评审计数、最新成果物标题、阻塞计数；点击进入节点详情页。
 // - CurrentNodeDetail：节点详情页主体——阻塞提示、按节点状态给出的操作
-//   （开始 / 录入并提交成果物 / 通过·驳回）、最新成果物正文（就地 Markdown
-//   渲染，不弹窗）、节点内全部成果物列表（点选后显示正文 + 评审意见）。
+//   （开始 / 录入并提交成果物 / 通过·驳回）、节点内成果物清单与评审意见。
+//   详情页只展示文档标题与元数据（含外部 provider 文档的直达链接），正文与
+//   编辑表单都在弹窗里，不就地渲染。
 //
 // 数据来源：实例视图（父组件已持有 wfQuery）与 next-action 阻塞项，均为服务端事实。
-import { Button, Collapse, Empty, Space, Tag, Timeline, Typography } from 'antd'
-import { useMemo, useState } from 'react'
-import { Markdown, MarkdownInlineSummary } from '../../shared/markdown'
+import { Button, Empty, Modal, Space, Tag, Timeline, Typography } from 'antd'
+import { useMemo, useState, type ReactNode } from 'react'
+import { Markdown } from '../../shared/markdown'
 import { ACTIONABLE_STATUSES, fmtTime, memberNameOf, nodeStatusMeta } from '../../shared/status'
 import { BlockerList } from '../../shared/ui'
 import type {
@@ -30,37 +31,62 @@ function sortByTimeDesc(list: ArtifactRef[]): ArtifactRef[] {
   })
 }
 
-/** 单条成果物正文：inline 走 Markdown 渲染，其余给外链与外部路径。 */
-function ArtifactBody({ artifact, memberNames }: { artifact: ArtifactRef; memberNames?: Record<string, string> }) {
+/** 外部 provider 的展示名（标题旁直链文案用）。 */
+function providerLabel(provider: string): string {
+  switch (provider) {
+    case 'outline':
+      return 'Outline'
+    case 'git':
+      return 'Git'
+    case 'svn':
+      return 'SVN'
+    default:
+      return provider
+  }
+}
+
+/**
+ * 文档标题与元数据：类型 / 来源 / 标题 / 外部 provider 文档直链 / 提交时间与提交人。
+ * 链接就放在标题旁——「这篇文档在 Outline 的哪里」一眼可见，不必先进详情再找。
+ */
+function ArtifactMeta({ artifact, memberNames }: { artifact: ArtifactRef; memberNames?: Record<string, string> }) {
   return (
-    <Space direction="vertical" size={8} style={{ width: '100%' }}>
-      <Space wrap size={[8, 4]}>
-        <Tag color="orange">{artifact.kind}</Tag>
-        <Tag>{artifact.provider}</Tag>
-        {artifact.createdAt && (
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {fmtTime(artifact.createdAt)}
-          </Typography.Text>
-        )}
-        {artifact.submittedBy && (
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            提交人 {memberNameOf(memberNames ?? {}, artifact.submittedBy)}
-          </Typography.Text>
-        )}
-      </Space>
-      {/* 外部落点路径：让「这篇文档在哪」一眼可见，不必点开链接再找。 */}
-      {artifact.externalPath && <ExternalPathBar path={artifact.externalPath} url={artifact.url} />}
-      {artifact.url && (
+    <Space wrap size={[8, 4]}>
+      <Tag color="orange">{artifact.kind}</Tag>
+      <Tag>{artifact.provider}</Tag>
+      <Typography.Text strong>{artifact.title || artifact.externalPath || '（无标题文档）'}</Typography.Text>
+      {artifact.provider !== 'inline' && artifact.url && (
         <a href={artifact.url} target="_blank" rel="noreferrer">
-          {artifact.url}
+          在 {providerLabel(artifact.provider)} 打开
         </a>
       )}
+      {artifact.createdAt && (
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          {fmtTime(artifact.createdAt)}
+        </Typography.Text>
+      )}
+      {artifact.submittedBy && (
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          提交人 {memberNameOf(memberNames ?? {}, artifact.submittedBy)}
+        </Typography.Text>
+      )}
+    </Space>
+  )
+}
+
+/** 文档正文（只在弹窗里渲染）：外部落点路径 + Markdown 正文 + 提交时点快照。 */
+function ArtifactDocumentBody({ artifact }: { artifact: ArtifactRef }) {
+  return (
+    <Space direction="vertical" size={10} style={{ width: '100%' }}>
+      {artifact.externalPath && <ExternalPathBar path={artifact.externalPath} url={artifact.url} />}
       {artifact.content ? (
         <div style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: '10px 14px' }}>
           <Markdown text={artifact.content} />
         </div>
       ) : (
-        !artifact.url && <Typography.Text type="secondary">（无正文：外部引用，请点上方链接查看）</Typography.Text>
+        <Typography.Text type="secondary">
+          {artifact.url ? '正文在外部系统，点上方链接查看。' : '（无正文：外部引用）'}
+        </Typography.Text>
       )}
       {artifact.snapshot && Object.keys(artifact.snapshot).length > 0 && (
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -68,6 +94,68 @@ function ArtifactBody({ artifact, memberNames }: { artifact: ArtifactRef; member
         </Typography.Text>
       )}
     </Space>
+  )
+}
+
+/** 文档查看弹窗：标题与元数据在顶部（含 provider 直链），正文在下方。 */
+function ArtifactDocumentModal({
+  artifact,
+  memberNames,
+  onClose,
+}: {
+  artifact: ArtifactRef | null
+  memberNames?: Record<string, string>
+  onClose: () => void
+}) {
+  return (
+    <Modal
+      open={artifact !== null}
+      title={artifact ? `文档 · ${artifact.title || artifact.kind}` : ''}
+      onCancel={onClose}
+      footer={null}
+      width={760}
+    >
+      {artifact && (
+        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+          <ArtifactMeta artifact={artifact} memberNames={memberNames} />
+          <ArtifactDocumentBody artifact={artifact} />
+        </Space>
+      )}
+    </Modal>
+  )
+}
+
+/** 成果物清单行：只给标题与元数据，正文点「查看文档」在弹窗中看。 */
+function ArtifactRow({
+  artifact,
+  memberNames,
+  extra,
+  onView,
+}: {
+  artifact: ArtifactRef
+  memberNames?: Record<string, string>
+  extra?: ReactNode
+  onView: () => void
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: 8,
+        padding: '4px 8px',
+        borderRadius: 4,
+      }}
+    >
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+        <ArtifactMeta artifact={artifact} memberNames={memberNames} />
+        {extra}
+      </div>
+      <Button size="small" type="link" onClick={onView}>
+        查看文档
+      </Button>
+    </div>
   )
 }
 
@@ -237,8 +325,9 @@ export interface CurrentNodeDetailProps {
 
 /**
  * 节点详情（节点详情页主体）：
- * 自上而下：阻塞提示 → 节点操作（开始/提交/评审）→ 最新成果物正文 →
- * 节点内全部成果物（点选看正文 + 评审意见）。
+ * 自上而下：阻塞提示 → 节点操作（开始/提交/评审）→ 最新成果物（标题与
+ * 元数据 + 查看文档）→ 节点内全部成果物清单与评审意见 → 历史轮次。
+ * 文档正文与编辑表单都在弹窗里，详情页不就地渲染正文。
  */
 export function CurrentNodeDetail({
   scope,
@@ -253,7 +342,8 @@ export function CurrentNodeDetail({
   starting,
   onDone,
 }: CurrentNodeDetailProps) {
-  const [selected, setSelected] = useState<number | null>(null)
+  const [viewing, setViewing] = useState<ArtifactRef | null>(null)
+  const [formOpen, setFormOpen] = useState(false)
 
   // 只取本节点的成果物，按时间倒序：第 0 条即「最新」。
   const mine = useMemo(
@@ -267,6 +357,12 @@ export function CurrentNodeDetail({
     () => (artifactHistory ?? []).filter((a) => a.nodeId === node.id),
     [artifactHistory, node.id],
   )
+
+  const formMode = node.status === 'awaiting_review' ? 'attach' : 'submit'
+  const closeForm = () => {
+    setFormOpen(false)
+    onDone()
+  }
 
   return (
     <Space direction="vertical" size={14} style={{ width: '100%' }}>
@@ -290,30 +386,16 @@ export function CurrentNodeDetail({
             )
           )}
           {(node.status === 'in_progress' || node.status === 'rejected') && (
-            <ArtifactSubmitForm
-              scope={scope}
-              workItemId={workItemId}
-              nodeId={node.id}
-              nodeTitle={node.name}
-              mode="submit"
-              artifacts={artifacts}
-              memberNames={memberNames}
-              onDone={onDone}
-            />
+            <Button type="primary" size="small" onClick={() => setFormOpen(true)}>
+              录入并提交成果物
+            </Button>
           )}
           {node.status === 'awaiting_review' && (
-            <Space direction="vertical" size={12} style={{ width: '100%' }}>
+            <Space direction="vertical" size={8} style={{ width: '100%' }}>
               <ReviewActions scope={scope} workItemId={workItemId} nodeId={node.id} onDone={onDone} />
-              <ArtifactSubmitForm
-                scope={scope}
-                workItemId={workItemId}
-                nodeId={node.id}
-                mode="attach"
-                nodeTitle={node.name}
-                artifacts={artifacts}
-                memberNames={memberNames}
-                onDone={onDone}
-              />
+              <Button size="small" onClick={() => setFormOpen(true)}>
+                补挂材料
+              </Button>
             </Space>
           )}
           {node.status === 'passed' && (
@@ -325,12 +407,27 @@ export function CurrentNodeDetail({
         </div>
       </div>
 
-      {/* 最新成果物正文：直接就地展示，不弹窗 */}
+      {/* 最新成果物：只给标题与元数据，正文点「查看文档」在弹窗里看 */}
       <div>
         <Typography.Text strong>最新成果物</Typography.Text>
         <div style={{ marginTop: 8 }}>
           {latest ? (
-            <ArtifactBody artifact={latest} memberNames={memberNames} />
+            <div
+              style={{
+                border: '1px solid #f0f0f0',
+                borderRadius: 6,
+                padding: '8px 12px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <ArtifactMeta artifact={latest} memberNames={memberNames} />
+              <Button size="small" type="link" onClick={() => setViewing(latest)}>
+                查看文档
+              </Button>
+            </div>
           ) : (
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="该阶段尚无成果物" />
           )}
@@ -347,51 +444,14 @@ export function CurrentNodeDetail({
             </Typography.Text>
           ) : (
             <Space direction="vertical" size={6} style={{ width: '100%' }}>
-              {mine.map((a, i) => {
-                const active = selected === i
-                return (
-                  <div key={`${a.kind}-${i}`}>
-                    <div
-                      onClick={() => setSelected(active ? null : i)}
-                      style={{
-                        cursor: 'pointer',
-                        padding: '4px 8px',
-                        borderRadius: 4,
-                        background: active ? '#e6f4ff' : undefined,
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                      }}
-                    >
-                      <Space wrap size={[6, 2]}>
-                        <Tag color="orange">{a.kind}</Tag>
-                        <Typography.Text style={{ fontSize: 12 }}>
-                          {fmtTime(a.createdAt)}
-                        </Typography.Text>
-                        {a.content ? (
-                          <MarkdownInlineSummary text={a.content} max={60} />
-                        ) : a.externalPath ? (
-                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                            {a.externalPath}
-                          </Typography.Text>
-                        ) : (
-                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                            {a.title || a.url || '外部引用'}
-                          </Typography.Text>
-                        )}
-                      </Space>
-                      <Button size="small" type="link">
-                        {active ? '收起' : '查看'}
-                      </Button>
-                    </div>
-                    {active && (
-                      <div style={{ padding: '8px 8px 0' }}>
-                        <ArtifactBody artifact={a} memberNames={memberNames} />
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
+              {mine.map((a, i) => (
+                <ArtifactRow
+                  key={`${a.kind}-${i}`}
+                  artifact={a}
+                  memberNames={memberNames}
+                  onView={() => setViewing(a)}
+                />
+              ))}
             </Space>
           )}
           <div style={{ marginTop: 12 }}>
@@ -405,7 +465,7 @@ export function CurrentNodeDetail({
         </div>
       </div>
 
-      {/* 历史轮次：被替换下来的旧版材料。默认折叠，避免干扰当前轮次阅读。 */}
+      {/* 历史轮次：被替换下来的旧版材料，正文同样在弹窗里回看。 */}
       <div>
         <Typography.Text strong>历史轮次</Typography.Text>
         <Typography.Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>
@@ -417,41 +477,54 @@ export function CurrentNodeDetail({
               该阶段暂无历史轮次（材料首次提交或尚未被替换）。
             </Typography.Text>
           ) : (
-            <Collapse
-              size="small"
-              items={history.map((h, i) => ({
-                key: `${h.artifactId}-${i}`,
-                label: (
-                  <Space wrap size={[6, 2]}>
-                    <Tag color="orange">{h.kind}</Tag>
-                    <Typography.Text style={{ fontSize: 12 }}>
-                      提交 {fmtTime(h.createdAt)}
+            <Space direction="vertical" size={6} style={{ width: '100%' }}>
+              {history.map((h, i) => (
+                <ArtifactRow
+                  key={`${h.artifactId}-${i}`}
+                  artifact={h}
+                  memberNames={memberNames}
+                  extra={
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {h.replacedAt ? `· 于 ${fmtTime(h.replacedAt)} 被替换` : ''}
+                      {h.replacedBy ? ` · 替换人 ${memberNameOf(memberNames ?? {}, h.replacedBy)}` : ''}
                     </Typography.Text>
-                    {h.replacedAt && (
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        · 于 {fmtTime(h.replacedAt)} 被替换
-                      </Typography.Text>
-                    )}
-                    {h.replacedBy && (
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        · 替换人 {memberNameOf(memberNames ?? {}, h.replacedBy)}
-                      </Typography.Text>
-                    )}
-                    {h.content ? (
-                      <MarkdownInlineSummary text={h.content} max={40} />
-                    ) : h.externalPath ? (
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        {h.externalPath}
-                      </Typography.Text>
-                    ) : null}
-                  </Space>
-                ),
-                children: <ArtifactBody artifact={h} memberNames={memberNames} />,
-              }))}
-            />
+                  }
+                  onView={() => setViewing(h)}
+                />
+              ))}
+            </Space>
           )}
         </div>
       </div>
+
+      <ArtifactDocumentModal
+        artifact={viewing}
+        memberNames={memberNames}
+        onClose={() => setViewing(null)}
+      />
+
+      {/* 编辑文档：表单在弹窗里，节点详情页本身不展开编辑区 */}
+      <Modal
+        open={formOpen}
+        title={
+          formMode === 'attach' ? `补挂材料 · ${node.name}` : `录入并提交成果物 · ${node.name}`
+        }
+        onCancel={() => setFormOpen(false)}
+        footer={null}
+        width={760}
+        destroyOnHidden
+      >
+        <ArtifactSubmitForm
+          scope={scope}
+          workItemId={workItemId}
+          nodeId={node.id}
+          nodeTitle={node.name}
+          mode={formMode}
+          artifacts={artifacts}
+          memberNames={memberNames}
+          onDone={closeForm}
+        />
+      </Modal>
     </Space>
   )
 }
