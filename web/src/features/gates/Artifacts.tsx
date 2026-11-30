@@ -80,6 +80,16 @@ function ArtifactDetailModal({
               },
             ]}
           />
+          {a.summary && (
+            <div>
+              <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
+                摘要
+              </Typography.Text>
+              <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>
+                {a.summary}
+              </Typography.Paragraph>
+            </div>
+          )}
           {a.url && (
             <a href={a.url} target="_blank" rel="noreferrer">
               {a.url}
@@ -300,10 +310,14 @@ export function WorkItemArtifactsModal({
 
 // ---- 提交 ----
 
+/** 摘要字数上限（与后端 app.ArtifactSummaryMaxRunes 对齐）。 */
+const ARTIFACT_SUMMARY_MAX = 300
+
 interface ArtifactFormValues {
   kind: string
   provider: string
   title?: string
+  summary?: string
   url?: string
   content?: string
 }
@@ -348,6 +362,13 @@ function ArtifactFields({ prefix, bindingHint }: { prefix?: number[]; bindingHin
       </Form.Item>
       <Form.Item name={[...(prefix ?? []), 'title']} label="标题（可选）">
         <Input />
+      </Form.Item>
+      <Form.Item
+        name={[...(prefix ?? []), 'summary']}
+        label="摘要（可选）"
+        extra={`纯文本，最多 ${ARTIFACT_SUMMARY_MAX} 字；列表显示前三行，留空则用正文前三行`}
+      >
+        <Input.TextArea rows={2} maxLength={ARTIFACT_SUMMARY_MAX} showCount />
       </Form.Item>
       <Form.Item noStyle shouldUpdate={(prev, cur) => prev !== cur}>
         {({ getFieldValue }) => {
@@ -543,6 +564,7 @@ export function ArtifactSubmitForm({
         kind: d.kind,
         provider: d.provider,
         title: d.title,
+        summary: d.summary,
         url: d.url,
         content: d.content,
       } as ArtifactFormValues)
@@ -553,6 +575,7 @@ export function ArtifactSubmitForm({
         kind: d.kind,
         provider: d.provider,
         title: d.title,
+        summary: d.summary,
         url: d.url,
         content: d.content,
       })),
@@ -577,6 +600,7 @@ export function ArtifactSubmitForm({
       kind: raw.kind,
       provider: raw.provider,
       title: raw.title,
+      summary: raw.summary,
       url: raw.url,
       content: raw.content,
     }

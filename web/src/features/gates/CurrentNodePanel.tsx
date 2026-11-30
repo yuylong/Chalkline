@@ -3,12 +3,12 @@
 //   成果物/评审计数、最新成果物标题、阻塞计数；点击进入节点详情页。
 // - CurrentNodeDetail：节点详情页主体——阻塞提示、按节点状态给出的操作
 //   （开始 / 录入并提交成果物 / 通过·驳回）、节点内成果物清单与评审意见。
-//   详情页只展示文档标题与元数据（含外部 provider 文档的直达链接），正文与
-//   编辑表单都在弹窗里，不就地渲染。
+//   详情页只展示文档标题与元数据（含外部 provider 文档的直达链接）与三行摘要，
+//   正文与编辑表单都在弹窗里，不就地渲染。
 //
 // 数据来源：实例视图（父组件已持有 wfQuery）与 next-action 阻塞项，均为服务端事实。
-import { Button, Empty, Modal, Space, Tag, Timeline, Typography } from 'antd'
-import { useMemo, useState, type ReactNode } from 'react'
+import { Button, Modal, Space, Tag, Timeline, Typography } from 'antd'
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { Markdown } from '../../shared/markdown'
 import { ACTIONABLE_STATUSES, fmtTime, memberNameOf, nodeStatusMeta } from '../../shared/status'
 import { BlockerList } from '../../shared/ui'
@@ -125,32 +125,54 @@ function ArtifactDocumentModal({
   )
 }
 
-/** 成果物清单行：只给标题与元数据，正文点「查看文档」在弹窗中看。 */
+/** 摘要预览：优先用摘要，留空则回退到正文（纯文本，最多显示三行）。 */
+function artifactPreview(artifact: ArtifactRef): string {
+  return (artifact.summary?.trim() || artifact.content?.trim() || '').trim()
+}
+
+const summaryStyle: CSSProperties = {
+  marginTop: 4,
+  fontSize: 12,
+  color: '#8c8c8c',
+  whiteSpace: 'pre-line',
+  overflow: 'hidden',
+  display: '-webkit-box',
+  WebkitLineClamp: 3,
+  WebkitBoxOrient: 'vertical',
+}
+
+/** 成果物清单行：标题与元数据，正文点「查看文档」在弹窗中看；可选三行摘要。 */
 function ArtifactRow({
   artifact,
   memberNames,
   extra,
+  showSummary = false,
   onView,
 }: {
   artifact: ArtifactRef
   memberNames?: Record<string, string>
   extra?: ReactNode
+  showSummary?: boolean
   onView: () => void
 }) {
+  const preview = showSummary ? artifactPreview(artifact) : ''
   return (
     <div
       style={{
         display: 'flex',
         justifyContent: 'space-between',
-        alignItems: 'center',
+        alignItems: 'flex-start',
         gap: 8,
         padding: '4px 8px',
         borderRadius: 4,
       }}
     >
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-        <ArtifactMeta artifact={artifact} memberNames={memberNames} />
-        {extra}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+          <ArtifactMeta artifact={artifact} memberNames={memberNames} />
+          {extra}
+        </div>
+        {preview && <div style={summaryStyle}>{preview}</div>}
       </div>
       <Button size="small" type="link" onClick={onView}>
         查看文档
@@ -325,8 +347,8 @@ export interface CurrentNodeDetailProps {
 
 /**
  * 节点详情（节点详情页主体）：
- * 自上而下：阻塞提示 → 节点操作（开始/提交/评审）→ 最新成果物（标题与
- * 元数据 + 查看文档）→ 节点内全部成果物清单与评审意见 → 历史轮次。
+ * 自上而下：阻塞提示 → 节点操作（开始/提交/评审）→ 节点内成果物清单
+ * （标题、元数据与三行摘要）+ 评审意见 → 历史轮次（单行，无摘要）。
  * 文档正文与编辑表单都在弹窗里，详情页不就地渲染正文。
  */
 export function CurrentNodeDetail({
@@ -345,12 +367,11 @@ export function CurrentNodeDetail({
   const [viewing, setViewing] = useState<ArtifactRef | null>(null)
   const [formOpen, setFormOpen] = useState(false)
 
-  // 只取本节点的成果物，按时间倒序：第 0 条即「最新」。
+  // 只取本节点的成果物，按时间倒序（最新在前）。
   const mine = useMemo(
     () => sortByTimeDesc((artifacts ?? []).filter((a) => a.nodeId === node.id)),
     [artifacts, node.id],
   )
-  const latest = mine[0]
 
   // 历史轮次：被替换下来的旧版材料（按 kind 分组后按替换时间倒序展示）。
   const history = useMemo(
@@ -407,34 +428,7 @@ export function CurrentNodeDetail({
         </div>
       </div>
 
-      {/* 最新成果物：只给标题与元数据，正文点「查看文档」在弹窗里看 */}
-      <div>
-        <Typography.Text strong>最新成果物</Typography.Text>
-        <div style={{ marginTop: 8 }}>
-          {latest ? (
-            <div
-              style={{
-                border: '1px solid #f0f0f0',
-                borderRadius: 6,
-                padding: '8px 12px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 8,
-              }}
-            >
-              <ArtifactMeta artifact={latest} memberNames={memberNames} />
-              <Button size="small" type="link" onClick={() => setViewing(latest)}>
-                查看文档
-              </Button>
-            </div>
-          ) : (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="该阶段尚无成果物" />
-          )}
-        </div>
-      </div>
-
-      {/* 节点内全部成果物 + 评审意见 */}
+      {/* 节点内全部成果物（标题 + 三行摘要预览）+ 评审意见 */}
       <div>
         <Typography.Text strong>节点内成果物列表</Typography.Text>
         <div style={{ marginTop: 8 }}>
@@ -449,6 +443,7 @@ export function CurrentNodeDetail({
                   key={`${a.kind}-${i}`}
                   artifact={a}
                   memberNames={memberNames}
+                  showSummary
                   onView={() => setViewing(a)}
                 />
               ))}

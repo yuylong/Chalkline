@@ -29,7 +29,7 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_get_product` | 产品详情：模块树、产品文档、默认工作流 |
 | `chalkline_list_iterations` | 迭代列表，可按产品与状态过滤 |
 | `chalkline_get_iteration` | 迭代详情：当前节点、provider 绑定、**材料清单（inline 含正文）与审批时间线（含驳回理由）** |
-| `chalkline_get_artifact` | 读取某节点当前生效的材料：inline 返回正文，外部 provider 返回 URL 与提交时快照 |
+| `chalkline_get_artifact` | 读取某节点当前生效的材料：inline 返回正文，外部 provider 返回 URL 与提交时快照；均含 `summary`（纯文本摘要，≤300 字） |
 | `chalkline_list_tasks` | 任务列表，可按迭代、模块、负责人、状态过滤 |
 | `chalkline_get_task` | 任务详情：子树、关联模块、工作流节点状态、材料、审批、流程记录票（`ticket`） |
 | `chalkline_get_next_action` | **当前工作项下一步与阻塞原因** |
@@ -56,7 +56,7 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_update_module` | 更新模块基本信息：功能简介、技术栈、责任人、开发者、测试者（整组替换语义，不改名/不移动） | pm 产品成员 / 产品 owner / admin |
 | `chalkline_start_step` | 开始当前可执行节点 | 任务负责人 |
 | `chalkline_submit_step` | 提交节点，携带材料与说明 | 任务负责人 |
-| `chalkline_attach_artifact` | 挂接材料引用：`provider` + `url`/`externalId`，或 `inline` 内容 | 任务负责人 |
+| `chalkline_attach_artifact` | 挂接材料引用：`provider` + `url`/`externalId`，或 `inline` 内容；可带 `summary` 摘要 | 任务负责人 |
 | `chalkline_review_step` | 门禁确认或驳回 | 门禁 `roles` 声明角色的成员（`admin` 恒可）；提交人本人为合格评审人时可自审，同样走 approve 流程 |
 | `chalkline_upsert_product_member` | 加入成员或调整产品角色（`owner` / `member` / `guest`） | 产品 `owner` / `admin` |
 | `chalkline_remove_product_member` | 移除成员，要求其未终结任务已转派 | 产品 `owner` / `admin` |

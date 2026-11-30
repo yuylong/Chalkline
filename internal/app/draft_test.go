@@ -4,6 +4,7 @@ package app
 // 权限、事务与「提交成功后清除本人草稿」由 submit_step 的集成路径覆盖。
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -35,6 +36,23 @@ func TestNormalizeDraftTrimsFields(t *testing.T) {
 	}
 	if got.Title != "需求规格" || got.URL != "https://outline.example.com/d/1" {
 		t.Errorf("标题与 URL 应去掉首尾空白: %+v", got)
+	}
+}
+
+func TestNormalizeDraftKeepsSummaryAndTrims(t *testing.T) {
+	got, err := normalizeDraft(ArtifactDraftInput{
+		Kind: "spec", Provider: "inline", Content: "正文", Summary: "  三行摘要  ",
+	})
+	if err != nil {
+		t.Fatalf("合法草稿: %v", err)
+	}
+	if got.Summary != "三行摘要" {
+		t.Errorf("摘要应保留并去掉首尾空白，得到 %q", got.Summary)
+	}
+	if _, err := normalizeDraft(ArtifactDraftInput{
+		Kind: "spec", Provider: "inline", Summary: strings.Repeat("字", ArtifactSummaryMaxRunes+1),
+	}); err == nil {
+		t.Error("超过摘要字数上限的草稿应被拒绝")
 	}
 }
 

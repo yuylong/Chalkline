@@ -10,7 +10,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/yuylong/Chalkline/internal/domain/identity"
 	"github.com/yuylong/Chalkline/internal/domain/planning"
@@ -343,6 +345,19 @@ func (s *Service) StartStep(ctx context.Context, actor Actor, wtype workitem.Sco
 	return out, err
 }
 
+// ArtifactSummaryMaxRunes 是材料摘要的字数上限（纯文本；控制台列表做三行预览）。
+const ArtifactSummaryMaxRunes = 300
+
+// normalizeArtifactSummary 去掉首尾空白并校验字数上限。
+// 摘要只是展示用的元数据，不进正文、不参与换版与门禁判定。
+func normalizeArtifactSummary(summary string) (string, error) {
+	summary = strings.TrimSpace(summary)
+	if utf8.RuneCountInString(summary) > ArtifactSummaryMaxRunes {
+		return "", Invalid("材料摘要最多 %d 字", ArtifactSummaryMaxRunes)
+	}
+	return summary, nil
+}
+
 // ArtifactInput 是材料引用入参（provider+url/externalId 或 inline content）。
 type ArtifactInput struct {
 	Kind       string `json:"kind"`
@@ -350,14 +365,19 @@ type ArtifactInput struct {
 	URL        string `json:"url,omitempty"`
 	ExternalID string `json:"externalId,omitempty"`
 	Title      string `json:"title,omitempty"`
+	Summary    string `json:"summary,omitempty"` // 纯文本摘要（可选，字数上限见 ArtifactSummaryMaxRunes）
 	Content    string `json:"content,omitempty"` // 仅 inline
 }
 
 func (in ArtifactInput) toRef(nodeID, submittedBy string) (workitem.ArtifactRef, error) {
+	summary, err := normalizeArtifactSummary(in.Summary)
+	if err != nil {
+		return workitem.ArtifactRef{}, err
+	}
 	ref := workitem.ArtifactRef{
 		Kind: workitem.ArtifactKind(in.Kind), Provider: workitem.ArtifactProvider(in.Provider),
-		URL: in.URL, ExternalID: in.ExternalID, Title: in.Title, Content: in.Content,
-		NodeID: nodeID, SubmittedBy: submittedBy,
+		URL: in.URL, ExternalID: in.ExternalID, Title: in.Title, Summary: summary,
+		Content: in.Content, NodeID: nodeID, SubmittedBy: submittedBy,
 	}
 	if err := ref.ValidateRef(); err != nil {
 		return ref, InvalidArtifactRef(err)
@@ -587,6 +607,7 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 }
 
 // artifactDiffers 判定材料是否实质变更（URL/外部ID/标题/内容）。
+// 摘要只是展示用元数据，变更摘要不算换版、不作废既有审批。
 func artifactDiffers(a, b workitem.ArtifactRef) bool {
 	return a.URL != b.URL || a.ExternalID != b.ExternalID ||
 		a.Title != b.Title || a.Content != b.Content

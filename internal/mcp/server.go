@@ -88,12 +88,13 @@ type artifactArg struct {
 	URL        string `json:"url,omitempty"`
 	ExternalID string `json:"externalId,omitempty"`
 	Title      string `json:"title,omitempty"`
+	Summary    string `json:"summary,omitempty"`
 	Content    string `json:"content,omitempty"`
 }
 
 func (a artifactArg) toInput() app.ArtifactInput {
 	return app.ArtifactInput{Kind: a.Kind, Provider: a.Provider, URL: a.URL,
-		ExternalID: a.ExternalID, Title: a.Title, Content: a.Content}
+		ExternalID: a.ExternalID, Title: a.Title, Summary: a.Summary, Content: a.Content}
 }
 
 // providerBindingArg 是迭代级 provider 绑定入参（成果物 / 流程记录 / 代码库）。

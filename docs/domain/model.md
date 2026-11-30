@@ -265,6 +265,7 @@ AuditLog（全量留痕）
 | `kind` | 材料类型 |
 | `provider` | `git` / `svn` / `outline` / `redmine` / `file` / `url` / `inline` |
 | `url` / `externalId` | 外部定位；`inline` 时为空 |
+| `title` / `summary` | 展示用标题与纯文本摘要（≤300 字）。摘要只供控制台列表三行预览，不参与门禁与换版判定 |
 | `snapshot` | **提交时点固化**的快照（M3）：外部材料记标题/版本/抓取时间，inline 记内容 sha256 与长度。评审看到的是提交时的事实，外部内容后续变化不回写 |
 
 ### Document（轻量内联文档）

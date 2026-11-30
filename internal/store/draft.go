@@ -20,6 +20,7 @@ type ArtifactDraftRow struct {
 	URL        string
 	ExternalID string
 	Title      string
+	Summary    string
 	Content    string
 	CreatedBy  string
 	CreatedAt  time.Time
@@ -27,12 +28,12 @@ type ArtifactDraftRow struct {
 }
 
 const artifactDraftCols = `id, instance_id, node_id, kind, provider, url, external_id,
-	title, content, created_by, created_at, updated_at`
+	title, summary, content, created_by, created_at, updated_at`
 
 func scanArtifactDraft(row rowScanner) (ArtifactDraftRow, error) {
 	var d ArtifactDraftRow
 	err := row.Scan(&d.ID, &d.InstanceID, &d.NodeID, &d.Kind, &d.Provider, &d.URL,
-		&d.ExternalID, &d.Title, &d.Content, &d.CreatedBy, &d.CreatedAt, &d.UpdatedAt)
+		&d.ExternalID, &d.Title, &d.Summary, &d.Content, &d.CreatedBy, &d.CreatedAt, &d.UpdatedAt)
 	return d, err
 }
 
@@ -49,18 +50,19 @@ func UpsertArtifactDraft(ctx context.Context, q Querier, d ArtifactDraftRow) (ti
 	var updatedAt time.Time
 	err := q.QueryRow(ctx,
 		`INSERT INTO artifact_drafts
-		   (id, instance_id, node_id, kind, provider, url, external_id, title, content, created_by)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		   (id, instance_id, node_id, kind, provider, url, external_id, title, summary, content, created_by)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		 ON CONFLICT (instance_id, node_id, kind, created_by) DO UPDATE SET
 		   provider = EXCLUDED.provider,
 		   url = EXCLUDED.url,
 		   external_id = EXCLUDED.external_id,
 		   title = EXCLUDED.title,
+		   summary = EXCLUDED.summary,
 		   content = EXCLUDED.content,
 		   updated_at = now()
 		 RETURNING updated_at`,
 		d.ID, d.InstanceID, d.NodeID, d.Kind, d.Provider, d.URL, d.ExternalID,
-		d.Title, d.Content, d.CreatedBy).Scan(&updatedAt)
+		d.Title, d.Summary, d.Content, d.CreatedBy).Scan(&updatedAt)
 	return updatedAt, err
 }
 

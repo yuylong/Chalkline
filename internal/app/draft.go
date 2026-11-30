@@ -28,6 +28,7 @@ type ArtifactDraftInput struct {
 	URL        string `json:"url,omitempty"`
 	ExternalID string `json:"externalId,omitempty"`
 	Title      string `json:"title,omitempty"`
+	Summary    string `json:"summary,omitempty"`
 	Content    string `json:"content,omitempty"`
 }
 
@@ -39,6 +40,7 @@ type ArtifactDraftView struct {
 	URL        string `json:"url,omitempty"`
 	ExternalID string `json:"externalId,omitempty"`
 	Title      string `json:"title,omitempty"`
+	Summary    string `json:"summary,omitempty"`
 	Content    string `json:"content,omitempty"`
 	UpdatedAt  string `json:"updatedAt"`
 }
@@ -47,7 +49,7 @@ type ArtifactDraftView struct {
 func artifactDraftViewOf(d store.ArtifactDraftRow) ArtifactDraftView {
 	v := ArtifactDraftView{
 		NodeID: d.NodeID, Kind: d.Kind, Provider: d.Provider,
-		URL: d.URL, ExternalID: d.ExternalID, Title: d.Title, Content: d.Content,
+		URL: d.URL, ExternalID: d.ExternalID, Title: d.Title, Summary: d.Summary, Content: d.Content,
 	}
 	if !d.UpdatedAt.IsZero() {
 		v.UpdatedAt = d.UpdatedAt.UTC().Format(time.RFC3339)
@@ -75,8 +77,14 @@ func normalizeDraft(in ArtifactDraftInput) (ArtifactDraftInput, error) {
 	if in.Provider != string(workitem.ProviderInline) {
 		in.Content = ""
 	}
-	if in.Title == "" && in.URL == "" && in.ExternalID == "" && strings.TrimSpace(in.Content) == "" {
-		return in, Invalid("草稿内容为空：标题、外链与正文至少要填一项")
+	summary, err := normalizeArtifactSummary(in.Summary)
+	if err != nil {
+		return in, err
+	}
+	in.Summary = summary
+	if in.Title == "" && in.URL == "" && in.ExternalID == "" && in.Summary == "" &&
+		strings.TrimSpace(in.Content) == "" {
+		return in, Invalid("草稿内容为空：标题、摘要、外链与正文至少要填一项")
 	}
 	return in, nil
 }
@@ -103,15 +111,15 @@ func (s *Service) SaveArtifactDraft(ctx context.Context, actor Actor, wtype work
 		updatedAt, err := store.UpsertArtifactDraft(ctx, q, store.ArtifactDraftRow{
 			ID: s.newID("artd"), InstanceID: row.ID, NodeID: nodeID, Kind: kind,
 			Provider: provider, URL: in.URL, ExternalID: in.ExternalID,
-			Title: in.Title, Content: in.Content, CreatedBy: actor.UserID,
+			Title: in.Title, Summary: in.Summary, Content: in.Content, CreatedBy: actor.UserID,
 		})
 		if err != nil {
 			return err
 		}
 		view = artifactDraftViewOf(store.ArtifactDraftRow{
 			NodeID: nodeID, Kind: kind, Provider: provider,
-			URL: in.URL, ExternalID: in.ExternalID, Title: in.Title, Content: in.Content,
-			UpdatedAt: updatedAt,
+			URL: in.URL, ExternalID: in.ExternalID, Title: in.Title, Summary: in.Summary,
+			Content: in.Content, UpdatedAt: updatedAt,
 		})
 		return audit(ctx, q, actor, "artifact.save_draft", string(wtype), workItemID,
 			map[string]any{"node": nodeID, "kind": kind, "bytes": len(in.Content)})

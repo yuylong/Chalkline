@@ -261,7 +261,8 @@ func artifactViewOf(a store.ArtifactRow) ArtifactView {
 	av := ArtifactView{
 		Kind: string(a.Ref.Kind), Provider: string(a.Ref.Provider),
 		URL: a.Ref.URL, ExternalID: a.Ref.ExternalID, Title: a.Ref.Title,
-		Content: a.Ref.Content, NodeID: a.Ref.NodeID, SubmittedBy: a.Ref.SubmittedBy,
+		Summary: a.Ref.Summary, Content: a.Ref.Content,
+		NodeID: a.Ref.NodeID, SubmittedBy: a.Ref.SubmittedBy,
 		ExternalPath: a.ExternalPath,
 	}
 	if !a.CreatedAt.IsZero() {
@@ -874,6 +875,7 @@ type ArtifactView struct {
 	URL         string         `json:"url,omitempty"`
 	ExternalID  string         `json:"externalId,omitempty"`
 	Title       string         `json:"title,omitempty"`
+	Summary     string         `json:"summary,omitempty"`
 	Content     string         `json:"content,omitempty"`
 	NodeID      string         `json:"nodeId"`
 	SubmittedBy string         `json:"submittedBy"`

@@ -323,6 +323,8 @@ export interface ArtifactRef {
   url?: string
   externalId?: string
   title?: string
+  /** 纯文本摘要（≤300 字），节点详情列表做三行预览；为空时用正文前三行。 */
+  summary?: string
   content?: string
   nodeId: string
   submittedBy: string
@@ -376,6 +378,7 @@ export interface ArtifactDraft {
   url?: string
   externalId?: string
   title?: string
+  summary?: string
   content?: string
   updatedAt: string
 }
@@ -625,6 +628,8 @@ export interface ArtifactInput {
   url?: string
   externalId?: string
   title?: string
+  /** 纯文本摘要（≤300 字）；留空时列表用正文前三行预览。 */
+  summary?: string
   content?: string
 }
 

@@ -219,6 +219,7 @@ type artifactDTO struct {
 	URL        string `json:"url,omitempty"`
 	ExternalID string `json:"externalId,omitempty"`
 	Title      string `json:"title,omitempty"`
+	Summary    string `json:"summary,omitempty"`
 	Content    string `json:"content,omitempty"`
 }
 

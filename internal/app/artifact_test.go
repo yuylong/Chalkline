@@ -5,6 +5,7 @@ package app
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -107,5 +108,46 @@ func TestArtifactVersionViewsKeepsContentAndReplacement(t *testing.T) {
 func TestArtifactVersionViewsEmpty(t *testing.T) {
 	if got := artifactVersionViews(nil); len(got) != 0 {
 		t.Errorf("无历史版本应返回空切片: %+v", got)
+	}
+}
+
+func TestArtifactViewKeepsSummary(t *testing.T) {
+	v := artifactViewOf(store.ArtifactRow{Ref: workitem.ArtifactRef{
+		Kind: workitem.KindSpec, Provider: workitem.ProviderOutline,
+		URL: "https://outline.example.com/d/1", Title: "需求规格",
+		Summary: "本次迭代的接口契约与验收口径", NodeID: "spec", SubmittedBy: "usr_dev",
+	}})
+	if v.Summary != "本次迭代的接口契约与验收口径" {
+		t.Errorf("材料摘要应随视图返回（列表三行预览用），得到 %q", v.Summary)
+	}
+}
+
+func TestArtifactSummaryLimitAndTrim(t *testing.T) {
+	ref, err := (ArtifactInput{
+		Kind: "spec", Provider: "inline", Content: "x", Summary: "  摘要  ",
+	}).toRef("n1", "usr_1")
+	if err != nil {
+		t.Fatalf("合法材料: %v", err)
+	}
+	if ref.Summary != "摘要" {
+		t.Errorf("摘要应去掉首尾空白，得到 %q", ref.Summary)
+	}
+	if _, err := (ArtifactInput{
+		Kind: "spec", Provider: "inline", Content: "x",
+		Summary: strings.Repeat("字", ArtifactSummaryMaxRunes+1),
+	}).toRef("n1", "usr_1"); err == nil {
+		t.Error("超过摘要字数上限应被拒绝")
+	}
+}
+
+func TestArtifactDiffersIgnoresSummary(t *testing.T) {
+	base := workitem.ArtifactRef{
+		Kind: workitem.KindSpec, Provider: workitem.ProviderInline,
+		Content: "正文", Summary: "旧摘要",
+	}
+	changed := base
+	changed.Summary = "新摘要"
+	if artifactDiffers(base, changed) {
+		t.Error("仅改摘要不算材料换版，不应作废既有审批")
 	}
 }

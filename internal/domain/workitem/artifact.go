@@ -100,6 +100,7 @@ type ArtifactRef struct {
 	URL         string // 外部定位；inline 时为空
 	ExternalID  string // 外部系统的稳定标识，用于去重与回查，不要求所有 provider 支持
 	Title       string // 快照：便于展示与审计，外部内容变化不回写
+	Summary     string // 纯文本摘要：控制台列表三行预览；不参与换版与门禁判定
 	Content     string // 仅 provider=inline 时承载平台内 Markdown 说明
 	NodeID      string // 绑定提交节点
 	SubmittedBy string
