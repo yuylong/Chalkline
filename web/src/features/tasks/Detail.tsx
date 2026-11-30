@@ -207,6 +207,9 @@ export default function TaskDetailPage() {
   const assignee = t.assigneeId ? memberNameOf(memberNames, t.assigneeId) : '未指派'
   const cancelReq = t.cancelRequest
   const terminal = t.status === 'done' || t.status === 'cancelled'
+  // 返回上一级：有父任务回父任务详情，否则回所属迭代看板。
+  const backTarget = t.parentId ? `/tasks/${t.parentId}` : `/iterations/${t.iterationId}`
+  const backLabel = t.parentId ? '← 返回上一级任务' : '← 返回迭代页'
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -258,6 +261,7 @@ export default function TaskDetailPage() {
       >
         <Space direction="vertical" size={6} style={{ width: '100%' }}>
           <Space wrap>
+            <Button onClick={() => navigate(backTarget)}>{backLabel}</Button>
             <Typography.Title level={4} style={{ margin: 0 }}>
               {t.draft ? '草稿任务' : `${t.number}`} {t.title}
             </Typography.Title>
