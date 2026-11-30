@@ -125,16 +125,26 @@ function ArtifactDocumentModal({
   )
 }
 
-/** 摘要预览：优先用摘要，留空则回退到正文（纯文本，最多显示三行）。 */
+/**
+ * 摘要预览：优先用摘要，留空则回退到正文。
+ * 去掉空行并把换行折叠成空格——预览只有三行，硬回车会白占行高，
+ * 交给宽度自动换行才能把三行填满。
+ */
 function artifactPreview(artifact: ArtifactRef): string {
-  return (artifact.summary?.trim() || artifact.content?.trim() || '').trim()
+  const raw = (artifact.summary?.trim() || artifact.content?.trim() || '').trim()
+  if (!raw) return ''
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .join(' ')
+    .replace(/[ \t]+/g, ' ')
 }
 
 const summaryStyle: CSSProperties = {
   marginTop: 4,
   fontSize: 12,
   color: '#8c8c8c',
-  whiteSpace: 'pre-line',
   overflow: 'hidden',
   display: '-webkit-box',
   WebkitLineClamp: 3,
@@ -163,8 +173,9 @@ function ArtifactRow({
         justifyContent: 'space-between',
         alignItems: 'flex-start',
         gap: 8,
-        padding: '4px 8px',
-        borderRadius: 4,
+        padding: '8px 12px',
+        border: '1px solid #f0f0f0',
+        borderRadius: 6,
       }}
     >
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -428,7 +439,7 @@ export function CurrentNodeDetail({
         </div>
       </div>
 
-      {/* 节点内全部成果物（标题 + 三行摘要预览）+ 评审意见 */}
+      {/* 节点内全部成果物（标题 + 三行摘要预览） */}
       <div>
         <Typography.Text strong>节点内成果物列表</Typography.Text>
         <div style={{ marginTop: 8 }}>
@@ -437,7 +448,7 @@ export function CurrentNodeDetail({
               该阶段暂无成果物。
             </Typography.Text>
           ) : (
-            <Space direction="vertical" size={6} style={{ width: '100%' }}>
+            <Space direction="vertical" size={8} style={{ width: '100%' }}>
               {mine.map((a, i) => (
                 <ArtifactRow
                   key={`${a.kind}-${i}`}
@@ -449,14 +460,14 @@ export function CurrentNodeDetail({
               ))}
             </Space>
           )}
-          <div style={{ marginTop: 12 }}>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              评审意见（本阶段）
-            </Typography.Text>
-            <div style={{ marginTop: 6 }}>
-              <NodeApprovals approvals={approvals} nodeId={node.id} memberNames={memberNames} />
-            </div>
-          </div>
+        </div>
+      </div>
+
+      {/* 评审意见：与成果物列表同级的小节标题 */}
+      <div>
+        <Typography.Text strong>评审意见（本阶段）</Typography.Text>
+        <div style={{ marginTop: 8 }}>
+          <NodeApprovals approvals={approvals} nodeId={node.id} memberNames={memberNames} />
         </div>
       </div>
 
@@ -472,7 +483,7 @@ export function CurrentNodeDetail({
               该阶段暂无历史轮次（材料首次提交或尚未被替换）。
             </Typography.Text>
           ) : (
-            <Space direction="vertical" size={6} style={{ width: '100%' }}>
+            <Space direction="vertical" size={8} style={{ width: '100%' }}>
               {history.map((h, i) => (
                 <ArtifactRow
                   key={`${h.artifactId}-${i}`}
