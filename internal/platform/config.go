@@ -71,6 +71,8 @@ type Config struct {
 	LLMBaseURL string
 	// LLMAPIKey 是大模型 API Key（只进内存 / 管理台密文，不进日志）。
 	LLMAPIKey string
+	// LLMHeadersJSON 是自定义请求头 JSON 对象文本（非机密值，如 OpenCode 类网关的额外字段）。
+	LLMHeadersJSON string
 	// LLMModel 是默认模型名。
 	LLMModel string
 	// LLMProvider 是展示用标识（openai / azure / ollama / 自建）。
@@ -130,6 +132,7 @@ func Load() (Config, error) {
 		LLMEnabled:     envBool("CHALKLINE_LLM_ENABLED", false),
 		LLMBaseURL:     strings.TrimRight(os.Getenv("CHALKLINE_LLM_BASE_URL"), "/"),
 		LLMAPIKey:      os.Getenv("CHALKLINE_LLM_API_KEY"),
+		LLMHeadersJSON: os.Getenv("CHALKLINE_LLM_HEADERS"),
 		LLMModel:       os.Getenv("CHALKLINE_LLM_MODEL"),
 		LLMProvider:    envString("CHALKLINE_LLM_PROVIDER", "openai"),
 		LLMTemperature: envFloat("CHALKLINE_LLM_TEMPERATURE", 0.2),

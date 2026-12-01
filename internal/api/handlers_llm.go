@@ -30,7 +30,10 @@ type updateLLMConfigReq struct {
 	BaseURL  *string `json:"baseUrl"`
 	Model    *string `json:"model"`
 	// APIKey 只写不读：留空 = 不修改，空串 = 清除库内 Key（回退环境变量）。
-	APIKey         *string  `json:"apiKey"`
+	APIKey *string `json:"apiKey"`
+	// HeadersJSON 为 JSON 对象文本（非机密值）；空串 = 清除库内设置回退环境变量，
+	// '{}' = 显式清空（不发送自定义头）。
+	HeadersJSON    *string  `json:"headersJson"`
 	Temperature    *float64 `json:"temperature"`
 	MaxTokens      *int     `json:"maxTokens"`
 	TimeoutSeconds *int     `json:"timeoutSeconds"`
@@ -49,7 +52,7 @@ func (h *handlers) updateLLMConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	view, err := h.svc().UpdateLLMConfig(r.Context(), actor, app.LLMConfigInput{
 		Enabled: req.Enabled, Provider: req.Provider, BaseURL: req.BaseURL, Model: req.Model,
-		APIKey: req.APIKey, Temperature: req.Temperature,
+		APIKey: req.APIKey, HeadersJSON: req.HeadersJSON, Temperature: req.Temperature,
 		MaxTokens: req.MaxTokens, TimeoutSeconds: req.TimeoutSeconds,
 	})
 	if err != nil {

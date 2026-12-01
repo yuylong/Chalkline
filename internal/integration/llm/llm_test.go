@@ -44,6 +44,40 @@ func TestChatSuccess(t *testing.T) {
 	}
 }
 
+func TestChatCustomHeaders(t *testing.T) {
+	var got map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = map[string]string{
+			"X-Org-Id": r.Header.Get("X-Org-Id"),
+			"X-Client": r.Header.Get("X-Client"),
+			"Auth":     r.Header.Get("Authorization"),
+			"CT":       r.Header.Get("Content-Type"),
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok"}}]}`))
+	}))
+	defer srv.Close()
+
+	if _, err := NewClient().Chat(context.Background(), Config{
+		BaseURL: srv.URL, Model: "m", APIKey: "sk-real",
+		Headers: map[string]string{
+			"X-Org-Id": "acme", "X-Client": "chalkline",
+			// 保留头应被忽略（app 层已拒绝，这里兜底）。
+			"Authorization": "Bearer forged", "Content-Type": "text/plain",
+		},
+	}, []Message{{Role: "user", Content: "hi"}}); err != nil {
+		t.Fatalf("调用应成功: %v", err)
+	}
+	if got["X-Org-Id"] != "acme" || got["X-Client"] != "chalkline" {
+		t.Fatalf("自定义头应出站: %+v", got)
+	}
+	if got["Auth"] != "Bearer sk-real" {
+		t.Fatalf("Authorization 不应被自定义头覆盖: %q", got["Auth"])
+	}
+	if got["CT"] != "application/json" {
+		t.Fatalf("Content-Type 不应被自定义头覆盖: %q", got["CT"])
+	}
+}
+
 func TestChatNoAPIKeyOmitsAuth(t *testing.T) {
 	var hasAuth bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

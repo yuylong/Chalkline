@@ -126,6 +126,46 @@ func TestValidateLLMInput(t *testing.T) {
 	}
 }
 
+func TestParseLLMHeadersStrict(t *testing.T) {
+	// 空串 = 沿用环境变量；'{}' = 显式清空。
+	if hs, err := parseLLMHeadersStrict(""); err != nil || hs != nil {
+		t.Fatalf("空串应合法且返回 nil: %v %v", hs, err)
+	}
+	if hs, err := parseLLMHeadersStrict("{}"); err != nil || len(hs) != 0 {
+		t.Fatalf("'{}' 应合法且为空: %v %v", hs, err)
+	}
+	// 合法头（含 OpenCode 类网关常见的 X- 前缀字段）。
+	hs, err := parseLLMHeadersStrict(`{"X-Org-Id":"acme","X-Client-Version":"1.2"}`)
+	if err != nil || hs["X-Org-Id"] != "acme" || hs["X-Client-Version"] != "1.2" {
+		t.Fatalf("合法头应解析成功: %v %v", hs, err)
+	}
+	// 非法场景。
+	for name, raw := range map[string]string{
+		"非对象":             `["a"]`,
+		"非字符串值":           `{"X-N":123}`,
+		"非法头名":            `{"X Bad":"v"}`,
+		"覆盖鉴权头":           `{"Authorization":"Bearer x"}`,
+		"覆盖 Content-Type": `{"Content-Type":"text/plain"}`,
+		"换行注入":            "{\"X-N\":\"a\\nb\"}",
+		"疑似凭据":            `{"X-Key":"sk-123456"}`,
+		"疑似 Bearer":       `{"X-Auth":"Bearer abc"}`,
+	} {
+		if _, err := parseLLMHeadersStrict(raw); err == nil {
+			t.Errorf("%s 应报错，实际通过: %s", name, raw)
+		}
+	}
+}
+
+func TestLLMHeaderNames(t *testing.T) {
+	names := llmHeaderNames(`{"X-B":"2","X-A":"1"}`)
+	if len(names) != 2 || names[0] != "X-A" || names[1] != "X-B" {
+		t.Fatalf("头名应排序返回: %v", names)
+	}
+	if len(llmHeaderNames("")) != 0 {
+		t.Fatal("空配置应无头名")
+	}
+}
+
 func TestLLMRuntimeHelpers(t *testing.T) {
 	rt := LLMRuntime{Enabled: true, BaseURL: "https://x/v1", Model: "m", APIKey: "k"}
 	if !rt.Ready() {

@@ -26,12 +26,13 @@ type Message struct {
 
 // Config 是一次调用的生效参数（由 app.Service.EffectiveLLM 解析后传入）。
 type Config struct {
-	BaseURL     string        // 如 https://api.openai.com/v1（末尾斜杠可有可无）
-	APIKey      string        // Bearer token；空 = 不带 Authorization 头（如本地 Ollama）
-	Model       string        // 如 gpt-4o-mini / qwen2.5:7b
-	Temperature float64       // 0–2
-	MaxTokens   int           // 0 = 不指定（交给服务端 / 模型默认）
-	Timeout     time.Duration // 0 = 默认 60s
+	BaseURL     string            // 如 https://api.openai.com/v1（末尾斜杠可有可无）
+	APIKey      string            // Bearer token；空 = 不带 Authorization 头（如本地 Ollama）
+	Model       string            // 如 gpt-4o-mini / qwen2.5:7b
+	Headers     map[string]string // 自定义请求头（非机密值；app 层已校验，禁止覆盖鉴权头）
+	Temperature float64           // 0–2
+	MaxTokens   int               // 0 = 不指定（交给服务端 / 模型默认）
+	Timeout     time.Duration     // 0 = 默认 60s
 }
 
 // Client 是出站客户端；零值可用。
@@ -97,6 +98,15 @@ func (c *Client) Chat(ctx context.Context, cfg Config, messages []Message) (stri
 	if cfg.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+cfg.APIKey)
 	}
+	// 自定义头（如 OpenCode 类网关要求的 X-Org-Id 等）在平台管理的头之后设置；
+	// app 层已禁止覆盖 Authorization / Content-Type / User-Agent / Host，这里再兜底跳过。
+	for k, v := range cfg.Headers {
+		name := http.CanonicalHeaderKey(strings.TrimSpace(k))
+		if name == "" || reservedHeader(name) {
+			continue
+		}
+		req.Header.Set(name, v)
+	}
 	resp, err := c.client(cfg.Timeout).Do(req)
 	if err != nil {
 		return "", err
@@ -121,6 +131,15 @@ func (c *Client) Chat(ctx context.Context, cfg Config, messages []Message) (stri
 		return "", fmt.Errorf("响应缺少 choices")
 	}
 	return out.Choices[0].Message.Content, nil
+}
+
+// reservedHeader 兜底跳过平台管理的头（app 层已校验，这里防历史脏数据/直接调用）。
+func reservedHeader(canonical string) bool {
+	switch canonical {
+	case "Authorization", "Content-Type", "User-Agent", "Host":
+		return true
+	}
+	return false
 }
 
 // client 返回出站客户端：不跟随重定向（防 SSRF 跳转），超时取 Config。

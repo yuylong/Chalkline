@@ -238,6 +238,7 @@ admin 在控制台「大模型配置」页（`/llm`，位于 LDAP 认证之后�
 - **Key 存储**：AES-GCM 加密落库（`llm_configs.api_key_enc`），密钥来自 `CHALKLINE_SECRET_KEY`（未设置回退 `CHALKLINE_JWT_SECRET`）；API 永不回显，只报「已配置 / 未配置」。与 SMTP 发件密码、LDAP 绑定密码、迭代与个人 provider 凭据同属「凭据不落库」的管理台例外（AGENT 红线 8 / tech.md 约束 10），共用 `platform.Seal`。
 - **合并语义**：未保存过或字段留空 = 沿用环境变量默认值（`CHALKLINE_LLM_*`）；`apiKey` 提交空串 = 清除库内 Key（回退环境变量）；`enabled=false` 即整体停用，所有自动化能力跳过模型调用。
 - **出站信任模型**：目标地址由 admin 显式指定，属受信出站，与 Webhook 订阅一致，**不走**材料快照的 `CHALKLINE_OUTBOUND_ALLOWLIST`；请求不跟随重定向、超时由 `timeoutSeconds`（默认 60s，上限 600s）控制。
+- **自定义请求头**：`headersJson` 是 JSON 对象文本（如 `{"X-Org-Id":"acme"}`），用于 OpenCode 类有额外字段要求的网关。按**非机密值**处理——明文保存、管理台可回显编辑；禁止覆盖 `Authorization` / `Content-Type` / `User-Agent` / `Host`（鉴权仍走 `apiKey` 的 Bearer），值不得含换行或疑似凭据（`sk-` / `Bearer` 等）。空串 = 沿用环境变量 `CHALKLINE_LLM_HEADERS`，`'{}'` = 显式清空。审计只记头名称与数量，不记值。
 - **测试连接**：`POST /api/v1/integration/llm/test`（admin，控制台按钮）用当前生效配置发起一次 `max_tokens=1` 的极短调用，验证地址、Key 与模型名；失败返回 `LLM_TEST_FAILED`（502，含上游 `error.message`），成功写审计 `integration.llm.test`；保存写 `integration.llm.update`（只记接入要素与「是否设置 Key」）。
 - **已接入的辅助能力**（其余能力继续往后排）：
   - **材料摘要**：`POST /api/v1/{tasks|iterations}/{id}/ai/summary`（节点负责人/PM/owner/admin）。返回纯文本摘要（≤300 字，与手写摘要同一上限）。MCP 侧可用 `chalkline_submit_step` 的 `generateSummary=true` 批量代劳。

@@ -162,14 +162,14 @@ type Provider interface {
 
 > 策略详见 [integrations.md](../domain/integrations.md)「大语言模型配置」。**只做配置存储与生效解析，不接入任何模型调用**；供将来的自动化能力取用。
 
-- **表**：`llm_configs`（迁移 `0025_llm_config.sql`，单行 `config_key='default'`）：`enabled` / `provider` / `base_url` / `model` / `api_key_enc`（AES-GCM 密文）/ `temperature` / `max_tokens` / `timeout_seconds` / `updated_by` / `updated_at`。未写入行 = 未配置。
-- **合并语义**：字段留空 = 沿用环境变量（`CHALKLINE_LLM_ENABLED` / `_PROVIDER` / `_BASE_URL` / `_API_KEY` / `_MODEL` / `_TEMPERATURE` / `_MAX_TOKENS` / `_TIMEOUT`）；`apiKey` 空串 = 清除库内 Key。
+- **表**：`llm_configs`（迁移 `0025_llm_config.sql`，单行 `config_key='default'`；`0026_llm_headers.sql` 增列）：`enabled` / `provider` / `base_url` / `model` / `api_key_enc`（AES-GCM 密文）/ `headers_json`（自定义请求头 JSON 对象文本，非机密值）/ `temperature` / `max_tokens` / `timeout_seconds` / `updated_by` / `updated_at`。未写入行 = 未配置。
+- **合并语义**：字段留空 = 沿用环境变量（`CHALKLINE_LLM_ENABLED` / `_PROVIDER` / `_BASE_URL` / `_API_KEY` / `_HEADERS` / `_MODEL` / `_TEMPERATURE` / `_MAX_TOKENS` / `_TIMEOUT`）；`apiKey` 空串 = 清除库内 Key；`headersJson` 空串 = 回退环境变量、`'{}'` = 显式清空。自定义头按非机密值处理（明文可回显），禁止覆盖鉴权头、禁止换行与疑似凭据值，审计只记头名称。
 - **REST（admin）**：`GET/PATCH /api/v1/integration/llm`、`POST /api/v1/integration/llm/test`（用当前生效配置做 `max_tokens=1` 的极短调用；失败 `LLM_TEST_FAILED` 502）。写事务 + 审计 `integration.llm.update` / `integration.llm.test`（只记接入要素与「是否设置 Key」）。
 - **运行时可取**：`app.Service.EffectiveLLM` 返回 `LLMRuntime`（含 `Ready()` 与 `Timeout()` 辅助），解密失败按「Key 未配置」降级并告警。
 - **出站**：`internal/integration/llm` 的 OpenAI 兼容客户端（`Ping` / `Chat`），不跟随重定向、超时由配置控制、Key 只经请求头出站；属受信出站（与 Webhook 订阅一致），不走材料快照出站白名单。
 - **控制台**：`/llm`「大模型配置」（admin，位于 LDAP 认证之后）——展示接入要素、Key 只显示「已配置 / 未配置」、「测试连接」按钮即时验证。
 - 代码：`internal/store/llm_config.go`、`internal/app/llmconfig.go`、`internal/integration/llm/llm.go`、`internal/api/handlers_llm.go`；前端 `web/src/features/llm/Config.tsx`。
-- 测试：`app/llmconfig_test.go`（视图合并、入参校验、`Ready`/`Timeout`）、`app/llmgen_test.go`（提示词拼装、模型输出清洗、截断、`LLM_NOT_CONFIGURED` / `LLM_CALL_FAILED` 语义）、`integration/llm/llm_test.go`（路径拼接、Bearer 头、无 Key 省略鉴权、错误体抽取、超时、Ping 的 max_tokens）。
+- 测试：`app/llmconfig_test.go`（视图合并、入参校验、`Ready`/`Timeout`、自定义头严格校验与头名排序）、`app/llmgen_test.go`（提示词拼装、模型输出清洗、截断、`LLM_NOT_CONFIGURED` / `LLM_CALL_FAILED` 语义）、`integration/llm/llm_test.go`（路径拼接、Bearer 头、自定义头出站与保留头防覆盖、无 Key 省略鉴权、错误体抽取、超时、Ping 的 max_tokens）。
 
 - **已接入的辅助能力**（`internal/app/llmgen.go`）：
   - **材料摘要**：`POST /api/v1/{tasks|iterations}/{id}/ai/summary`，返回纯文本摘要（≤300 字，与手写同上限）；MCP 用 `chalkline_submit_step` 的 `generateSummary=true` 批量代劳。提交路径下模型不可用**降级为无摘要**，不阻断提交。

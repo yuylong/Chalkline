@@ -600,6 +600,9 @@ export interface LLMConfigView {
   timeoutSeconds: number
   /** 库内密文或环境变量任一已配置（视图永不携带 Key 明文/密文）。 */
   apiKeyConfigured: boolean
+  /** 自定义请求头 JSON 对象文本（非机密值，明文可回显编辑）；'' = 沿用环境变量。 */
+  headersJson: string
+  envHeadersJson: string
   envEnabled: boolean
   envProvider: string
   envBaseUrl: string
@@ -618,6 +621,8 @@ export interface LLMConfigUpdate {
   model?: string
   /** 留空 = 不修改；提交空串 = 清除已存 Key（回退环境变量）。 */
   apiKey?: string
+  /** 自定义请求头 JSON 对象文本（非机密值）；空串 = 回退环境变量，'{}' = 清空。 */
+  headersJson?: string
   temperature?: number
   maxTokens?: number
   timeoutSeconds?: number

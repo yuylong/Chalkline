@@ -8,8 +8,11 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -31,6 +34,7 @@ type LLMEnvDefaults struct {
 	BaseURL        string
 	Model          string
 	APIKey         string
+	HeadersJSON    string // 自定义请求头 JSON 对象文本（非机密值）
 	Temperature    float64
 	MaxTokens      int
 	TimeoutSeconds int
@@ -46,6 +50,9 @@ type LLMConfigView struct {
 	MaxTokens        int     `json:"maxTokens"`
 	TimeoutSeconds   int     `json:"timeoutSeconds"`
 	APIKeyConfigured bool    `json:"apiKeyConfigured"` // 库内密文或环境变量任一已配置
+	// 自定义请求头（非机密值，明文可回显编辑）；'' = 沿用环境变量。
+	HeadersJSON    string `json:"headersJson"`
+	EnvHeadersJSON string `json:"envHeadersJson"`
 	// 环境变量默认值（只读提示，字段留空即沿用）。
 	EnvEnabled        bool    `json:"envEnabled"`
 	EnvProvider       string  `json:"envProvider"`
@@ -61,11 +68,14 @@ type LLMConfigView struct {
 // LLMConfigInput 是配置更新入参（nil 即不改；APIKey 空串 = 清除库内 Key，
 // 回退环境变量；字符串字段空串 = 清除库内设置回退环境变量）。
 type LLMConfigInput struct {
-	Enabled        *bool
-	Provider       *string
-	BaseURL        *string
-	Model          *string
-	APIKey         *string
+	Enabled  *bool
+	Provider *string
+	BaseURL  *string
+	Model    *string
+	APIKey   *string
+	// HeadersJSON 为 JSON 对象文本（非机密值）；空串 = 清除库内设置回退环境变量，
+	// '{}' = 显式清空（不发送自定义头）。
+	HeadersJSON    *string
 	Temperature    *float64
 	MaxTokens      *int
 	TimeoutSeconds *int
@@ -78,6 +88,7 @@ type LLMRuntime struct {
 	BaseURL        string
 	Model          string
 	APIKey         string
+	Headers        map[string]string // 自定义请求头（非机密值）；nil = 无
 	Temperature    float64
 	MaxTokens      int
 	TimeoutSeconds int
@@ -140,7 +151,8 @@ func (s *Service) UpdateLLMConfig(ctx context.Context, actor Actor, in LLMConfig
 			env := s.LLMDefaults
 			row = store.LLMConfigRow{
 				Enabled: env.Enabled, Provider: env.Provider, BaseURL: env.BaseURL,
-				Model: env.Model, Temperature: env.Temperature, MaxTokens: env.MaxTokens,
+				Model: env.Model, HeadersJSON: env.HeadersJSON,
+				Temperature: env.Temperature, MaxTokens: env.MaxTokens,
 				TimeoutSeconds: env.TimeoutSeconds,
 			}
 			if row.Temperature <= 0 {
@@ -171,6 +183,9 @@ func (s *Service) UpdateLLMConfig(ctx context.Context, actor Actor, in LLMConfig
 				row.APIKeyEnc = apiKeyEnc
 			}
 		}
+		if in.HeadersJSON != nil {
+			row.HeadersJSON = strings.TrimSpace(*in.HeadersJSON)
+		}
 		if in.Temperature != nil {
 			row.Temperature = *in.Temperature
 		}
@@ -190,6 +205,9 @@ func (s *Service) UpdateLLMConfig(ctx context.Context, actor Actor, in LLMConfig
 			"model": row.Model, "temperature": row.Temperature,
 			"max_tokens": row.MaxTokens, "timeout_seconds": row.TimeoutSeconds,
 			"api_key_set": row.APIKeyEnc != "",
+			// 自定义头按非机密处理，审计只记数量与名称（不记值）。
+			"headers_count": len(parseLLMHeaders(row.HeadersJSON)),
+			"headers_names": llmHeaderNames(row.HeadersJSON),
 		})
 	})
 	if err != nil {
@@ -214,6 +232,7 @@ func (s *Service) EffectiveLLM(ctx context.Context) (LLMRuntime, error) {
 	rt := LLMRuntime{
 		Enabled: env.Enabled, Provider: env.Provider, BaseURL: env.BaseURL,
 		Model: env.Model, APIKey: env.APIKey,
+		Headers:     parseLLMHeaders(env.HeadersJSON),
 		Temperature: env.Temperature, MaxTokens: env.MaxTokens,
 		TimeoutSeconds: env.TimeoutSeconds,
 	}
@@ -233,6 +252,9 @@ func (s *Service) EffectiveLLM(ctx context.Context) (LLMRuntime, error) {
 		}
 		if row.Model != "" {
 			rt.Model = row.Model
+		}
+		if row.HeadersJSON != "" {
+			rt.Headers = parseLLMHeaders(row.HeadersJSON)
 		}
 		if row.Temperature > 0 {
 			rt.Temperature = row.Temperature
@@ -285,6 +307,7 @@ func (s *Service) llmConfigView(row store.LLMConfigRow, stored bool) LLMConfigVi
 	v := LLMConfigView{
 		Enabled: env.Enabled, Provider: env.Provider, BaseURL: env.BaseURL, Model: env.Model,
 		Temperature: env.Temperature, MaxTokens: env.MaxTokens, TimeoutSeconds: env.TimeoutSeconds,
+		HeadersJSON: env.HeadersJSON, EnvHeadersJSON: env.HeadersJSON,
 		EnvEnabled: env.Enabled, EnvProvider: env.Provider, EnvBaseURL: env.BaseURL,
 		EnvModel: env.Model, EnvTemperature: env.Temperature, EnvMaxTokens: env.MaxTokens,
 		EnvTimeoutSeconds: env.TimeoutSeconds,
@@ -313,6 +336,9 @@ func (s *Service) llmConfigView(row store.LLMConfigRow, stored bool) LLMConfigVi
 		if row.Model != "" {
 			v.Model = row.Model
 		}
+		if row.HeadersJSON != "" {
+			v.HeadersJSON = row.HeadersJSON
+		}
 		if row.Temperature > 0 {
 			v.Temperature = row.Temperature
 		}
@@ -334,9 +360,14 @@ func (s *Service) llmConfigView(row store.LLMConfigRow, stored bool) LLMConfigVi
 // 空串表示清除库内设置回退环境变量，因此字符串字段允许为空。
 func validateLLMInput(in LLMConfigInput) error {
 	if in.Enabled == nil && in.Provider == nil && in.BaseURL == nil && in.Model == nil &&
-		in.APIKey == nil && in.Temperature == nil && in.MaxTokens == nil &&
-		in.TimeoutSeconds == nil {
+		in.APIKey == nil && in.HeadersJSON == nil && in.Temperature == nil &&
+		in.MaxTokens == nil && in.TimeoutSeconds == nil {
 		return Invalid("至少提供一个配置字段")
+	}
+	if in.HeadersJSON != nil {
+		if _, err := parseLLMHeadersStrict(*in.HeadersJSON); err != nil {
+			return err
+		}
 	}
 	if in.BaseURL != nil {
 		if _, err := normalizeBaseURL(*in.BaseURL); err != nil {
@@ -359,4 +390,87 @@ func validateLLMInput(in LLMConfigInput) error {
 		return Invalid("timeoutSeconds %d 非法，应在 0–600（0 = 默认 60s）", *in.TimeoutSeconds)
 	}
 	return nil
+}
+
+// llmReservedHeaders 是平台自己管理的头：不允许自定义覆盖，避免绕过鉴权语义。
+var llmReservedHeaders = map[string]bool{
+	"authorization": true, "content-type": true, "user-agent": true, "host": true,
+}
+
+// llmHeaderNameRE 是 RFC 7230 token（HTTP 头名合法字符集），避免引入 x/net 依赖。
+var llmHeaderNameRE = regexp.MustCompile(`^[!#$%&'*+\-.^_` + "`" + `|~0-9A-Za-z]+$`)
+
+func llmValidHeaderName(s string) bool { return llmHeaderNameRE.MatchString(s) }
+
+// parseLLMHeadersStrict 严格解析并校验自定义头 JSON 对象：
+//   - 空串 = 合法（沿用环境变量）；'{}' = 合法（显式清空）；
+//   - 必须是 JSON 对象，键为合法 HTTP 头名，值为字符串；
+//   - 禁止覆盖 Authorization / Content-Type / User-Agent / Host；
+//   - 值不得含换行（防 HTTP 头注入），也不得内嵌凭据样式（sk- / Bearer 等）。
+func parseLLMHeadersStrict(raw string) (map[string]string, error) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return nil, nil
+	}
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(v), &obj); err != nil {
+		return nil, Invalid("headersJson 必须是 JSON 对象（如 {\"X-Org-Id\":\"acme\"}）：%v", err)
+	}
+	out := make(map[string]string, len(obj))
+	for k, val := range obj {
+		name := strings.TrimSpace(k)
+		if !llmValidHeaderName(name) {
+			return nil, Invalid("自定义头名称 %q 非法", k)
+		}
+		if llmReservedHeaders[strings.ToLower(name)] {
+			return nil, Invalid("自定义头 %q 由平台管理，不可覆盖（鉴权请用 apiKey）", name)
+		}
+		s, ok := val.(string)
+		if !ok {
+			return nil, Invalid("自定义头 %q 的值必须是字符串", name)
+		}
+		if strings.ContainsAny(s, "\r\n") {
+			return nil, Invalid("自定义头 %q 的值不得包含换行", name)
+		}
+		if llmLooksLikeSecret(s) {
+			return nil, Invalid("自定义头 %q 的值疑似凭据（sk- / Bearer / token 等）；机密请配置在 apiKey 中", name)
+		}
+		out[name] = s
+	}
+	return out, nil
+}
+
+// llmLooksLikeSecret 粗筛疑似凭据的值（自定义头按非机密处理，避免误存 Key）。
+func llmLooksLikeSecret(v string) bool {
+	s := strings.ToLower(strings.TrimSpace(v))
+	for _, p := range []string{"sk-", "bearer ", "apikey:", "api_key:", "token:"} {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// parseLLMHeaders 宽松解析（运行时用）：非法内容按「无自定义头」处理并告警，
+// 不阻断调用；严格校验已在保存时完成，这里只兜底环境变量的历史脏数据。
+func parseLLMHeaders(raw string) map[string]string {
+	hs, err := parseLLMHeadersStrict(raw)
+	if err != nil {
+		return nil
+	}
+	if len(hs) == 0 {
+		return nil
+	}
+	return hs
+}
+
+// llmHeaderNames 取头名称列表（审计只记名称，不记值）。
+func llmHeaderNames(raw string) []string {
+	hs := parseLLMHeaders(raw)
+	names := make([]string, 0, len(hs))
+	for k := range hs {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	return names
 }

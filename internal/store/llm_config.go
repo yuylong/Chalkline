@@ -19,6 +19,7 @@ type LLMConfigRow struct {
 	BaseURL        string
 	Model          string
 	APIKeyEnc      string // AES-GCM 密文；空 = 未配置（回退环境变量）
+	HeadersJSON    string // 自定义请求头 JSON 对象文本；'' = 沿用环境变量；'{}' = 清空
 	Temperature    float64
 	MaxTokens      int
 	TimeoutSeconds int
@@ -26,12 +27,12 @@ type LLMConfigRow struct {
 	UpdatedAt      time.Time
 }
 
-const llmConfigCols = `enabled, provider, base_url, model, api_key_enc, temperature,
+const llmConfigCols = `enabled, provider, base_url, model, api_key_enc, headers_json, temperature,
 	max_tokens, timeout_seconds, updated_by, updated_at`
 
 func scanLLMConfig(row rowScanner) (LLMConfigRow, error) {
 	var c LLMConfigRow
-	err := row.Scan(&c.Enabled, &c.Provider, &c.BaseURL, &c.Model, &c.APIKeyEnc,
+	err := row.Scan(&c.Enabled, &c.Provider, &c.BaseURL, &c.Model, &c.APIKeyEnc, &c.HeadersJSON,
 		&c.Temperature, &c.MaxTokens, &c.TimeoutSeconds, &c.UpdatedBy, &c.UpdatedAt)
 	return c, err
 }
@@ -45,21 +46,23 @@ func LLMConfig(ctx context.Context, q Querier) (LLMConfigRow, error) {
 // UpsertLLMConfig 写入（或覆盖）配置行。
 func UpsertLLMConfig(ctx context.Context, q Querier, row LLMConfigRow) error {
 	_, err := q.Exec(ctx,
-		`INSERT INTO llm_configs (config_key, enabled, provider, base_url, model, api_key_enc,
+		`INSERT INTO llm_configs (config_key, enabled, provider, base_url, model, api_key_enc, headers_json,
 		   temperature, max_tokens, timeout_seconds, updated_by, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now())
 		 ON CONFLICT (config_key) DO UPDATE SET
 		   enabled = EXCLUDED.enabled,
 		   provider = EXCLUDED.provider,
 		   base_url = EXCLUDED.base_url,
 		   model = EXCLUDED.model,
 		   api_key_enc = EXCLUDED.api_key_enc,
+		   headers_json = EXCLUDED.headers_json,
 		   temperature = EXCLUDED.temperature,
 		   max_tokens = EXCLUDED.max_tokens,
 		   timeout_seconds = EXCLUDED.timeout_seconds,
 		   updated_by = EXCLUDED.updated_by,
 		   updated_at = now()`,
 		LLMConfigKey, row.Enabled, row.Provider, row.BaseURL, row.Model,
-		row.APIKeyEnc, row.Temperature, row.MaxTokens, row.TimeoutSeconds, row.UpdatedBy)
+		row.APIKeyEnc, row.HeadersJSON, row.Temperature, row.MaxTokens,
+		row.TimeoutSeconds, row.UpdatedBy)
 	return err
 }

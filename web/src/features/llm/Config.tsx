@@ -25,6 +25,11 @@ import { fmtTime } from '../../shared/status'
 import { ApiErrorBanner } from '../../shared/ui'
 import type { LLMConfigUpdate, LLMConfigView } from '../../shared/types'
 
+interface HeaderPair {
+  name: string
+  value: string
+}
+
 interface LlmForm {
   enabled: boolean
   provider: string
@@ -34,6 +39,32 @@ interface LlmForm {
   maxTokens: number
   timeoutSeconds: number
   apiKey?: string
+  /** 自定义请求头（键值对编辑，保存时序列化为 JSON 对象文本）。 */
+  headers?: HeaderPair[]
+}
+
+/** JSON 对象文本 → 键值对（非法 JSON 返回空，交由后端校验报错）。 */
+function parseHeaders(json: string): HeaderPair[] {
+  try {
+    const obj: unknown = JSON.parse(json)
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return []
+    return Object.entries(obj as Record<string, unknown>).map(([name, value]) => ({
+      name,
+      value: String(value ?? ''),
+    }))
+  } catch {
+    return []
+  }
+}
+
+/** 键值对 → JSON 对象文本（忽略空名称行）。 */
+function stringifyHeaders(pairs: HeaderPair[]): string {
+  const obj: Record<string, string> = {}
+  for (const p of pairs) {
+    const name = (p.name ?? '').trim()
+    if (name) obj[name] = p.value ?? ''
+  }
+  return JSON.stringify(obj)
 }
 
 const providerOptions = [
@@ -64,6 +95,7 @@ export default function LlmConfig() {
         maxTokens: data.maxTokens,
         timeoutSeconds: data.timeoutSeconds,
         apiKey: '',
+        headers: parseHeaders(data.headersJson),
       })
     }
   }, [data, form])
@@ -82,6 +114,8 @@ export default function LlmConfig() {
         timeoutSeconds: v.timeoutSeconds,
       }
       if (v.apiKey && v.apiKey.trim() !== '') body.apiKey = v.apiKey
+      // 空数组 = 显式清空（'{}'）；有内容 = 序列化为 JSON 对象文本。
+      body.headersJson = stringifyHeaders(v.headers ?? [])
       return apiPatch<LLMConfigView>('/integration/llm', body)
     },
     onSuccess: () => {
@@ -215,6 +249,45 @@ export default function LlmConfig() {
             }
           >
             <Input.Password placeholder="留空 = 不修改已保存的 API Key" autoComplete="new-password" />
+          </Form.Item>
+          <Form.Item
+            label="自定义请求头"
+            extra={
+              <Space direction="vertical" size={2}>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  部分网关（如 OpenCode 类服务）需要额外头字段。按非机密值明文保存、可回显编辑；
+                  机密请填在上方 API Key（Bearer）。不可覆盖 Authorization / Content-Type / User-Agent / Host。
+                </Typography.Text>
+                {data?.envHeadersJson && (
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    环境变量默认值：{data.envHeadersJson}
+                  </Typography.Text>
+                )}
+              </Space>
+            }
+          >
+            <Form.List name="headers">
+              {(fields, { add, remove }) => (
+                <Space direction="vertical" size={6} style={{ width: '100%' }}>
+                  {fields.map((field) => (
+                    <Space key={field.key} size={6} align="baseline">
+                      <Form.Item {...field} name={[field.name, 'name']} style={{ marginBottom: 0 }}>
+                        <Input placeholder="X-Org-Id" style={{ width: 180 }} />
+                      </Form.Item>
+                      <Form.Item {...field} name={[field.name, 'value']} style={{ marginBottom: 0 }}>
+                        <Input placeholder="acme" style={{ width: 220 }} />
+                      </Form.Item>
+                      <Button type="text" danger size="small" onClick={() => remove(field.name)}>
+                        移除
+                      </Button>
+                    </Space>
+                  ))}
+                  <Button type="dashed" size="small" onClick={() => add({ name: '', value: '' })}>
+                    + 添加请求头
+                  </Button>
+                </Space>
+              )}
+            </Form.List>
           </Form.Item>
           <Form.Item
             name="temperature"
