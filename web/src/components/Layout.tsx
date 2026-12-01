@@ -1,5 +1,5 @@
 // 登录后布局：侧边导航（当前迭代/审批 ｜ 产品/审计/MCP 接入 ｜ 用户管理/
-// Provider 管理/工作流管理/Webhook 订阅）+ 用户名下拉（个人属性 / 修改密码 / 登出）。
+// Provider 管理/工作流管理/系统配置）+ 用户名下拉（个人属性 / 修改密码 / 登出）。
 // M3：订阅 SSE 事件流，事件到达即失效相关缓存（轮询仍兜底）。
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Avatar, Badge, Dropdown, Layout as AntLayout, Menu, Typography } from 'antd'
@@ -61,37 +61,26 @@ export default function Layout() {
 
   const isAdmin = whoami?.user.roles.includes('admin') ?? false
 
-  // 菜单顺序：当前迭代、审批 ｜ 产品、审计、MCP 接入 ｜ 用户管理、Provider 管理、工作流管理、Webhook 订阅。
+  // 菜单顺序：当前迭代、审批 ｜ 产品、审计、MCP 接入 ｜ 用户管理、Provider 管理、工作流管理、系统配置。
   // 管理项仅 admin 可见（后端仍会拒绝非 admin 请求）；MCP 接入对全员开放（PAT 属个人凭据）。
   // 页面路由用 /mcpconfig，与 MCP 服务端点 POST /mcp 区分（nginx 把 /mcp 反代给 api）。
   // 个人属性 / 修改密码（右上角头像下拉）不属于左侧菜单，故不高亮任何菜单项。
-  const selected = location.pathname.startsWith('/profile') || location.pathname.startsWith('/password')
+  // 菜单高亮：按前缀匹配，顺序即优先级；首页与迭代/任务详情归到「当前迭代」。
+  const MENU_PREFIXES: Array<[string, string]> = [
+    ['/system', '/system'],
+    ['/reviews', '/reviews'],
+    ['/audit', '/audit'],
+    ['/mcpconfig', '/mcpconfig'],
+    ['/credentials', '/credentials'],
+    ['/users', '/users'],
+    ['/workflows', '/workflows'],
+    ['/integrations', '/integrations'],
+    ['/products', '/products'],
+  ]
+  const path = location.pathname
+  const selected = path.startsWith('/profile') || path.startsWith('/password')
     ? ''
-    : location.pathname.startsWith('/reviews')
-      ? '/reviews'
-      : location.pathname.startsWith('/audit')
-        ? '/audit'
-        : location.pathname.startsWith('/mcpconfig')
-          ? '/mcpconfig'
-          : location.pathname.startsWith('/credentials')
-            ? '/credentials'
-            : location.pathname.startsWith('/smtp')
-              ? '/smtp'
-              : location.pathname.startsWith('/ldap')
-                ? '/ldap'
-                : location.pathname.startsWith('/llm')
-                  ? '/llm'
-                  : location.pathname.startsWith('/webhooks')
-                    ? '/webhooks'
-                    : location.pathname.startsWith('/users')
-                      ? '/users'
-                      : location.pathname.startsWith('/workflows')
-                        ? '/workflows'
-                        : location.pathname.startsWith('/integrations')
-                          ? '/integrations'
-                          : location.pathname.startsWith('/products')
-                            ? '/products'
-                            : '/' // 首页（当前迭代）以及迭代/任务详情都归属「当前迭代」
+    : MENU_PREFIXES.find(([prefix]) => path.startsWith(prefix))?.[1] ?? '/'
 
   const adminItems = isAdmin
     ? [
@@ -150,14 +139,7 @@ export default function Layout() {
             { type: 'divider' },
             ...adminItems,
             { key: '/workflows', label: '工作流管理' },
-            ...(isAdmin
-              ? [
-                  { key: '/smtp', label: '邮箱配置' },
-                  { key: '/ldap', label: 'LDAP 认证' },
-                  { key: '/llm', label: '大模型配置' },
-                  { key: '/webhooks', label: 'Webhook 订阅' },
-                ]
-              : []),
+            ...(isAdmin ? [{ key: '/system', label: '系统配置' }] : []),
           ]}
           onClick={({ key }) => navigate(key)}
         />

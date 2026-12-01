@@ -16,15 +16,12 @@ import ProviderConfigs from '../features/integrations/Providers'
 import CurrentIterationPage from '../features/iterations/Current'
 import IterationCurrentNode from '../features/iterations/CurrentNode'
 import IterationDetail from '../features/iterations/Detail'
-import LdapConfig from '../features/ldap/Config'
-import LlmConfig from '../features/llm/Config'
 import ProductDetail from '../features/products/Detail'
 import ProductList from '../features/products/List'
 import ReviewQueue from '../features/reviews/Queue'
-import SmtpConfig from '../features/smtp/Config'
+import SystemConfig from '../features/system/Config'
 import TaskDetail from '../features/tasks/Detail'
 import UserList from '../features/users/List'
-import WebhookList from '../features/webhooks/List'
 import WorkflowList from '../features/workflows/List'
 
 function RequireAuth({ children }: { children: ReactElement }) {
@@ -56,10 +53,13 @@ export default function AppRoutes() {
           <Route path="/profile" element={<Profile />} />
           <Route path="/password" element={<Password />} />
           <Route path="/audit" element={<AuditList />} />
-          <Route path="/smtp" element={<SmtpConfig />} />
-          <Route path="/ldap" element={<LdapConfig />} />
-          <Route path="/llm" element={<LlmConfig />} />
-          <Route path="/webhooks" element={<WebhookList />} />
+          <Route path="/system" element={<Navigate to="/system/smtp" replace />} />
+          <Route path="/system/:tab" element={<SystemConfig />} />
+          {/* 旧路由保留重定向，避免已有链接与收藏失效 */}
+          <Route path="/smtp" element={<Navigate to="/system/smtp" replace />} />
+          <Route path="/ldap" element={<Navigate to="/system/ldap" replace />} />
+          <Route path="/llm" element={<Navigate to="/system/llm" replace />} />
+          <Route path="/webhooks" element={<Navigate to="/system/webhooks" replace />} />
           <Route path="/users" element={<UserList />} />
           <Route path="/workflows" element={<WorkflowList />} />
           <Route path="/integrations" element={<ProviderConfigs />} />
