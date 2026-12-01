@@ -149,6 +149,14 @@ func Run(ctx context.Context) error {
 									Timeout: rt.Timeout(),
 								})
 							},
+							// AI 摘要 / AI 预评审的补全通道（同一客户端；提示词在 app 层拼装）。
+							LLMGenerate: func(ctx context.Context, rt app.LLMRuntime, system, user string) (string, error) {
+								return llmClient.Chat(ctx, llm.Config{
+									BaseURL: rt.BaseURL, APIKey: rt.APIKey, Model: rt.Model,
+									Temperature: rt.Temperature, MaxTokens: rt.MaxTokens,
+									Timeout: rt.Timeout(),
+								}, []llm.Message{{Role: "system", Content: system}, {Role: "user", Content: user}})
+							},
 							// 成果物分发与流程记录（迭代级 provider 绑定）。
 							Distributor: dispatcher,
 							Process:     dispatcher,

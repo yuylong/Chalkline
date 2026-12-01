@@ -7,8 +7,10 @@
 //   正文与编辑表单都在弹窗里，不就地渲染。
 //
 // 数据来源：实例视图（父组件已持有 wfQuery）与 next-action 阻塞项，均为服务端事实。
-import { Button, Modal, Space, Tag, Timeline, Typography } from 'antd'
+import { Button, Modal, Popconfirm, Space, Tag, Timeline, Typography } from 'antd'
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { apiPost } from '../../shared/api'
 import { Markdown } from '../../shared/markdown'
 import { ACTIONABLE_STATUSES, fmtTime, memberNameOf, nodeStatusMeta } from '../../shared/status'
 import { BlockerList } from '../../shared/ui'
@@ -377,6 +379,10 @@ export function CurrentNodeDetail({
 }: CurrentNodeDetailProps) {
   const [viewing, setViewing] = useState<ArtifactRef | null>(null)
   const [formOpen, setFormOpen] = useState(false)
+  // AI 预评审：调平台 BYOK 模型生成 pre_review 材料（未配置时后端返回 503，消息直接展示）。
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiPreview, setAiPreview] = useState<string | null>(null)
+  const queryClient = useQueryClient()
 
   // 只取本节点的成果物，按时间倒序（最新在前）。
   const mine = useMemo(
@@ -394,6 +400,29 @@ export function CurrentNodeDetail({
   const closeForm = () => {
     setFormOpen(false)
     onDone()
+  }
+
+  /** AI 预评审：生成并挂接 pre_review 材料，随后刷新实例视图并预览报告正文。 */
+  const runPreReview = async () => {
+    setAiBusy(true)
+    try {
+      const res = await apiPost<{ content: string }>(
+        `/${scope}s/${workItemId}/ai/pre-review`,
+        { nodeId: node.id },
+      )
+      setAiPreview(res.content || '（模型返回空报告）')
+      await queryClient.invalidateQueries({
+        queryKey: [scope === 'task' ? 'task-workflow' : 'iteration-workflow', workItemId],
+      })
+      onDone()
+    } catch (err) {
+      if (err instanceof Error) {
+        // 未配置大模型时后端返回 503 LLM_NOT_CONFIGURED，消息已含管理员配置引导。
+        Modal.error({ title: 'AI 预评审不可用', content: err.message })
+      }
+    } finally {
+      setAiBusy(false)
+    }
   }
 
   return (
@@ -425,9 +454,20 @@ export function CurrentNodeDetail({
           {node.status === 'awaiting_review' && (
             <Space direction="vertical" size={8} style={{ width: '100%' }}>
               <ReviewActions scope={scope} workItemId={workItemId} nodeId={node.id} onDone={onDone} />
-              <Button size="small" onClick={() => setFormOpen(true)}>
-                补挂材料
-              </Button>
+              <Space size={8} wrap>
+                <Button size="small" onClick={() => setFormOpen(true)}>
+                  补挂材料
+                </Button>
+                <Popconfirm
+                  title="生成 AI 预评审？"
+                  description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为 pre_review 材料挂到本节点（材料不是审批，不改变节点状态；替换已有 pre_review 会重置该节点审批）"
+                  onConfirm={runPreReview}
+                >
+                  <Button size="small" loading={aiBusy}>
+                    AI 预评审
+                  </Button>
+                </Popconfirm>
+              </Space>
             </Space>
           )}
           {node.status === 'passed' && (
@@ -508,6 +548,21 @@ export function CurrentNodeDetail({
         memberNames={memberNames}
         onClose={() => setViewing(null)}
       />
+
+      {/* AI 预评审报告预览：已同时作为 pre_review 材料挂到节点，这里只做事后回看 */}
+      <Modal
+        open={aiPreview !== null}
+        title={`AI 预评审报告 · ${node.name}`}
+        onCancel={() => setAiPreview(null)}
+        footer={
+          <Button onClick={() => setAiPreview(null)}>关闭</Button>
+        }
+        width={760}
+      >
+        <div style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: '10px 14px' }}>
+          <Markdown text={aiPreview ?? ''} />
+        </div>
+      </Modal>
 
       {/* 编辑文档：表单在弹窗里，节点详情页本身不展开编辑区 */}
       <Modal

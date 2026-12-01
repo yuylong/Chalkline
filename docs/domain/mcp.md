@@ -55,8 +55,9 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_link_module` | 增删任务与模块的关联 | pm / 任务负责人 |
 | `chalkline_update_module` | 更新模块基本信息：功能简介、技术栈、责任人、开发者、测试者（整组替换语义，不改名/不移动） | pm 产品成员 / 产品 owner / admin |
 | `chalkline_start_step` | 开始当前可执行节点 | 任务负责人 |
-| `chalkline_submit_step` | 提交节点，携带材料与说明 | 任务负责人 |
+| `chalkline_submit_step` | 提交节点，携带材料与说明；`generateSummary=true` 时由平台大模型为未带 `summary` 的 inline 材料生成摘要 | 任务负责人 |
 | `chalkline_attach_artifact` | 挂接材料引用：`provider` + `url`/`externalId`，或 `inline` 内容；可带 `summary` 摘要 | 任务负责人 |
+| `chalkline_generate_pre_review` | 用平台 BYOK 大模型生成 AI 预评审报告并作为 `pre_review` 材料挂到节点（材料非审批，不改变节点状态）；模型未配置返回 `LLM_NOT_CONFIGURED` | 任务负责人 |
 | `chalkline_review_step` | 门禁确认或驳回 | 门禁 `roles` 声明角色的成员（`admin` 恒可）；提交人本人为合格评审人时可自审，同样走 approve 流程 |
 | `chalkline_upsert_product_member` | 加入成员或调整产品角色（`owner` / `member` / `guest`） | 产品 `owner` / `admin` |
 | `chalkline_remove_product_member` | 移除成员，要求其未终结任务已转派 | 产品 `owner` / `admin` |
@@ -130,6 +131,8 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `CANCEL_REQUEST_PENDING` | 409 | 该任务已有待审批的中止请求 |
 | `ARTIFACT_MISSING` | 422 | 提交时缺必需材料 |
 | `INVALID_ARTIFACT_REF` | 422 | 材料引用格式非法，或 provider 与 kind 不匹配 |
+| `LLM_NOT_CONFIGURED` | 503 | 平台 BYOK 大模型未配置（AI 摘要 / AI 预评审不可用），需管理员先配置 |
+| `LLM_CALL_FAILED` | 502 | 大模型调用失败（上游错误，`message` 含原因） |
 | `INTEGRATION_UNAVAILABLE` | 503 | 模板要求外部校验，但对应适配器未连通 |
 | `TREE_DEPTH_EXCEEDED` | 422 | 模块 > 5 层或任务 > 3 层 |
 | `ROLE_REQUIRED` | 403 | 角色不满足 |
@@ -160,6 +163,8 @@ Agent: chalkline_get_next_action(taskId=tsk_7f3a)
 - 任务编号（`CHK-12.3`）由服务端分配并返回，客户端不可指定、不可修改；草稿任务（`draft=true` 创建）无编号，转正（`promote_task`）时才分配。
 - 列表接口一律分页，默认 50，上限 200。
 - 写接口幂等：`submit_step` 重复提交同一节点返回当前状态而非报错。
+- **材料摘要**：`submit_step` / `attach_artifact` 的 `summary` 由调用方（本地 Agent）自行生成后直接上传；若传 `generateSummary=true`，平台会为**未带 summary 的 inline 材料**调用 BYOK 模型生成摘要（已有摘要不被覆盖，模型不可用时降级为无摘要、不阻断提交）。
+- **AI 预评审**：`chalkline_generate_pre_review` 由平台模型生成 `pre_review` 报告并挂为 inline 材料；它是材料不是审批（不计入 approvals、不改变节点状态）。模型未配置时返回 `503 LLM_NOT_CONFIGURED`。
 - `awaiting_review` 期间可补挂材料；替换已进入评审的材料会重置该节点的审批收集，语义见 [workflow.md](workflow.md)「材料变更」。
 - 时间字段 ISO 8601 UTC。
 - 工具名与参数一旦发布不得重命名，破坏性变更通过新工具名提供。

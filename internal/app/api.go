@@ -93,7 +93,7 @@ type API interface {
 	ExportWorkflow(ctx context.Context, actor Actor, id string) (WorkflowExport, error)
 	ImportWorkflow(ctx context.Context, actor Actor, yamlText string) (WorkflowView, error)
 	StartStep(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID string, expectedVersion int64) (NodeOpResult, error)
-	SubmitStep(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID string, expectedVersion int64, artifacts []ArtifactInput, note string) (NodeOpResult, error)
+	SubmitStep(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID string, expectedVersion int64, artifacts []ArtifactInput, note string, generateSummary bool) (NodeOpResult, error)
 	ReviewStep(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID string, decision workitem.Decision, comment string, expectedVersion int64) (NodeOpResult, error)
 	AttachArtifact(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID string, in ArtifactInput) (NodeOpResult, error)
 	GetNextAction(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID string) (workflow.NextActionReport, error)
@@ -131,6 +131,12 @@ type API interface {
 	UpdateLLMConfig(ctx context.Context, actor Actor, in LLMConfigInput) (LLMConfigView, error)
 	// TestLLMConfig 用当前生效配置做一次连通性探测（admin）。
 	TestLLMConfig(ctx context.Context, actor Actor) error
+
+	// 平台 BYOK 大模型辅助能力（模型未配置返回 LLM_NOT_CONFIGURED 503）。
+	// GenerateArtifactSummary 为材料生成纯文本摘要（AI 摘要按钮）。
+	GenerateArtifactSummary(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID, kind, title, content string) (string, error)
+	// GeneratePreReview 生成 AI 预评审报告并以 pre_review 材料挂到节点。
+	GeneratePreReview(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID string) (NodeOpResult, string, error)
 
 	// LDAP 认证配置（admin；绑定密码加密落库，永不回显）
 	GetLDAPConfig(ctx context.Context, actor Actor) (LDAPConfigView, error)

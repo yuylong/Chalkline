@@ -116,6 +116,8 @@ edges:
 
 自查报告必须逐项对照门禁材料清单并附证据引用，不写「总体没问题」式的空话——结构由 Skill 约束（见 [skill.md](skill.md)）。评审人侧同样可以让自己的 Agent 调 `chalkline_get_task` 拉取全部材料做独立核查，意见供人参考，不产生平台状态变更。
 
+报告可由两种方式产生：**本地编码 Agent 生成后作为材料上传**（`attach_artifact` / `submit_step`，`kind: pre_review`、`provider: inline`），或**由平台 BYOK 模型生成**（控制台节点详情页「AI 预评审」按钮 / MCP `chalkline_generate_pre_review`，REST `POST /api/v1/{tasks|iterations}/{id}/ai/pre-review`）。平台生成同样只是材料：不计入 `approvals`、不改变节点状态；替换已有 `pre_review` 按「材料变更」语义作废该节点审批收集。平台模型未配置时返回 `503 LLM_NOT_CONFIGURED`，提示管理员先在「大模型配置」页完成配置。
+
 ## 状态与判定算法
 
 节点状态：`pending` → `ready` → `in_progress` → `awaiting_review` → `passed` / `rejected`

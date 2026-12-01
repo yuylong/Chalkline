@@ -169,4 +169,9 @@ type Provider interface {
 - **出站**：`internal/integration/llm` 的 OpenAI 兼容客户端（`Ping` / `Chat`），不跟随重定向、超时由配置控制、Key 只经请求头出站；属受信出站（与 Webhook 订阅一致），不走材料快照出站白名单。
 - **控制台**：`/llm`「大模型配置」（admin，位于 LDAP 认证之后）——展示接入要素、Key 只显示「已配置 / 未配置」、「测试连接」按钮即时验证。
 - 代码：`internal/store/llm_config.go`、`internal/app/llmconfig.go`、`internal/integration/llm/llm.go`、`internal/api/handlers_llm.go`；前端 `web/src/features/llm/Config.tsx`。
-- 测试：`app/llmconfig_test.go`（视图合并、入参校验、`Ready`/`Timeout`）、`integration/llm/llm_test.go`（路径拼接、Bearer 头、无 Key 省略鉴权、错误体抽取、超时、Ping 的 max_tokens）。
+- 测试：`app/llmconfig_test.go`（视图合并、入参校验、`Ready`/`Timeout`）、`app/llmgen_test.go`（提示词拼装、模型输出清洗、截断、`LLM_NOT_CONFIGURED` / `LLM_CALL_FAILED` 语义）、`integration/llm/llm_test.go`（路径拼接、Bearer 头、无 Key 省略鉴权、错误体抽取、超时、Ping 的 max_tokens）。
+
+- **已接入的辅助能力**（`internal/app/llmgen.go`）：
+  - **材料摘要**：`POST /api/v1/{tasks|iterations}/{id}/ai/summary`，返回纯文本摘要（≤300 字，与手写同上限）；MCP 用 `chalkline_submit_step` 的 `generateSummary=true` 批量代劳。提交路径下模型不可用**降级为无摘要**，不阻断提交。
+  - **AI 预评审**：`POST /api/v1/{tasks|iterations}/{id}/ai/pre-review` 与 MCP 工具 `chalkline_generate_pre_review`；生成报告后走 `AttachArtifact` 挂为 `pre_review` + `inline` 材料（复用绑定校验、快照、审计与「替换即重置审批」）。
+  - 两者在模型未启用或要素不齐时统一返回 `503 LLM_NOT_CONFIGURED`（消息引导管理员配置）。生成能力经 `app.Options.LLMGenerate` 依赖倒置注入（`server` 用 `integration/llm.Chat` 实现）。

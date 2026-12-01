@@ -135,6 +135,9 @@ func NewRouter(d Deps) http.Handler {
 			g.Post("/tasks/{id}/steps/submit", h.taskSubmitStep)
 			g.Post("/tasks/{id}/steps/review", h.taskReviewStep)
 			g.Post("/tasks/{id}/artifacts", h.taskAttachArtifact)
+			// 平台 BYOK 大模型辅助：材料摘要与 AI 预评审（模型未配置返回 503 LLM_NOT_CONFIGURED）
+			g.Post("/tasks/{id}/ai/summary", h.taskGenArtifactSummary)
+			g.Post("/tasks/{id}/ai/pre-review", h.taskGenPreReview)
 			// 材料暂存（草稿）：长文档先存、反复修改；按人私有，不参与门禁判定。
 			g.Get("/tasks/{id}/artifact-drafts", h.taskListArtifactDrafts)
 			g.Put("/tasks/{id}/artifact-drafts", h.taskSaveArtifactDraft)
@@ -148,6 +151,9 @@ func NewRouter(d Deps) http.Handler {
 			g.Post("/iterations/{id}/steps/review", h.iterationReviewStep)
 			// 补挂材料：任务与迭代同构（awaiting_review 期间替换即产生新版本并重置审批）。
 			g.Post("/iterations/{id}/artifacts", h.iterationAttachArtifact)
+			// 平台 BYOK 大模型辅助：材料摘要与 AI 预评审（模型未配置返回 503 LLM_NOT_CONFIGURED）
+			g.Post("/iterations/{id}/ai/summary", h.iterationGenArtifactSummary)
+			g.Post("/iterations/{id}/ai/pre-review", h.iterationGenPreReview)
 			g.Get("/iterations/{id}/next-action", h.iterationNextAction)
 
 			// identity：用户管理（admin）

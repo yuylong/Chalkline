@@ -66,8 +66,23 @@ func TreeDepthExceeded(what string, depth, max int) *Error {
 	return &Error{Status: http.StatusUnprocessableEntity, Code: "TREE_DEPTH_EXCEEDED",
 		Message: fmt.Sprintf("%s深度 %d 超过上限 %d", what, depth, max)}
 }
+
+// InvalidArtifactRef 表示材料引用非法（不变量 14）。
 func InvalidArtifactRef(err error) *Error {
 	return &Error{Status: http.StatusUnprocessableEntity, Code: "INVALID_ARTIFACT_REF", Message: err.Error()}
+}
+
+// LLMNotConfigured 表示平台 BYOK 大模型未配置：AI 摘要 / AI 预评审等能力不可用。
+// 消息直接引导到管理员配置，避免调用方误判为参数错误。
+func LLMNotConfigured() *Error {
+	return &Error{Status: http.StatusServiceUnavailable, Code: "LLM_NOT_CONFIGURED",
+		Message: "平台尚未配置大模型（BYOK）：请先由管理员在控制台「大模型配置」页完成配置（或设置 CHALKLINE_LLM_* 环境变量）后重试"}
+}
+
+// LLMCallFailed 表示大模型调用失败（上游错误，502；消息可展示给用户）。
+func LLMCallFailed(err error) *Error {
+	return &Error{Status: http.StatusBadGateway, Code: "LLM_CALL_FAILED",
+		Message: "大模型调用失败：" + err.Error()}
 }
 func Internal(err error) *Error {
 	return &Error{Status: http.StatusInternalServerError, Code: "INTERNAL_ERROR", Message: "服务内部错误"}

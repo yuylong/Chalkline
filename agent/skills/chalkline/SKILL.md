@@ -17,8 +17,8 @@ Chalkline 是服务端流程引擎：状态、权限、门禁都由服务端裁�
    - `ready`：执行该节点要求的工作。
    - `blocked`：**不推进**。把 `blockers` 翻译成人话：缺哪份材料、需要几个什么角色的人审批。
    - `in_progress`：说明当前在哪一步，问是否需要继续。
-4. **提交前自检**：对照门禁要求逐项核查材料，生成 `pre_review` 自查报告（每项给结论与证据引用），用 `chalkline_attach_artifact` 以 `kind: pre_review` 挂上。
-5. `chalkline_submit_step` 提交全部材料，然后重新 `chalkline_get_next_action`，确认状态确实变了。
+4. **提交前自检**：对照门禁要求逐项核查材料，生成 `pre_review` 自查报告（每项给结论与证据引用），用 `chalkline_attach_artifact` 以 `kind: pre_review` 挂上。自己写不动报告时，可以调 `chalkline_generate_pre_review` 让平台配置的大模型生成（模型未配置会返回 `LLM_NOT_CONFIGURED`，告诉用户请管理员先在「大模型配置」页配置）。
+5. `chalkline_submit_step` 提交全部材料（各材料尽量带上 `summary`；也可传 `generateSummary: true` 让平台为未带摘要的 inline 材料生成），然后重新 `chalkline_get_next_action`，确认状态确实变了。
 6. 用固定模板汇报（见下）。
 
 ## 硬规矩

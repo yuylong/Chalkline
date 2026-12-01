@@ -50,6 +50,9 @@ type Service struct {
 	// LLMTest 是大模型连通性探测通道（依赖倒置：integration 客户端实现，
 	// server 组装层注入；nil 时「测试连接」报内部错误）。
 	LLMTest func(ctx context.Context, rt LLMRuntime) error
+	// LLMGenerate 是大模型补全通道（依赖倒置：integration/llm 实现，server 组装层注入；
+	// nil 时 AI 摘要 / AI 预评审报内部错误）。AI 能力只在服务端判定，客户端传来的文本一律忽略。
+	LLMGenerate LLMGenerate
 	// SecretKey 是静态凭据加密密钥（M4：SMTP 密码加密落库；来自 CHALKLINE_SECRET_KEY）。
 	SecretKey string
 	// SMTPTestSend 是测试邮件发送通道（依赖倒置：notify.SMTP 实现，server 组装层注入；
@@ -75,8 +78,10 @@ type Options struct {
 	// LLMDefaults 注入环境变量提供的大模型接入默认值。
 	LLMDefaults LLMEnvDefaults
 	// LLMTest 注入大模型连通性探测通道（server 组装层用 integration 客户端实现）。
-	LLMTest   func(ctx context.Context, rt LLMRuntime) error
-	SecretKey string
+	LLMTest func(ctx context.Context, rt LLMRuntime) error
+	// LLMGenerate 注入大模型补全通道（AI 摘要 / AI 预评审使用）。
+	LLMGenerate LLMGenerate
+	SecretKey   string
 	// SMTPTestSend 注入测试邮件发送通道（server 组装层用 notify.SMTP 实现）。
 	SMTPTestSend func(ctx context.Context, rt SMTPRuntime, recipients []string) error
 	// LDAP 注入 LDAP 认证通道（server 组装层用 auth.LDAPClient 实现）。
@@ -93,6 +98,7 @@ func NewService(db *store.DB, log *slog.Logger, jwt *auth.JWTManager, gate Artif
 	return &Service{DB: db, Log: log, JWT: jwt, Now: time.Now, Gate: gate,
 		ReviewSLA: opts.ReviewSLA, ReviewEscalation: opts.ReviewEscalation,
 		EnvSecretConfigured: opts.EnvSecretConfigured,
+		LLMGenerate:         opts.LLMGenerate,
 		SMTPDefaults:        opts.SMTPDefaults, SecretKey: opts.SecretKey,
 		LLMDefaults: opts.LLMDefaults, LLMTest: opts.LLMTest,
 		SMTPTestSend: opts.SMTPTestSend,

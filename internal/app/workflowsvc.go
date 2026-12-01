@@ -1,4 +1,4 @@
-﻿package app
+package app
 
 // workflowsvc.go：工作流模板管理与实例操作用例（docs/modules/workflow.md）。
 // 引擎判定已在 M0 交付且不改；本文件做「加载 → 引擎 → 写回」的持久化编排：
@@ -386,8 +386,13 @@ func (in ArtifactInput) toRef(nodeID, submittedBy string) (workitem.ArtifactRef,
 }
 
 // SubmitStep 提交节点，携带材料与说明；重复提交同节点返回当前状态（幂等，mcp.md 约定）。
+// generateSummary 为 true 时，对未带摘要的 inline 材料用平台 BYOK 模型生成摘要
+// （模型未配置或生成失败不阻断提交，降级为无摘要——AI 不可用不该让人提交不了材料）。
 func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID string,
-	expectedVersion int64, artifacts []ArtifactInput, note string) (NodeOpResult, error) {
+	expectedVersion int64, artifacts []ArtifactInput, note string, generateSummary bool) (NodeOpResult, error) {
+	if generateSummary {
+		artifacts = s.applyGeneratedSummaries(ctx, actor, wtype, workItemID, nodeID, artifacts)
+	}
 	var (
 		out          NodeOpResult
 		toDistribute []artifactToDistribute

@@ -341,7 +341,53 @@ interface SubmitFormProps {
   onDone?: () => void
 }
 
-function ArtifactFields({ prefix, bindingHint }: { prefix?: number[]; bindingHint?: string }) {
+/** AI 摘要所需的上下文（传给材料字段，用于调 /ai/summary 生成摘要）。 */
+interface AiSummaryContext {
+  scope: 'task' | 'iteration'
+  workItemId: string
+  nodeId: string
+}
+
+function ArtifactFields({
+  prefix,
+  bindingHint,
+  ai,
+}: {
+  prefix?: number[]
+  bindingHint?: string
+  /** 传入后摘要字段旁显示「AI 生成」按钮（需平台已配置大模型）。 */
+  ai?: AiSummaryContext
+}) {
+  const form = Form.useFormInstance()
+  const { message } = App.useApp()
+  const [generating, setGenerating] = useState(false)
+
+  /** 用当前表单里的正文调平台大模型生成摘要（模型未配置时后端返回 503，消息直接展示）。 */
+  const generate = async () => {
+    if (!ai) return
+    const values: ArtifactFormValues =
+      (prefix === undefined ? form.getFieldsValue() : form.getFieldValue(['artifacts', ...prefix])) ?? {}
+    if (!(values.content ?? '').trim()) {
+      message.warning('先填写材料内容，再生成摘要')
+      return
+    }
+    setGenerating(true)
+    try {
+      const res = await apiPost<{ summary: string }>(`/${ai.scope}s/${ai.workItemId}/ai/summary`, {
+        nodeId: ai.nodeId,
+        kind: values.kind,
+        title: values.title,
+        content: values.content,
+      })
+      form.setFieldValue([...(prefix ?? []), 'summary'], res.summary)
+      message.success('摘要已生成，可继续修改后再提交')
+    } catch (err) {
+      if (err instanceof Error) message.error(err.message)
+    } finally {
+      setGenerating(false)
+    }
+  }
+
   return (
     <>
       <Form.Item
@@ -365,8 +411,17 @@ function ArtifactFields({ prefix, bindingHint }: { prefix?: number[]; bindingHin
       </Form.Item>
       <Form.Item
         name={[...(prefix ?? []), 'summary']}
-        label="摘要（可选）"
-        extra={`纯文本，最多 ${ARTIFACT_SUMMARY_MAX} 字；列表显示前三行，留空则用正文前三行`}
+        label={
+          <Space size={8}>
+            <span>摘要（可选）</span>
+            {ai && (
+              <Button size="small" type="link" loading={generating} onClick={generate}>
+                AI 生成
+              </Button>
+            )}
+          </Space>
+        }
+        extra={`纯文本，最多 ${ARTIFACT_SUMMARY_MAX} 字；列表显示前三行，留空则用正文前三行。${ai ? '也可由本地 Agent 生成后直接填入。' : ''}`}
       >
         <Input.TextArea rows={2} maxLength={ARTIFACT_SUMMARY_MAX} showCount />
       </Form.Item>
@@ -710,7 +765,10 @@ export function ArtifactSubmitForm({
         {identityHint}
         <ExistingArtifactsNotice artifacts={nodeArtifacts} memberNames={memberNames} />
         <DraftNotice drafts={nodeDrafts} onDiscard={discardDraft} discarding={discarding} />
-        <ArtifactFields bindingHint={bindingHint} />
+        <ArtifactFields
+          bindingHint={bindingHint}
+          ai={{ scope, workItemId, nodeId }}
+        />
         <Space>
           <Button type="primary" htmlType="submit" loading={busy}>
             补挂材料
@@ -759,7 +817,11 @@ export function ArtifactSubmitForm({
                 }
                 style={{ marginBottom: 8 }}
               >
-                <ArtifactFields prefix={[field.name]} bindingHint={bindingHint} />
+                <ArtifactFields
+                  prefix={[field.name]}
+                  bindingHint={bindingHint}
+                  ai={{ scope, workItemId, nodeId }}
+                />
               </Card>
             ))}
             <Button type="dashed" onClick={() => add({ provider: 'inline' })} block>

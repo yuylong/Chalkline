@@ -228,6 +228,9 @@ type submitStepReq struct {
 	ExpectedVersion int64         `json:"expectedVersion"`
 	Artifacts       []artifactDTO `json:"artifacts"`
 	Note            string        `json:"note"`
+	// GenerateSummary 为 true 时，对未带摘要的 inline 材料用平台大模型生成摘要
+	// （本地 Agent 若已生成摘要放在 summary 里，则不会被覆盖）。
+	GenerateSummary bool `json:"generateSummary"`
 }
 
 func toArtifactInputs(in []artifactDTO) []app.ArtifactInput {
@@ -258,7 +261,7 @@ func (h *handlers) submitStep(w http.ResponseWriter, r *http.Request, wtype work
 		return
 	}
 	res, err := h.svc().SubmitStep(r.Context(), actor, wtype, pathParam(r, "id"), req.NodeID,
-		req.ExpectedVersion, toArtifactInputs(req.Artifacts), req.Note)
+		req.ExpectedVersion, toArtifactInputs(req.Artifacts), req.Note, req.GenerateSummary)
 	if err != nil {
 		writeAppError(w, err)
 		return

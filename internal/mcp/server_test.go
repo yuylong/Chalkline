@@ -128,6 +128,7 @@ func TestToolsListContract(t *testing.T) {
 		"chalkline_submit_step": false, "chalkline_attach_artifact": false,
 		"chalkline_review_step": false, "chalkline_set_iteration_providers": false,
 		"chalkline_set_iteration_provider_credential": false,
+		"chalkline_generate_pre_review":               false,
 		"chalkline_upsert_product_member":             false,
 		"chalkline_remove_product_member":             false,
 	}
