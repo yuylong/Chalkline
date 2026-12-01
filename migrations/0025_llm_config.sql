@@ -18,6 +18,7 @@ CREATE TABLE llm_configs (
     timeout_seconds INT         NOT NULL DEFAULT 60,      -- 单次调用超时
     updated_by      TEXT        NOT NULL DEFAULT '',
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
 -- +goose Down
 -- 只前进，不自动回滚（docs/tech.md）。
