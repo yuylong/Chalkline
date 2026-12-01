@@ -126,6 +126,12 @@ type API interface {
 	// TestSMTPConfig 用当前生效配置发送测试邮件（admin）。
 	TestSMTPConfig(ctx context.Context, actor Actor) error
 
+	// 大语言模型（BYOK）配置（admin；API Key 加密落库，永不回显）。
+	GetLLMConfig(ctx context.Context, actor Actor) (LLMConfigView, error)
+	UpdateLLMConfig(ctx context.Context, actor Actor, in LLMConfigInput) (LLMConfigView, error)
+	// TestLLMConfig 用当前生效配置做一次连通性探测（admin）。
+	TestLLMConfig(ctx context.Context, actor Actor) error
+
 	// LDAP 认证配置（admin；绑定密码加密落库，永不回显）
 	GetLDAPConfig(ctx context.Context, actor Actor) (LDAPConfigView, error)
 	UpdateLDAPConfig(ctx context.Context, actor Actor, in LDAPConfigInput) (LDAPConfigView, error)

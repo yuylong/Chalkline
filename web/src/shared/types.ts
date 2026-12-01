@@ -582,6 +582,47 @@ export interface LDAPTestResult {
   username: string
 }
 
+// ---- 大语言模型（BYOK）配置（admin；API Key 加密落库，永不回显）----
+
+export interface LLMConfigView {
+  enabled: boolean
+  /** 展示用标识：openai / azure / ollama / 自建。 */
+  provider: string
+  /** OpenAI 兼容的 API 根地址，如 https://api.openai.com/v1。 */
+  baseUrl: string
+  /** 默认模型名，如 gpt-4o-mini / qwen2.5:7b。 */
+  model: string
+  /** 采样温度（0–2）。 */
+  temperature: number
+  /** 单次回复上限；0 = 由服务端 / 模型默认。 */
+  maxTokens: number
+  /** 单次调用超时（秒）。 */
+  timeoutSeconds: number
+  /** 库内密文或环境变量任一已配置（视图永不携带 Key 明文/密文）。 */
+  apiKeyConfigured: boolean
+  envEnabled: boolean
+  envProvider: string
+  envBaseUrl: string
+  envModel: string
+  envTemperature: number
+  envMaxTokens: number
+  envTimeoutSeconds: number
+  updatedBy?: string
+  updatedAt?: string
+}
+
+export interface LLMConfigUpdate {
+  enabled?: boolean
+  provider?: string
+  baseUrl?: string
+  model?: string
+  /** 留空 = 不修改；提交空串 = 清除已存 Key（回退环境变量）。 */
+  apiKey?: string
+  temperature?: number
+  maxTokens?: number
+  timeoutSeconds?: number
+}
+
 // ---- M3：SSE 事件流 ----
 
 /** /api/v1/events 推送的事件（outbox 投影 + 产品归属）。 */

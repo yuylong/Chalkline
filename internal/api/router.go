@@ -179,6 +179,11 @@ func NewRouter(d Deps) http.Handler {
 				admin.Get("/integration/smtp", h.getSMTPConfig)
 				admin.Patch("/integration/smtp", h.updateSMTPConfig)
 				admin.Post("/integration/smtp/test", h.testSMTPConfig)
+
+				// 大语言模型（BYOK）配置（admin；API Key AES-GCM 加密落库，永不回显）
+				admin.Get("/integration/llm", h.getLLMConfig)
+				admin.Patch("/integration/llm", h.updateLLMConfig)
+				admin.Post("/integration/llm/test", h.testLLMConfig)
 			})
 		})
 	})

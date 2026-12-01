@@ -16,6 +16,7 @@ import (
 	"github.com/yuylong/Chalkline/internal/domain/identity"
 	"github.com/yuylong/Chalkline/internal/events"
 	"github.com/yuylong/Chalkline/internal/integration"
+	"github.com/yuylong/Chalkline/internal/integration/llm"
 	"github.com/yuylong/Chalkline/internal/integration/notify"
 	"github.com/yuylong/Chalkline/internal/mcp"
 	"github.com/yuylong/Chalkline/internal/platform"
@@ -104,6 +105,11 @@ func Run(ctx context.Context) error {
 		SVNToken:     cfg.SVNToken,
 	})
 
+	// 大语言模型（BYOK）出站客户端：管理台配置的地址由 admin 显式指定，属受信出站
+	//（与 Webhook 订阅同一信任模型，不走材料快照白名单）；当前只用于「测试连接」，
+	// 将来的自动化能力复用同一客户端。API Key 只经请求头出站，不进日志。
+	llmClient := llm.NewClient()
+
 	// 数据库初始化：连接 → 迁移 → 种子 → admin 引导 → 组装 Service。
 	go func() {
 		for {
@@ -128,6 +134,21 @@ func Run(ctx context.Context) error {
 								TLSMode: cfg.SMTPTLSMode, TLSSkipVerify: cfg.SMTPTLSSkipVerify,
 							},
 							SecretKey: cfg.SecretKey,
+							// 大语言模型（BYOK）配置：环境变量默认值 + 连通性探测通道。
+							// 库内保存的配置覆盖环境变量；API Key 只在内存 / 密文中流转。
+							LLMDefaults: app.LLMEnvDefaults{
+								Enabled: cfg.LLMEnabled, Provider: cfg.LLMProvider,
+								BaseURL: cfg.LLMBaseURL, Model: cfg.LLMModel, APIKey: cfg.LLMAPIKey,
+								Temperature: cfg.LLMTemperature, MaxTokens: cfg.LLMMaxTokens,
+								TimeoutSeconds: int(cfg.LLMTimeout / time.Second),
+							},
+							LLMTest: func(ctx context.Context, rt app.LLMRuntime) error {
+								return llmClient.Ping(ctx, llm.Config{
+									BaseURL: rt.BaseURL, APIKey: rt.APIKey, Model: rt.Model,
+									Temperature: rt.Temperature, MaxTokens: rt.MaxTokens,
+									Timeout: rt.Timeout(),
+								})
+							},
 							// 成果物分发与流程记录（迭代级 provider 绑定）。
 							Distributor: dispatcher,
 							Process:     dispatcher,

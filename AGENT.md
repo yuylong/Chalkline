@@ -50,7 +50,7 @@ Chalkline（墨线）：面向 5–50 人研发团队的规格驱动开发（SDD
 5. **所有写操作在事务内**，携带 `actor_id` 并写审计日志。
 6. **不引入新的 Web 框架、ORM、消息队列**；选型以 docs/tech.md 为准，不得擅自替换。
 7. **错误码语义固定**：403 权限不足 / 404 不存在或不可见 / 409 状态或门禁冲突 / 422 参数非法；非成员访问产品返回 404 而非 403，不暴露产品是否存在。
-8. **外部系统只经 `internal/integration/` 访问**；凭据不落库、不进日志。唯一例外：SMTP 发件密码可经管理台保存——以 AES-GCM 加密落库（`platform.Seal`，密钥 `CHALKLINE_SECRET_KEY`，未设置回退 `CHALKLINE_JWT_SECRET`），API 永不回显、日志禁止出现。
+8. **外部系统只经 `internal/integration/` 访问**；凭据不落库、不进日志。例外（均以 AES-GCM 加密落库 `platform.Seal`，密钥 `CHALKLINE_SECRET_KEY`，未设置回退 `CHALKLINE_JWT_SECRET`，API 永不回显、日志禁止出现）：SMTP 发件密码、LDAP 绑定密码、迭代级与个人 provider 凭据、大模型 API Key（BYOK）。
 
 ## 实现顺序
 

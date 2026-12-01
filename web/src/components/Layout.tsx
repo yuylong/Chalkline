@@ -79,17 +79,19 @@ export default function Layout() {
               ? '/smtp'
               : location.pathname.startsWith('/ldap')
                 ? '/ldap'
-                : location.pathname.startsWith('/webhooks')
-                  ? '/webhooks'
-                  : location.pathname.startsWith('/users')
-                    ? '/users'
-                    : location.pathname.startsWith('/workflows')
-                      ? '/workflows'
-                      : location.pathname.startsWith('/integrations')
-                        ? '/integrations'
-                        : location.pathname.startsWith('/products')
-                          ? '/products'
-                          : '/' // 首页（当前迭代）以及迭代/任务详情都归属「当前迭代」
+                : location.pathname.startsWith('/llm')
+                  ? '/llm'
+                  : location.pathname.startsWith('/webhooks')
+                    ? '/webhooks'
+                    : location.pathname.startsWith('/users')
+                      ? '/users'
+                      : location.pathname.startsWith('/workflows')
+                        ? '/workflows'
+                        : location.pathname.startsWith('/integrations')
+                          ? '/integrations'
+                          : location.pathname.startsWith('/products')
+                            ? '/products'
+                            : '/' // 首页（当前迭代）以及迭代/任务详情都归属「当前迭代」
 
   const adminItems = isAdmin
     ? [
@@ -152,6 +154,7 @@ export default function Layout() {
               ? [
                   { key: '/smtp', label: '邮箱配置' },
                   { key: '/ldap', label: 'LDAP 认证' },
+                  { key: '/llm', label: '大模型配置' },
                   { key: '/webhooks', label: 'Webhook 订阅' },
                 ]
               : []),

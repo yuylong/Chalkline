@@ -63,6 +63,25 @@ type Config struct {
 	// OutboxInterval 是通知投递器的轮询间隔，默认 5s。
 	OutboxInterval time.Duration
 
+	// ---- 大语言模型（BYOK）配置：全部可选，凭据可只经环境变量，也可在管理台保存 ----
+
+	// LLMEnabled 是环境变量层的启用意图；管理台保存过配置时以库内 enabled 为准。
+	LLMEnabled bool
+	// LLMBaseURL 是 OpenAI 兼容的 API 根地址（如 https://api.openai.com/v1）。
+	LLMBaseURL string
+	// LLMAPIKey 是大模型 API Key（只进内存 / 管理台密文，不进日志）。
+	LLMAPIKey string
+	// LLMModel 是默认模型名。
+	LLMModel string
+	// LLMProvider 是展示用标识（openai / azure / ollama / 自建）。
+	LLMProvider string
+	// LLMTemperature 是采样温度（0–2；0 按默认 0.2）。
+	LLMTemperature float64
+	// LLMMaxTokens 是单次回复上限（0 = 交给模型默认）。
+	LLMMaxTokens int
+	// LLMTimeout 是单次调用超时，默认 60s。
+	LLMTimeout time.Duration
+
 	// ---- M3 规模化 ----
 
 	// ReviewSLA 评审超期阈值：awaiting_review 超过该时长未裁决即提醒评审人，默认 24h。
@@ -107,6 +126,15 @@ func Load() (Config, error) {
 		SMTPTLSSkipVerify: envBool("CHALKLINE_SMTP_TLS_SKIP_VERIFY", false),
 		NotifyEmails:      envList("CHALKLINE_NOTIFY_EMAILS"),
 		OutboxInterval:    envDuration("CHALKLINE_OUTBOX_INTERVAL", 5*time.Second),
+
+		LLMEnabled:     envBool("CHALKLINE_LLM_ENABLED", false),
+		LLMBaseURL:     strings.TrimRight(os.Getenv("CHALKLINE_LLM_BASE_URL"), "/"),
+		LLMAPIKey:      os.Getenv("CHALKLINE_LLM_API_KEY"),
+		LLMModel:       os.Getenv("CHALKLINE_LLM_MODEL"),
+		LLMProvider:    envString("CHALKLINE_LLM_PROVIDER", "openai"),
+		LLMTemperature: envFloat("CHALKLINE_LLM_TEMPERATURE", 0.2),
+		LLMMaxTokens:   envInt("CHALKLINE_LLM_MAX_TOKENS", 0),
+		LLMTimeout:     envDuration("CHALKLINE_LLM_TIMEOUT", 60*time.Second),
 
 		ReviewSLA:          envDuration("CHALKLINE_REVIEW_SLA", 24*time.Hour),
 		ReviewEscalation:   envDuration("CHALKLINE_REVIEW_ESCALATION", 0),
@@ -158,6 +186,19 @@ func envInt(key string, def int) int {
 		return def
 	}
 	return n
+}
+
+// envFloat 读浮点环境变量（非法值或空值取默认）。
+func envFloat(key string, def float64) float64 {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return def
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		return def
+	}
+	return f
 }
 
 // envBool 读布尔环境变量（1/t/T/true/TRUE 任一为真，其余为假）。

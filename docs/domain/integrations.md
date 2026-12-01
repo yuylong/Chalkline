@@ -229,6 +229,19 @@ admin 在控制台「邮箱配置」页（位于 Webhook 订阅之前）或 REST
 - **测试邮件**：`POST /api/v1/integration/smtp/test`（admin，控制台「发送测试邮件」按钮）用当前生效配置向**当前登录账号的邮箱**发送一封测试邮件，即时验证连通性；失败返回可展示的错误（拨号/握手/认证/TLS 各阶段），并写审计 `integration.smtp.test`。
 - **生效时机**：投递器每轮投递前重新解析生效配置，保存后无需重启；密钥变更导致解密失败时按「密码未配置」降级并告警，不阻断投递。
 
+## 大语言模型配置（BYOK）
+
+admin 在控制台「大模型配置」页（`/llm`，位于 LDAP 认证之后）或 REST（`GET/PATCH /api/v1/integration/llm`）维护**自带 Key** 的模型接入：`enabled` / `provider` / `baseUrl` / `model` / `apiKey` / `temperature` / `maxTokens` / `timeoutSeconds`。表 `llm_configs`（迁移 `0025_llm_config.sql`，单行 `config_key='default'`）。
+
+- **定位**：只做**配置存储与生效解析**，不接入任何模型调用。将来的自动化能力（规格草稿、材料摘要、评审预检）经 `app.Service.EffectiveLLM` 取运行时配置后调用；`product.md` 的「非目标：不做 Agent 编排与模型调用」指平台不承担开发者与 Agent 的对话，这里是服务端自身的可选辅助能力，不改变那一定位。
+- **协议**：OpenAI 兼容（`POST {baseUrl}/chat/completions`，`Authorization: Bearer <key>`）；本地 Ollama 可不配 Key。`baseUrl` 必填含协议与版本前缀，且**不得内嵌凭据**（保存时拒绝）。
+- **Key 存储**：AES-GCM 加密落库（`llm_configs.api_key_enc`），密钥来自 `CHALKLINE_SECRET_KEY`（未设置回退 `CHALKLINE_JWT_SECRET`）；API 永不回显，只报「已配置 / 未配置」。与 SMTP 发件密码、LDAP 绑定密码、迭代与个人 provider 凭据同属「凭据不落库」的管理台例外（AGENT 红线 8 / tech.md 约束 10），共用 `platform.Seal`。
+- **合并语义**：未保存过或字段留空 = 沿用环境变量默认值（`CHALKLINE_LLM_*`）；`apiKey` 提交空串 = 清除库内 Key（回退环境变量）；`enabled=false` 即整体停用，所有自动化能力跳过模型调用。
+- **出站信任模型**：目标地址由 admin 显式指定，属受信出站，与 Webhook 订阅一致，**不走**材料快照的 `CHALKLINE_OUTBOUND_ALLOWLIST`；请求不跟随重定向、超时由 `timeoutSeconds`（默认 60s，上限 600s）控制。
+- **测试连接**：`POST /api/v1/integration/llm/test`（admin，控制台按钮）用当前生效配置发起一次 `max_tokens=1` 的极短调用，验证地址、Key 与模型名；失败返回 `LLM_TEST_FAILED`（502，含上游 `error.message`），成功写审计 `integration.llm.test`；保存写 `integration.llm.update`（只记接入要素与「是否设置 Key」）。
+- **代码**：`internal/store/llm_config.go`、`internal/app/llmconfig.go`、`internal/integration/llm/llm.go`（OpenAI 兼容客户端：`Ping` + `Chat`）、`internal/api/handlers_llm.go`；前端 `web/src/features/llm/Config.tsx`。
+- **测试**：`app/llmconfig_test.go`（视图合并、入参校验、运行时 `Ready` / `Timeout` 辅助）、`integration/llm/llm_test.go`（路径拼接、Bearer 头、无 Key 省略鉴权、错误体抽取、超时、Ping 的 max_tokens）。
+
 ## 安全
 
 - 全局连接配置与迭代绑定里的 `baseUrl` 只存地址，**不得内嵌凭据**（保存时校验并拒绝）。

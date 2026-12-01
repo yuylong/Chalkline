@@ -45,6 +45,11 @@ type Service struct {
 	EnvSecretConfigured map[string]bool
 	// SMTPDefaults 是环境变量提供的 SMTP 发件默认值（M4 邮箱配置；Password 只进内存）。
 	SMTPDefaults SMTPEnvDefaults
+	// LLMDefaults 是环境变量提供的大模型接入默认值（BYOK 配置；APIKey 只进内存）。
+	LLMDefaults LLMEnvDefaults
+	// LLMTest 是大模型连通性探测通道（依赖倒置：integration 客户端实现，
+	// server 组装层注入；nil 时「测试连接」报内部错误）。
+	LLMTest func(ctx context.Context, rt LLMRuntime) error
 	// SecretKey 是静态凭据加密密钥（M4：SMTP 密码加密落库；来自 CHALKLINE_SECRET_KEY）。
 	SecretKey string
 	// SMTPTestSend 是测试邮件发送通道（依赖倒置：notify.SMTP 实现，server 组装层注入；
@@ -63,11 +68,15 @@ type Service struct {
 
 // Options 是 NewService 的可选配置（M3 评审 SLA；M4 邮箱配置）。
 type Options struct {
-	ReviewSLA          time.Duration
-	ReviewEscalation   time.Duration
+	ReviewSLA           time.Duration
+	ReviewEscalation    time.Duration
 	EnvSecretConfigured map[string]bool
-	SMTPDefaults     SMTPEnvDefaults
-	SecretKey        string
+	SMTPDefaults        SMTPEnvDefaults
+	// LLMDefaults 注入环境变量提供的大模型接入默认值。
+	LLMDefaults LLMEnvDefaults
+	// LLMTest 注入大模型连通性探测通道（server 组装层用 integration 客户端实现）。
+	LLMTest   func(ctx context.Context, rt LLMRuntime) error
+	SecretKey string
 	// SMTPTestSend 注入测试邮件发送通道（server 组装层用 notify.SMTP 实现）。
 	SMTPTestSend func(ctx context.Context, rt SMTPRuntime, recipients []string) error
 	// LDAP 注入 LDAP 认证通道（server 组装层用 auth.LDAPClient 实现）。
@@ -84,7 +93,8 @@ func NewService(db *store.DB, log *slog.Logger, jwt *auth.JWTManager, gate Artif
 	return &Service{DB: db, Log: log, JWT: jwt, Now: time.Now, Gate: gate,
 		ReviewSLA: opts.ReviewSLA, ReviewEscalation: opts.ReviewEscalation,
 		EnvSecretConfigured: opts.EnvSecretConfigured,
-		SMTPDefaults:     opts.SMTPDefaults, SecretKey: opts.SecretKey,
+		SMTPDefaults:        opts.SMTPDefaults, SecretKey: opts.SecretKey,
+		LLMDefaults: opts.LLMDefaults, LLMTest: opts.LLMTest,
 		SMTPTestSend: opts.SMTPTestSend,
 		LDAP:         opts.LDAP,
 		Distributor:  opts.Distributor, Process: opts.Process, Async: opts.Async}
