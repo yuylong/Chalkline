@@ -133,7 +133,7 @@ docker compose --project-directory deploy -f deploy/docker-compose.yml up -d
 
 - 控制台：`https://localhost`（nginx 终止 TLS，首启自动生成自签证书）
 - MCP 端点：`https://localhost/mcp`（Agent 配置见下）
-- REST API：`https://localhost/api/v1/...`（JWT 鉴权）
+- REST API：`https://localhost/api/v1/...`（控制台用 HttpOnly 会话 Cookie；脚本用登录返回的 JWT）
 
 > 当前为 M3（规模化）阶段：M1 的登录（JWT）+ PAT、产品/迭代/任务 CRUD、两层工作流与门禁审批、31 个 MCP 工具，M2 的控制台 SPA 与集成适配器，加上 M3 的多产品规模化管理（搜索/分页/归档守卫/概览）、工作流模板导入导出、审计留痕检索、评审超期提醒与升级链、材料快照固化、SSE 实时推送、Webhook 订阅管理与开放 API 策略均已交付。`docs/modules/` 各模块文档的状态列标注当前进度。
 

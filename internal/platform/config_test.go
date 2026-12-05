@@ -26,3 +26,26 @@ func TestLoadSessionTTL(t *testing.T) {
 		t.Errorf("会话有效期 = %v，期望 720h", cfg.SessionTTL)
 	}
 }
+
+// 会话 Cookie 的 Secure 策略：默认 auto，可显式覆盖，非法值启动即报错。
+func TestLoadSessionCookieSecure(t *testing.T) {
+	t.Setenv("CHALKLINE_DATABASE_URL", "postgres://user:pass@localhost:5432/db")
+	t.Setenv("CHALKLINE_SESSION_COOKIE_SECURE", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.SessionCookieSecure != "auto" {
+		t.Errorf("默认策略 = %q，期望 auto", cfg.SessionCookieSecure)
+	}
+
+	t.Setenv("CHALKLINE_SESSION_COOKIE_SECURE", "NEVER")
+	if cfg, err = Load(); err != nil || cfg.SessionCookieSecure != "never" {
+		t.Errorf("显式策略应归一化为 never，实际 %q err=%v", cfg.SessionCookieSecure, err)
+	}
+
+	t.Setenv("CHALKLINE_SESSION_COOKIE_SECURE", "bogus")
+	if _, err := Load(); err == nil {
+		t.Error("非法策略应报错")
+	}
+}

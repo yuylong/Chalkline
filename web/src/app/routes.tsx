@@ -1,11 +1,14 @@
 // SPA 路由注册（web/src/app/routes.tsx）。
-// 鉴权只判断「是否有持久化 token」，权限判定一律由后端响应决定。
+// 会话在 HttpOnly Cookie 中，前端无法同步判断，先探测 /auth/me 再决定放行。
+// 权限判定一律由后端响应决定。
 // 注：react-router v7（7.18）的 BrowserRouter 等 DOM 组件在包根导出；
 // "./dom" 子路径仅含 RSC 水合辅助，故统一从包根导入。
+import { useQuery } from '@tanstack/react-query'
+import { Spin } from 'antd'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import type { ReactElement } from 'react'
 import Layout from '../components/Layout'
-import { getToken } from '../shared/api'
+import { probeSession } from '../shared/api'
 import AuditList from '../features/audit/List'
 import Login from '../features/auth/Login'
 import McpKeys from '../features/mcp/Keys'
@@ -25,7 +28,34 @@ import UserList from '../features/users/List'
 import WorkflowList from '../features/workflows/List'
 
 function RequireAuth({ children }: { children: ReactElement }) {
-  if (!getToken()) return <Navigate to="/login" replace />
+  const { data, isPending, isError } = useQuery({
+    queryKey: ['session'],
+    queryFn: probeSession,
+    retry: false,
+  })
+  if (isPending) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <Spin size="large" />
+      </div>
+    )
+  }
+  if (isError) {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: '#8c8c8c',
+        }}
+      >
+        无法连接服务器，请刷新页面重试
+      </div>
+    )
+  }
+  if (!data) return <Navigate to="/login" replace />
   return children
 }
 

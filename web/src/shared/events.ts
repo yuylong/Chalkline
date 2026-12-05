@@ -1,7 +1,7 @@
 // SSE 事件流客户端（M3 实时推送）：fetch 流式读取 /api/v1/events。
-// 不用 EventSource——它无法携带 Authorization 头（JWT 持久化在 localStorage，仍需显式加头）。
+// 会话在 HttpOnly Cookie 中，同源请求由浏览器自动携带；401 表示会话失效，
+// 停止重连（页面其它请求会统一跳登录页）。
 // 断线指数退避重连（1s→30s）；返回取消函数。事件丢失无害：页面仍有轮询兜底。
-import { getToken } from './api'
 import type { StreamEvent } from './types'
 
 const BASE = '/api/v1'
@@ -15,15 +15,15 @@ export function openEventStream(onEvent: (ev: StreamEvent) => void): () => void 
 
   const connect = async (): Promise<void> => {
     if (closed) return
-    const token = getToken()
-    if (!token) {
-      // 未登录：不重连，等登录后由 Layout 重新挂订阅。
-      return
-    }
     try {
       const res = await fetch(`${BASE}/events`, {
-        headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
+        headers: { Accept: 'text/event-stream' },
+        credentials: 'same-origin',
       })
+      if (res.status === 401) {
+        closed = true // 会话失效：不重连，等重新登录后由 Layout 重新挂订阅
+        return
+      }
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
       backoffMs = 1_000 // 连接成功即重置退避
 

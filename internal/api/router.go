@@ -30,6 +30,8 @@ type Deps struct {
 	Events *events.Hub
 	// Ready 报告数据库是否已连接并完成迁移与种子。
 	Ready func() bool
+	// SessionCookieSecure 是会话 Cookie 的 Secure 策略：auto（默认）/ always / never。
+	SessionCookieSecure string
 	// Ping 探活数据库连接（Ready 为 true 时有效）。
 	Ping func(r *http.Request) error
 }
@@ -64,7 +66,8 @@ func NewRouter(d Deps) http.Handler {
 
 			// identity：PAT 与本人信息
 			g.Get("/auth/me", h.me)
-			g.Post("/auth/refresh", h.refreshSession) // 会话续期（滑动保持登录）
+			g.Post("/auth/refresh", h.refreshSession) // 会话续期（滑动保持登录，写 HttpOnly Cookie）
+			g.Post("/auth/logout", h.logout)          // 清除会话 Cookie
 			g.Patch("/auth/me", h.updateProfile)
 			g.Post("/auth/me/password", h.changeOwnPassword)
 			g.Post("/auth/pat", h.createPAT)

@@ -1,61 +1,16 @@
-// API 客户端：baseURL /api/v1、JWT 头、错误包络解析、401 清 token 跳登录。
-// 会话令牌持久化在 localStorage：刷新页面、关闭浏览器、重启机器后仍保持登录；
-// 每次打开控制台静默调用 /auth/refresh 续期（滑动过期，默认 30 天）。
-import type { LoginResult } from './types'
+// API 客户端：baseURL /api/v1、Cookie 会话、错误包络解析、401 跳登录。
+// 会话令牌由服务端写入 HttpOnly Cookie（脚本不可读）；同源请求由浏览器自动携带，
+// 刷新页面、关闭浏览器、重启机器后仍在有效期内保持登录。
+import type { LoginResult, WhoamiView } from './types'
 
 const BASE = '/api/v1'
-const TOKEN_KEY = 'chalkline.session'
-// 临近过期视为已失效：避免带着必然 401 的票进入首页。
-const EXPIRY_SKEW_MS = 60_000
 
-interface JwtPayload {
-  exp?: number
-}
-
-/** 读取 JWT 的 exp（毫秒）；非 JWT 或解析失败返回 null。 */
-function jwtExpiryMs(jwt: string): number | null {
-  const parts = jwt.split('.')
-  if (parts.length !== 3) return null
-  try {
-    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
-    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
-    const payload = JSON.parse(atob(padded)) as JwtPayload
-    return typeof payload.exp === 'number' ? payload.exp * 1000 : null
-  } catch {
-    return null
-  }
-}
-
-function loadPersistedToken(): string | null {
-  try {
-    const stored = window.localStorage.getItem(TOKEN_KEY)
-    if (!stored) return null
-    const expiry = jwtExpiryMs(stored)
-    if (expiry === null || expiry <= Date.now() + EXPIRY_SKEW_MS) {
-      window.localStorage.removeItem(TOKEN_KEY)
-      return null
-    }
-    return stored
-  } catch {
-    return null // 隐私模式等存储不可用：退回仅内存态
-  }
-}
-
-let token: string | null = loadPersistedToken()
-
-/** 写入 / 清除会话令牌；同步持久化到 localStorage。 */
-export function setToken(v: string | null): void {
-  token = v
-  try {
-    if (v) window.localStorage.setItem(TOKEN_KEY, v)
-    else window.localStorage.removeItem(TOKEN_KEY)
-  } catch {
-    // 存储不可用时仅保留内存态
-  }
-}
-
-export function getToken(): string | null {
-  return token
+// 清理旧版遗留在 localStorage 的会话令牌（新版本只认 HttpOnly Cookie，
+// 避免历史 JWT 继续暴露在脚本可读的存储里）。
+try {
+  window.localStorage.removeItem('chalkline.session')
+} catch {
+  // 存储不可用时忽略
 }
 
 /** 统一错误：message 可直接展示（后端保证不泄露内部细节）。 */
@@ -92,7 +47,6 @@ interface RequestOptions {
 
 async function request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (token) headers.Authorization = `Bearer ${token}`
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
 
   let res: Response
@@ -100,6 +54,8 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
     res = await fetch(`${BASE}${path}`, {
       method,
       headers,
+      // 会话 Cookie 同源自动携带；不使用跨域凭证。
+      credentials: 'same-origin',
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     })
   } catch {
@@ -119,12 +75,21 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
     const code = env?.error?.code ?? 'UNKNOWN'
     const message = env?.error?.message?.trim() || fallbackMessage(res.status)
     if (res.status === 401 && !opts.noAuthRedirect) {
-      setToken(null)
       if (!window.location.pathname.startsWith('/login')) window.location.assign('/login')
     }
     throw new ApiError(res.status, code, message, env?.error?.details)
   }
   return payload as T
+}
+
+/** 会话探测：已登录返回当前身份；未登录/过期（401）返回 null；网络或后端异常抛出。 */
+export async function probeSession(): Promise<WhoamiView | null> {
+  try {
+    return await request<WhoamiView>('GET', '/auth/me', { noAuthRedirect: true })
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) return null
+    throw err
+  }
 }
 
 export function apiGet<T>(path: string): Promise<T> {
@@ -147,7 +112,7 @@ export function apiDelete<T>(path: string): Promise<T> {
   return request<T>('DELETE', path)
 }
 
-/** 登录：用户名密码换 JWT；失败返回 401 且不触发跳转。 */
+/** 登录：用户名密码换会话（服务端下发 HttpOnly Cookie）；失败返回 401 且不触发跳转。 */
 export function apiLogin(username: string, password: string): Promise<LoginResult> {
   return request<LoginResult>('POST', '/auth/login', {
     body: { username, password },
@@ -158,13 +123,18 @@ export function apiLogin(username: string, password: string): Promise<LoginResul
 let refreshDone = false
 
 /**
- * 会话续期：把当前有效令牌换成新票，每次打开控制台执行一次（滑动保持登录）。
- * 401 由 request 统一清票并跳登录；网络或后端未就绪时保留仍在有效期内的旧票。
+ * 会话续期：每次打开控制台执行一次（Cookie 会话滑动过期，默认 30 天）。
+ * 失败不阻断页面：401 由 request 统一跳登录，网络/503 时旧 Cookie 仍在有效期内。
  */
 export function refreshSession(): Promise<void> {
-  if (!token || refreshDone) return Promise.resolve()
+  if (refreshDone) return Promise.resolve()
   refreshDone = true
-  return request<{ token: string }>('POST', '/auth/refresh')
-    .then((r) => setToken(r.token))
+  return request<{ expiry: string }>('POST', '/auth/refresh')
+    .then(() => undefined)
     .catch(() => undefined)
+}
+
+/** 登出：服务端清除 HttpOnly Cookie。 */
+export function apiLogout(): Promise<void> {
+  return request<{ status: string }>('POST', '/auth/logout').then(() => undefined)
 }

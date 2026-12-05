@@ -17,7 +17,7 @@
 
 - **REST 消费方**：调用后端 `/api/v1/...` 端点（各业务模块提供），经 nginx 反代。
 - **路由**：`web/src/app/routes.tsx` 注册，SPA 路由回退由 nginx `try_files` 处理。
-- **鉴权**：登录拿 JWT，后续请求带 `Authorization`；令牌持久化在 localStorage，打开控制台时静默续期，登出在前端清除。
+- **鉴权**：登录成功后服务端写入 HttpOnly 会话 Cookie（`chalkline_session`），后续请求由浏览器自动携带；打开控制台时静默续期，登出由服务端清除。
 
 视图清单（对应 `web/src/features/<feature>/`）：
 
@@ -70,7 +70,7 @@
 ## 不变量（本模块保证）
 
 - 前端不做权限判定，只做展示与请求发起；越权由后端返回 403/404，前端按错误码呈现（不暴露存在性）。
-- 不在前端缓存敏感数据；JWT 持久化在 localStorage（关闭浏览器/重启机器后仍保持登录，打开控制台时静默续期），PAT 不在控制台暴露。
+- 不在前端缓存敏感数据：会话令牌只存在 HttpOnly Cookie（脚本不可读；关闭浏览器/重启机器后仍保持登录，打开控制台时静默续期），PAT 不在控制台暴露。
 - 所有写操作必须经后端事务；前端不得假设写成功，以响应为准。
 - 与后端共用错误码语义（403/404/409/422），错误 `message` 直接可展示。
 
@@ -102,7 +102,7 @@
 - 前端状态管理是否引入额外库（如 Zustand）？→ **已定**：TanStack Query 管服务端状态 + React 局部状态，未引入额外库。
 - 实时性：轮询还是 WebSocket/SSE？→ **已定**：M2 用轮询（审批队列 10s `refetchInterval`），M3 评估服务端推送。
 - 国际化是否在 M2 做？→ **已定**：先中文（antd ConfigProvider + dayjs zh-CN），i18n 框架预留。
-- JWT 存储位置？→ **已定**：持久化在 localStorage，默认 30 天滑动过期（每次打开控制台调 `/auth/refresh` 续期）；换取的是关闭浏览器/重启机器后免登录，代价是需防范 XSS（内部工具、无第三方脚本）。
+- JWT 存储位置？→ **已定**：HttpOnly + Secure + SameSite=Lax 会话 Cookie（与 Outline/ReviewBoard 同类做法，脚本不可读，规避 localStorage 的 XSS 取票风险）；默认 30 天滑动过期（每次打开控制台调 `/auth/refresh` 续期）。
 - 材料/审批数据来源？→ **已定**：由实例视图（`InstanceView.artifacts` / `.approvals`）随任务/迭代详情返回，前端不做二次聚合。- **评审时如何看成果物？**→ **已定**：审批队列每条待办提供「查看成果物」弹窗（复用实例视图缓存键，SSE 自动刷新）；任务/迭代详情提供按步骤分组的成果物卡片，待审步骤置顶。
 - inline 成果物如何渲染？→ **已定**：按 Markdown 渲染（`react-markdown` + `remark-gfm`，`web/src/shared/markdown.tsx` 统一组件）。必须启用 `remark-gfm`：`react-markdown` 默认只解析 CommonMark，**GFM 表格语法会退化成竖线纯文本**；表格横向滚动由外层包装容器承担（不能在 `<table>` 上用 `display:block`，会破坏列宽与 `border-collapse`），列对齐透传 GFM 的 `:---:`/`:---:`/`---:` 语法。列表行内显示纯文本摘要，详情弹窗显示完整渲染，附「复制原文」。
 - 迭代页如何组织阶段成果物？→ **已定**：`gates/CurrentNodePanel.tsx`——迭代页摘要行只给计数与最新标题；节点详情页列出成果物标题/元数据（含 provider 直链），正文与编辑表单都在弹窗中，历史版本与评审意见同页可查；「最新」由 `ArtifactRef.createdAt` 倒序判定（后端 `ArtifactView` 透传）。
@@ -110,7 +110,7 @@
 
 > 已交付。
 
-- **实时性收敛：SSE**（不引入 WebSocket）。理由：控制台只需要服务端→客户端的单向推送；SSE 走普通 HTTP，nginx 反代零改造（仅关缓冲），且与 JWT 头鉴权天然兼容（EventSource 不支持自定义头，前端用 fetch 流式读取，`web/src/shared/events.ts`）。
+- **实时性收敛：SSE**（不引入 WebSocket）。理由：控制台只需要服务端→客户端的单向推送；SSE 走普通 HTTP，nginx 反代零改造（仅关缓冲），鉴权复用 HttpOnly 会话 Cookie（EventSource 亦能自动携带）；前端用 fetch 流式读取，便于统一处理 401 跳登录与退避重连（`web/src/shared/events.ts`）。
   - 端点 `GET /api/v1/events`（JWT 鉴权）：尾随 outbox 的只读投影，按成员关系过滤（非 admin 只收自己产品的事件，admin 全量；成员关系快照每分钟刷新）。断线由前端指数退避重连，**轮询兜底保留**——丢事件只意味着少一次提前刷新。
   - 服务端：`internal/events`（进程内 hub）+ `internal/server` 的 outbox tailer（`CHALKLINE_EVENTS_INTERVAL`，默认 3s）；nginx `location /api/v1/events` 关缓冲、读超时 1h。
   - 前端：`Layout` 订阅事件流，按 `subjectType` 失效对应 TanStack Query 缓存。

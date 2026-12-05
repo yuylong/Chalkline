@@ -28,6 +28,8 @@ type Config struct {
 	JWTSecret string
 	// 控制台会话有效期（JWT TTL），默认 30 天；控制台每次打开会静默续期。
 	SessionTTL time.Duration
+	// 会话 Cookie 的 Secure 策略：auto（按 TLS/X-Forwarded-Proto，默认）/ always / never。
+	SessionCookieSecure string
 	// 静态凭据加密密钥（CHALKLINE_SECRET_KEY；未设置回退 JWTSecret）。
 	// 用途：SMTP 发件密码加密落库（红线 8 唯一例外，见 secret.go）。
 	SecretKey string
@@ -101,17 +103,18 @@ type Config struct {
 // Load 从环境变量构造配置并校验必填项。
 func Load() (Config, error) {
 	cfg := Config{
-		Addr:            envString("CHALKLINE_ADDR", ":8080"),
-		DatabaseURL:     os.Getenv("CHALKLINE_DATABASE_URL"),
-		LogLevel:        strings.ToLower(envString("CHALKLINE_LOG_LEVEL", "info")),
-		DBRetryInterval: envDuration("CHALKLINE_DB_RETRY_INTERVAL", 5*time.Second),
-		ReadTimeout:     envDuration("CHALKLINE_READ_TIMEOUT", 30*time.Second),
-		WriteTimeout:    envDuration("CHALKLINE_WRITE_TIMEOUT", 60*time.Second),
-		JWTSecret:       os.Getenv("CHALKLINE_JWT_SECRET"),
-		SessionTTL:      envDuration("CHALKLINE_SESSION_TTL", 30*24*time.Hour),
-		SecretKey:       envString("CHALKLINE_SECRET_KEY", os.Getenv("CHALKLINE_JWT_SECRET")),
-		AdminUsername:   os.Getenv("CHALKLINE_ADMIN_USERNAME"),
-		AdminPassword:   os.Getenv("CHALKLINE_ADMIN_PASSWORD"),
+		Addr:                envString("CHALKLINE_ADDR", ":8080"),
+		DatabaseURL:         os.Getenv("CHALKLINE_DATABASE_URL"),
+		LogLevel:            strings.ToLower(envString("CHALKLINE_LOG_LEVEL", "info")),
+		DBRetryInterval:     envDuration("CHALKLINE_DB_RETRY_INTERVAL", 5*time.Second),
+		ReadTimeout:         envDuration("CHALKLINE_READ_TIMEOUT", 30*time.Second),
+		WriteTimeout:        envDuration("CHALKLINE_WRITE_TIMEOUT", 60*time.Second),
+		JWTSecret:           os.Getenv("CHALKLINE_JWT_SECRET"),
+		SessionTTL:          envDuration("CHALKLINE_SESSION_TTL", 30*24*time.Hour),
+		SessionCookieSecure: strings.ToLower(envString("CHALKLINE_SESSION_COOKIE_SECURE", "auto")),
+		SecretKey:           envString("CHALKLINE_SECRET_KEY", os.Getenv("CHALKLINE_JWT_SECRET")),
+		AdminUsername:       os.Getenv("CHALKLINE_ADMIN_USERNAME"),
+		AdminPassword:       os.Getenv("CHALKLINE_ADMIN_PASSWORD"),
 
 		OutboundAllowlist: envList("CHALKLINE_OUTBOUND_ALLOWLIST"),
 		OutlineBaseURL:    os.Getenv("CHALKLINE_OUTLINE_BASE_URL"),
@@ -159,6 +162,11 @@ func Load() (Config, error) {
 	case "none", "starttls", "tls":
 	default:
 		return Config{}, fmt.Errorf("CHALKLINE_SMTP_TLS 非法: %q（应为 none / starttls / tls）", cfg.SMTPTLSMode)
+	}
+	switch cfg.SessionCookieSecure {
+	case "auto", "always", "never":
+	default:
+		return Config{}, fmt.Errorf("CHALKLINE_SESSION_COOKIE_SECURE 非法: %q（应为 auto / always / never）", cfg.SessionCookieSecure)
 	}
 	return cfg, nil
 }

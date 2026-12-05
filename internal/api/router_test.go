@@ -23,6 +23,7 @@ import (
 type fakeAPI struct {
 	app.API
 	loginFn      func(ctx context.Context, username, password string) (app.LoginResult, error)
+	refreshFn    func(ctx context.Context, actor app.Actor) (app.SessionRefresh, error)
 	currentFn    func(ctx context.Context, actor app.Actor) (app.CurrentIterationView, error)
 	setCurFn     func(ctx context.Context, actor app.Actor, iterationID string) (app.IterationDetail, error)
 	clearFn      func(ctx context.Context, actor app.Actor) error
@@ -35,6 +36,10 @@ type fakeAPI struct {
 
 func (f fakeAPI) Login(ctx context.Context, username, password string) (app.LoginResult, error) {
 	return f.loginFn(ctx, username, password)
+}
+
+func (f fakeAPI) RefreshSession(ctx context.Context, actor app.Actor) (app.SessionRefresh, error) {
+	return f.refreshFn(ctx, actor)
 }
 
 func (f fakeAPI) GetCurrentIteration(ctx context.Context, actor app.Actor) (app.CurrentIterationView, error) {
@@ -179,6 +184,11 @@ func TestLoginSuccessAndFailure(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "jwt-xxx") {
 		t.Fatalf("登录成功应返回 token，实际 %d %s", rec.Code, rec.Body.String())
 	}
+	// 控制台会话走 HttpOnly Cookie（与响应体 token 并存，供脚本客户端使用）
+	if cookie := rec.Header().Get("Set-Cookie"); !strings.Contains(cookie, auth.SessionCookieName+"=jwt-xxx") ||
+		!strings.Contains(cookie, "HttpOnly") || !strings.Contains(cookie, "SameSite=Lax") {
+		t.Fatalf("登录应写入 HttpOnly 会话 Cookie，实际 %q", cookie)
+	}
 
 	rec = post(`{"username":"alice","password":"bad"}`)
 	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), `"UNAUTHORIZED"`) {
@@ -188,6 +198,40 @@ func TestLoginSuccessAndFailure(t *testing.T) {
 	rec = post(`{bad-json`)
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"INVALID_PARAMETER"`) {
 		t.Fatalf("非法请求体应 422，实际 %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestSessionCookieLifecycleEndpoints 验证续期只写 Cookie（令牌不回显）、登出清除 Cookie。
+func TestSessionCookieLifecycleEndpoints(t *testing.T) {
+	d := testDeps(nil)
+	d.Svc = func() app.API {
+		return fakeAPI{refreshFn: func(context.Context, app.Actor) (app.SessionRefresh, error) {
+			return app.SessionRefresh{Token: "jwt-renewed", ExpiresAt: time.Now().Add(time.Hour)}, nil
+		}}
+	}
+	r := NewRouter(d)
+
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/auth/refresh", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("续期应 200，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "jwt-renewed") {
+		t.Fatalf("续期令牌不应出现在响应体，实际 %s", rec.Body.String())
+	}
+	if cookie := rec.Header().Get("Set-Cookie"); !strings.Contains(cookie, auth.SessionCookieName+"=jwt-renewed") {
+		t.Fatalf("续期应写入会话 Cookie，实际 %q", cookie)
+	}
+
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
+	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "jwt-renewed"})
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("登出应 200，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if cookie := rec.Header().Get("Set-Cookie"); !strings.Contains(cookie, "Max-Age=0") {
+		t.Fatalf("登出应清除会话 Cookie，实际 %q", cookie)
 	}
 }
 

@@ -25,6 +25,7 @@ func (h *handlers) login(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, err)
 		return
 	}
+	setSessionCookie(w, r, h.deps.SessionCookieSecure, result.Token, result.ExpiresAt)
 	writeJSON(w, http.StatusOK, result)
 }
 
@@ -39,7 +40,14 @@ func (h *handlers) refreshSession(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, err)
 		return
 	}
+	setSessionCookie(w, r, h.deps.SessionCookieSecure, result.Token, result.ExpiresAt)
 	writeJSON(w, http.StatusOK, result)
+}
+
+// logout 清除会话 Cookie（身份已由鉴权中间件校验，避免跨站登出）。
+func (h *handlers) logout(w http.ResponseWriter, r *http.Request) {
+	clearSessionCookie(w, r, h.deps.SessionCookieSecure)
+	writeJSON(w, http.StatusOK, map[string]string{"status": "logged_out"})
 }
 
 func (h *handlers) me(w http.ResponseWriter, r *http.Request) {

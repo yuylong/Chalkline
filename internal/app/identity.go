@@ -41,6 +41,8 @@ type LoginResult struct {
 	Token  string   `json:"token"`
 	User   UserView `json:"user"`
 	Expiry string   `json:"expiry"` // ISO 8601 UTC
+	// ExpiresAt 供 api 层设置会话 Cookie 的 MaxAge（不参与 JSON）。
+	ExpiresAt time.Time `json:"-"`
 }
 
 // Login 用户名密码换 JWT；失败统一 401（不区分用户不存在与密码错误，不暴露存在性）。
@@ -66,7 +68,7 @@ func (s *Service) Login(ctx context.Context, username, password string) (LoginRe
 	if err != nil {
 		return LoginResult{}, err
 	}
-	return LoginResult{Token: token, User: viewUser(u), Expiry: expires.UTC().Format(time.RFC3339)}, nil
+	return LoginResult{Token: token, User: viewUser(u), Expiry: expires.UTC().Format(time.RFC3339), ExpiresAt: expires}, nil
 }
 
 // sessionTTL 返回生效的会话有效期。
@@ -77,10 +79,12 @@ func (s *Service) sessionTTL() time.Duration {
 	return defaultSessionTTL
 }
 
-// SessionRefresh 是会话续期产物：新 JWT + 过期时间（不含用户视图）。
+// SessionRefresh 是会话续期产物：新 JWT + 过期时间。
+// Token 只写入 HttpOnly Cookie，序列化时隐藏，避免脚本经响应体拿到令牌。
 type SessionRefresh struct {
-	Token  string `json:"token"`
-	Expiry string `json:"expiry"` // ISO 8601 UTC
+	Token     string    `json:"-"`
+	Expiry    string    `json:"expiry"` // ISO 8601 UTC
+	ExpiresAt time.Time `json:"-"`
 }
 
 // RefreshSession 用当前有效会话换发新 JWT（控制台打开时静默续期）。
@@ -95,7 +99,8 @@ func (s *Service) RefreshSession(ctx context.Context, actor Actor) (SessionRefre
 	if err != nil {
 		return SessionRefresh{}, err
 	}
-	return SessionRefresh{Token: token, Expiry: s.Now().Add(ttl).UTC().Format(time.RFC3339)}, nil
+	expires := s.Now().Add(ttl)
+	return SessionRefresh{Token: token, Expiry: expires.UTC().Format(time.RFC3339), ExpiresAt: expires}, nil
 }
 
 // checkPassword 按认证来源校验密码；ldap 是惰性求值的 LDAP 探针

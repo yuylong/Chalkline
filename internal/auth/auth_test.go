@@ -167,6 +167,15 @@ func TestMiddlewareJWTFlow(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("合法 JWT 应 200，实际 %d", rec.Code)
 	}
+	// 合法 JWT 放在 HttpOnly 会话 Cookie 中（控制台路径）→ 200
+	jwtCookie, _ := m.JWT.Issue("usr_active", "active", []string{"pm"}, time.Hour)
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: jwtCookie})
+	rec = httptest.NewRecorder()
+	m.AuthenticateREST(http.HandlerFunc(okHandler)).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("会话 Cookie 应 200，实际 %d", rec.Code)
+	}
 	// disabled 用户 → 401（令牌立即失效）
 	jwt, _ = m.JWT.Issue("usr_off", "off", []string{"dev"}, time.Hour)
 	users.users["usr_off"] = identity.User{ID: "usr_off", Roles: identity.Roles{identity.RoleDev}, Status: identity.UserDisabled}

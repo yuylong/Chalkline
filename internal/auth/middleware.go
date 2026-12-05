@@ -51,6 +51,9 @@ type PATInfo struct {
 // ErrUnauthorized 鉴权失败（401 包络由中间件输出）。
 var ErrUnauthorized = errors.New("未认证或凭证失效")
 
+// SessionCookieName 是控制台会话 Cookie（HttpOnly，值与 Bearer JWT 相同）。
+const SessionCookieName = "chalkline_session"
+
 // Middleware 组装两个入口的鉴权：REST 走 JWT，MCP 走 PAT。
 type Middleware struct {
 	JWT   *JWTManager
@@ -147,6 +150,13 @@ func RequireRole(roles ...identity.Role) func(http.Handler) http.Handler {
 }
 
 func (m *Middleware) bearerJWT(r *http.Request) (JWTClaims, bool) {
+	// 控制台：HttpOnly 会话 Cookie。
+	if c, err := r.Cookie(SessionCookieName); err == nil && c.Value != "" {
+		if claims, err := m.JWT.Verify(c.Value); err == nil {
+			return claims, true
+		}
+	}
+	// 命令行/脚本客户端：Authorization: Bearer <JWT>（PAT 仍只允许 MCP）。
 	token, ok := bearer(r)
 	if !ok || IsPAT(token) {
 		return JWTClaims{}, false

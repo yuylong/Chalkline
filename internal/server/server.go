@@ -223,7 +223,7 @@ func Run(ctx context.Context) error {
 
 	srv := &http.Server{
 		Addr:         cfg.Addr,
-		Handler:      newRouter(logger, state, getSvc, authmw, mcpHandler, eventHub),
+		Handler:      newRouter(logger, state, getSvc, authmw, mcpHandler, eventHub, cfg.SessionCookieSecure),
 		ReadTimeout:  cfg.ReadTimeout,
 		WriteTimeout: cfg.WriteTimeout,
 	}
@@ -286,7 +286,8 @@ func (p lazyIdentityProvider) TouchPAT(ctx context.Context, tokenHash string) er
 }
 
 func newRouter(logger *slog.Logger, state *dbState, getSvc func() app.API,
-	authmw *auth.Middleware, mcpHandler http.Handler, eventHub *events.Hub) http.Handler {
+	authmw *auth.Middleware, mcpHandler http.Handler, eventHub *events.Hub,
+	sessionCookieSecure string) http.Handler {
 	return api.NewRouter(api.Deps{
 		Logger:   logger,
 		Version:  Version,
@@ -295,6 +296,8 @@ func newRouter(logger *slog.Logger, state *dbState, getSvc func() app.API,
 		AuthMCP:  authmw.AuthenticateMCP,
 		MCP:      mcpHandler,
 		Events:   eventHub,
+		// 会话 Cookie 的 Secure 策略（auto 依据 nginx 传来的 X-Forwarded-Proto）。
+		SessionCookieSecure: sessionCookieSecure,
 		Ready: func() bool {
 			_, ok := state.snapshot()
 			return ok && getSvc() != nil

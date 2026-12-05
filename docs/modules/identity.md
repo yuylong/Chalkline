@@ -17,7 +17,7 @@
 
 Go（被 api/mcp 调用）：
 
-- `auth.Middleware`：解析 `Authorization`，注入 `actor_id` 与全局角色；MCP 路径走 PAT，其余走 JWT。
+- `auth.Middleware`：解析 `Authorization` 或 HttpOnly 会话 Cookie（`chalkline_session`），注入 `actor_id` 与全局角色；MCP 路径只接受 PAT，其余走 JWT。
 - `auth.RequireRole(roles...)` / `auth.IsAdmin`：全局角色守卫。
 - `identity.Roles.HasAny(...)`：M0 已实现的角色包含判定（`admin` 恒真）。
 
@@ -25,8 +25,9 @@ REST（M1）：
 
 | 端点 | 说明 | 权限 |
 | --- | --- | --- |
-| `POST /api/v1/auth/login` | 用户名密码换 JWT（按成员认证来源分支） | 公开 |
-| `POST /api/v1/auth/refresh` | 用当前有效会话换发新 JWT（控制台打开时静默续期） | 登录用户 |
+| `POST /api/v1/auth/login` | 用户名密码换 JWT（按成员认证来源分支），并写入 HttpOnly 会话 Cookie | 公开 |
+| `POST /api/v1/auth/refresh` | 用当前有效会话换发新 JWT 并刷新 Cookie（控制台打开时静默续期） | 登录用户 |
+| `POST /api/v1/auth/logout` | 清除会话 Cookie | 登录用户 |
 | `GET /api/v1/auth/me` | 当前身份与可见产品（`chalkline_whoami` 同源） | 登录用户 |
 | `PATCH /api/v1/auth/me` | 本人维护显示名 / 邮箱（角色、状态、认证来源仍由 `admin` 调整） | 登录用户 |
 | `POST /api/v1/auth/me/password` | 本人改密：校验当前平台密码后覆写 hash；`ldap` 成员改密须走目录服务 | 登录用户 |
@@ -42,8 +43,9 @@ MCP：不直接暴露身份管理工具；`chalkline_whoami` 由本模块支撑�
 
 ## 核心流程
 
-- **登录**：按成员 `auth_source` 分支校验 → 签发 JWT（含 `user_id`、`roles`；有效期 `CHALKLINE_SESSION_TTL`，默认 30 天）→ 返回给控制台。
-  - **会话续期**：控制台每次打开调用 `POST /auth/refresh` 换发新票（滑动过期，活跃成员长期免登录）；不建会话表，禁用/改角色仍以数据库实时状态为准。
+- **登录**：按成员 `auth_source` 分支校验 → 签发 JWT（含 `user_id`、`roles`；有效期 `CHALKLINE_SESSION_TTL`，默认 30 天）→ 写入 HttpOnly + Secure + SameSite=Lax 会话 Cookie（`CHALKLINE_SESSION_COOKIE_SECURE` 控制 Secure 策略），响应体同时返回 token 供命令行/脚本客户端使用。
+  - **会话续期**：控制台每次打开调用 `POST /auth/refresh` 换发新票并刷新 Cookie（滑动过期，活跃成员长期免登录）；续期令牌只进 Cookie、不回显到响应体。不建会话表，禁用/改角色仍以数据库实时状态为准。
+  - **兼容**：REST 中间件优先读会话 Cookie，其次接受 `Authorization: Bearer <JWT>`；PAT 仍只允许 MCP。
   - `local`：仅本地 argon2id 校验，不触发 LDAP 拨号。
   - `ldap`：仅 LDAP 校验（拨号 → 服务账号/匿名绑定 → 按登录名检索 DN → DN+密码绑定）；本地 hash 为随机占位，不可匹配。
   - `both`：双认证——本地密码通过即登录；本地失败再尝试 LDAP，任一通过即可。

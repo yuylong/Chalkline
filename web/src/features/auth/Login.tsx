@@ -1,25 +1,32 @@
-// 登录页：用户名密码换 JWT；令牌持久化在 localStorage，再次打开无需重新登录。
-import { useMutation } from '@tanstack/react-query'
+// 登录页：用户名密码换会话；服务端写入 HttpOnly Cookie，再次打开无需重新登录。
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { App, Button, Card, Form, Input, Typography } from 'antd'
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
-import { apiLogin, setToken } from '../../shared/api'
+import { Navigate, useNavigate } from 'react-router'
+import { apiLogin, probeSession } from '../../shared/api'
 import { userLabel } from '../../shared/status'
 
 export default function Login() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { message } = App.useApp()
   const [error, setError] = useState('')
+
+  // 已有有效会话时直接回首页（例如收藏的是 /login）。
+  const session = useQuery({ queryKey: ['session'], queryFn: probeSession, retry: false })
 
   const loginMut = useMutation({
     mutationFn: (v: { username: string; password: string }) => apiLogin(v.username, v.password),
     onSuccess: (result) => {
-      setToken(result.token)
+      // 上一次未登录探测留下的 null 缓存必须清掉，否则路由守卫会立刻弹回登录页。
+      queryClient.removeQueries({ queryKey: ['session'] })
       message.success(`欢迎，${userLabel(result.user)}`)
       navigate('/', { replace: true })
     },
     onError: (err: Error) => setError(err.message),
   })
+
+  if (session.data) return <Navigate to="/" replace />
 
   return (
     <div
