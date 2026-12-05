@@ -18,6 +18,7 @@ interface SmtpForm {
   from: string
   tlsMode: string
   tlsSkipVerify: boolean
+  consoleUrl: string
   password?: string
 }
 
@@ -41,6 +42,7 @@ export default function SmtpConfig() {
         from: data.from,
         tlsMode: data.tlsMode,
         tlsSkipVerify: data.tlsSkipVerify,
+        consoleUrl: data.consoleUrl,
         password: '',
       })
     }
@@ -58,6 +60,7 @@ export default function SmtpConfig() {
         from: v.from.trim(),
         tlsMode: v.tlsMode ?? '', // 清除选择 = 清除库内设置，回退环境变量
         tlsSkipVerify: v.tlsSkipVerify,
+        consoleUrl: (v.consoleUrl ?? '').trim(), // 留空 = 清除库内设置，回退环境变量
       }
       if (v.password && v.password.trim() !== '') body.password = v.password
       return apiPatch<SMTPConfigView>('/integration/smtp', body)
@@ -106,6 +109,38 @@ export default function SmtpConfig() {
         >
           <Form.Item name="enabled" label="启用邮件通知" valuePropName="checked">
             <Switch />
+          </Form.Item>
+          <Form.Item
+            name="consoleUrl"
+            label="控制台地址（邮件链接）"
+            extra={
+              data?.envConsoleUrl
+                ? `留空沿用环境变量默认值：${data.envConsoleUrl}；邮件里的任务 / 迭代 / 节点会链接到该地址`
+                : '邮件里的任务 / 迭代 / 节点会链接到该地址，点击直达对应页面；留空则邮件只展示文字'
+            }
+            rules={[
+              {
+                validator: (_, v: string) => {
+                  const s = (v ?? '').trim()
+                  if (!s) return Promise.resolve()
+                  let u: URL
+                  try {
+                    u = new URL(s)
+                  } catch {
+                    return Promise.reject(new Error('应为 http(s):// 开头的绝对地址'))
+                  }
+                  if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+                    return Promise.reject(new Error('应为 http(s):// 开头的绝对地址'))
+                  }
+                  if (u.search || u.hash || u.username || u.password) {
+                    return Promise.reject(new Error('不要包含查询串、锚点或内嵌凭据'))
+                  }
+                  return Promise.resolve()
+                },
+              },
+            ]}
+          >
+            <Input placeholder="https://chalkline.example.com" />
           </Form.Item>
           <Form.Item
             name="host"

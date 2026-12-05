@@ -514,11 +514,15 @@ export interface SMTPConfigView {
   tlsSkipVerify: boolean
   /** 库内密文或环境变量任一已配置（视图永不携带密码明文/密文）。 */
   passwordConfigured: boolean
+  /** 控制台对外地址：邮件里的任务/迭代/节点都链接到它（空 = 邮件只展示文字）。 */
+  consoleUrl: string
   envHost: string
   envPort: number
   envFrom: string
   envTlsMode: string
   envTlsSkipVerify: boolean
+  /** 控制台地址的环境变量默认值（CHALKLINE_CONSOLE_URL，只读提示）。 */
+  envConsoleUrl: string
   /** 兜底收件人（CHALKLINE_NOTIFY_EMAILS，只读提示）：仅在解析不出相关成员时使用。 */
   envRecipients: string[]
   updatedBy?: string
@@ -537,6 +541,8 @@ export interface SMTPConfigUpdate {
   tlsSkipVerify?: boolean
   /** 留空 = 不修改；提交空串 = 清除已存密码（回退环境变量）。 */
   password?: string
+  /** 控制台对外地址（邮件链接根）；空串 = 清除库内设置（回退环境变量）。 */
+  consoleUrl?: string
 }
 
 // ---- LDAP 认证配置（admin；绑定密码加密落库，永不回显）----

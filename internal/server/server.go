@@ -96,6 +96,8 @@ func Run(ctx context.Context) error {
 		Resolve:    resolveSMTP(getSvc),
 		Recipients: resolveNotifyRecipients(getSvc),
 		Data:       resolveNotifyEmailData(getSvc),
+		// 控制台地址：邮件里的任务 / 迭代 / 节点深度链接以它为根（管理台保存值优先）。
+		ConsoleURL: cfg.ConsoleURL,
 	}
 
 	// 迭代级 provider 分发通道（成果物推送 + 流程记录）。凭据只来自环境变量；
@@ -135,6 +137,7 @@ func Run(ctx context.Context) error {
 								Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername,
 								Password: cfg.SMTPPassword, From: cfg.SMTPFrom, Recipients: cfg.NotifyEmails,
 								TLSMode: cfg.SMTPTLSMode, TLSSkipVerify: cfg.SMTPTLSSkipVerify,
+								ConsoleURL: cfg.ConsoleURL,
 							},
 							SecretKey: cfg.SecretKey,
 							// 大语言模型（BYOK）配置：环境变量默认值 + 连通性探测通道。
@@ -173,6 +176,7 @@ func Run(ctx context.Context) error {
 									Enabled: rt.Enabled, Host: rt.Host, Port: rt.Port,
 									Username: rt.Username, Password: rt.Password, From: rt.From,
 									TLSMode: rt.TLSMode, TLSSkipVerify: rt.TLSSkipVerify,
+									ConsoleURL: rt.ConsoleURL,
 								}, recipients)
 							},
 							// LDAP 认证通道（依赖倒置：app 只依赖接口，实现在 auth 包）。
@@ -334,6 +338,7 @@ func resolveSMTP(getSvc func() app.API) func(context.Context) (notify.SMTPRuntim
 			Enabled: rt.Enabled, Host: rt.Host, Port: rt.Port,
 			Username: rt.Username, Password: rt.Password, From: rt.From,
 			TLSMode: rt.TLSMode, TLSSkipVerify: rt.TLSSkipVerify,
+			ConsoleURL: rt.ConsoleURL,
 		}, true
 	}
 }

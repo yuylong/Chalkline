@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"net/mail"
+	"net/url"
 	"strings"
 	"time"
 
@@ -27,30 +28,35 @@ type SMTPEnvDefaults struct {
 	Recipients    []string
 	TLSMode       string // none / starttls / tls
 	TLSSkipVerify bool
+	// ConsoleURL 是控制台对外地址（CHALKLINE_CONSOLE_URL）：邮件正文链接的根，空 = 不生成链接。
+	ConsoleURL string
 }
 
 // SMTPConfigView 是管理台看到的邮箱配置（合并环境变量默认值与库内覆盖）。
 type SMTPConfigView struct {
-	Enabled            bool     `json:"enabled"`
-	Host               string   `json:"host"`
-	Port               int      `json:"port"`
-	Username           string   `json:"username"`
-	From               string   `json:"from"`
-	TLSMode            string   `json:"tlsMode"`            // none / starttls / tls
-	TLSSkipVerify      bool     `json:"tlsSkipVerify"`      // 跳过证书校验（内网自签场景）
-	PasswordConfigured bool     `json:"passwordConfigured"` // 库内密文或环境变量任一已配置
-	EnvHost            string   `json:"envHost"`
-	EnvPort            int      `json:"envPort"`
-	EnvFrom            string   `json:"envFrom"`
-	EnvTLSMode         string   `json:"envTlsMode"`
-	EnvTLSSkipVerify   bool     `json:"envTlsSkipVerify"`
-	EnvRecipients      []string `json:"envRecipients"` // 兜底收件人（CHALKLINE_NOTIFY_EMAILS，只读提示）
-	UpdatedBy          string   `json:"updatedBy,omitempty"`
-	UpdatedAt          string   `json:"updatedAt,omitempty"`
+	Enabled            bool   `json:"enabled"`
+	Host               string `json:"host"`
+	Port               int    `json:"port"`
+	Username           string `json:"username"`
+	From               string `json:"from"`
+	TLSMode            string `json:"tlsMode"`            // none / starttls / tls
+	TLSSkipVerify      bool   `json:"tlsSkipVerify"`      // 跳过证书校验（内网自签场景）
+	PasswordConfigured bool   `json:"passwordConfigured"` // 库内密文或环境变量任一已配置
+	// ConsoleURL 是控制台对外地址：邮件里的任务/迭代/节点都链接到它（空 = 邮件只展示文字）。
+	ConsoleURL       string   `json:"consoleUrl"`
+	EnvHost          string   `json:"envHost"`
+	EnvPort          int      `json:"envPort"`
+	EnvFrom          string   `json:"envFrom"`
+	EnvTLSMode       string   `json:"envTlsMode"`
+	EnvTLSSkipVerify bool     `json:"envTlsSkipVerify"`
+	EnvConsoleURL    string   `json:"envConsoleUrl"`
+	EnvRecipients    []string `json:"envRecipients"` // 兜底收件人（CHALKLINE_NOTIFY_EMAILS，只读提示）
+	UpdatedBy        string   `json:"updatedBy,omitempty"`
+	UpdatedAt        string   `json:"updatedAt,omitempty"`
 }
 
 // SMTPConfigInput 是配置更新入参（nil 即不改；Password 空串 = 清除库内密码；
-// TLSMode 空串 = 清除库内设置回退环境变量）。
+// TLSMode / ConsoleURL 空串 = 清除库内设置回退环境变量）。
 type SMTPConfigInput struct {
 	Enabled       *bool
 	Host          *string
@@ -60,6 +66,7 @@ type SMTPConfigInput struct {
 	Password      *string
 	TLSMode       *string
 	TLSSkipVerify *bool
+	ConsoleURL    *string
 }
 
 // SMTPRuntime 是投递器运行时解析出的生效配置（server 组装层消费）。
@@ -72,6 +79,7 @@ type SMTPRuntime struct {
 	From          string
 	TLSMode       string // none / starttls / tls
 	TLSSkipVerify bool
+	ConsoleURL    string // 邮件链接根地址；空 = 不生成链接
 }
 
 // GetSMTPConfig 读配置视图（admin）。
@@ -97,6 +105,14 @@ func (s *Service) UpdateSMTPConfig(ctx context.Context, actor Actor, in SMTPConf
 	}
 	if err := validateSMTPInput(in); err != nil {
 		return SMTPConfigView{}, err
+	}
+	if in.ConsoleURL != nil {
+		// 归一化后保存（去尾斜杠），保证邮件里的深层链接拼接结果稳定。
+		v, err := normalizeConsoleURL(*in.ConsoleURL)
+		if err != nil {
+			return SMTPConfigView{}, err
+		}
+		in.ConsoleURL = &v
 	}
 	var passwordEnc string
 	if in.Password != nil && strings.TrimSpace(*in.Password) != "" {
@@ -145,6 +161,9 @@ func (s *Service) UpdateSMTPConfig(ctx context.Context, actor Actor, in SMTPConf
 		if in.TLSSkipVerify != nil {
 			row.TLSSkipVerify = in.TLSSkipVerify
 		}
+		if in.ConsoleURL != nil {
+			row.ConsoleURL = strings.TrimSpace(*in.ConsoleURL)
+		}
 		row.UpdatedBy = actor.UserID
 		if err := store.UpsertSMTPConfig(ctx, q, row); err != nil {
 			return err
@@ -153,7 +172,7 @@ func (s *Service) UpdateSMTPConfig(ctx context.Context, actor Actor, in SMTPConf
 			"enabled": row.Enabled, "host": row.Host, "port": row.Port,
 			"username": row.Username, "from": row.FromAddr,
 			"tls_mode": row.TLSMode, "tls_skip_verify": smtpSkipVerify(row.TLSSkipVerify),
-			"password_set": row.PasswordEnc != "",
+			"console_url": row.ConsoleURL, "password_set": row.PasswordEnc != "",
 		})
 	})
 	if err != nil {
@@ -184,6 +203,7 @@ func (s *Service) EffectiveSMTP(ctx context.Context) (SMTPRuntime, error) {
 		From:          env.From,
 		TLSMode:       smtpTLSMode(env.TLSMode),
 		TLSSkipVerify: env.TLSSkipVerify,
+		ConsoleURL:    strings.TrimRight(strings.TrimSpace(env.ConsoleURL), "/"),
 	}
 	if rt.Port == 0 {
 		rt.Port = 25
@@ -208,6 +228,9 @@ func (s *Service) EffectiveSMTP(ctx context.Context) (SMTPRuntime, error) {
 		if row.TLSSkipVerify != nil {
 			rt.TLSSkipVerify = *row.TLSSkipVerify
 		}
+		if row.ConsoleURL != "" {
+			rt.ConsoleURL = strings.TrimRight(row.ConsoleURL, "/")
+		}
 		if row.PasswordEnc != "" {
 			pw, err := platform.Open(s.SecretKey, row.PasswordEnc)
 			if err != nil {
@@ -223,6 +246,7 @@ func (s *Service) EffectiveSMTP(ctx context.Context) (SMTPRuntime, error) {
 // smtpConfigView 合并环境变量默认值与库内覆盖（密码只报布尔，永不回显）。
 func (s *Service) smtpConfigView(row store.SMTPConfigRow, stored bool) SMTPConfigView {
 	env := s.SMTPDefaults
+	envConsole := strings.TrimRight(strings.TrimSpace(env.ConsoleURL), "/")
 	v := SMTPConfigView{
 		Enabled:          envConfigured(env),
 		Host:             env.Host,
@@ -231,11 +255,13 @@ func (s *Service) smtpConfigView(row store.SMTPConfigRow, stored bool) SMTPConfi
 		From:             env.From,
 		TLSMode:          smtpTLSMode(env.TLSMode),
 		TLSSkipVerify:    env.TLSSkipVerify,
+		ConsoleURL:       envConsole,
 		EnvHost:          env.Host,
 		EnvPort:          env.Port,
 		EnvFrom:          env.From,
 		EnvTLSMode:       smtpTLSMode(env.TLSMode),
 		EnvTLSSkipVerify: env.TLSSkipVerify,
+		EnvConsoleURL:    envConsole,
 		EnvRecipients:    env.Recipients,
 	}
 	if v.Port == 0 {
@@ -264,6 +290,9 @@ func (s *Service) smtpConfigView(row store.SMTPConfigRow, stored bool) SMTPConfi
 		}
 		if row.TLSSkipVerify != nil {
 			v.TLSSkipVerify = *row.TLSSkipVerify
+		}
+		if row.ConsoleURL != "" {
+			v.ConsoleURL = strings.TrimRight(row.ConsoleURL, "/")
 		}
 		v.PasswordConfigured = row.PasswordEnc != "" || env.Password != ""
 		v.UpdatedBy = row.UpdatedBy
@@ -300,8 +329,13 @@ func smtpSkipVerify(v *bool) bool { return v != nil && *v }
 func validateSMTPInput(in SMTPConfigInput) error {
 	if in.Enabled == nil && in.Host == nil && in.Port == nil &&
 		in.Username == nil && in.From == nil && in.Password == nil &&
-		in.TLSMode == nil && in.TLSSkipVerify == nil {
+		in.TLSMode == nil && in.TLSSkipVerify == nil && in.ConsoleURL == nil {
 		return Invalid("至少提供一个配置字段")
+	}
+	if in.ConsoleURL != nil {
+		if _, err := normalizeConsoleURL(*in.ConsoleURL); err != nil {
+			return err
+		}
 	}
 	if in.Host != nil {
 		h := strings.TrimSpace(*in.Host)
@@ -327,6 +361,23 @@ func validateSMTPInput(in SMTPConfigInput) error {
 		}
 	}
 	return nil
+}
+
+// normalizeConsoleURL 校验并归一化控制台对外地址（邮件深层链接的根）：
+// 空串合法（= 不生成链接）；非空必须是 http(s) 绝对地址，不含查询串、锚点或内嵌凭据。
+func normalizeConsoleURL(raw string) (string, error) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return "", nil
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return "", Invalid("控制台地址 %q 非法，应为 http(s):// 开头的绝对地址（如 https://chalkline.example.com）", raw)
+	}
+	if u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		return "", Invalid("控制台地址 %q 不应包含查询串、锚点或内嵌凭据", raw)
+	}
+	return strings.TrimRight(u.String(), "/"), nil
 }
 
 // TestSMTPConfig 用当前生效配置向「当前登录账号」的邮箱发送一封测试邮件

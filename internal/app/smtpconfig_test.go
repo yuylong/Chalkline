@@ -163,6 +163,48 @@ func TestValidateSMTPTest(t *testing.T) {
 	}
 }
 
+// TestSMTPViewConsoleURL 控制台地址：环境变量默认值、库内覆盖、尾斜杠归一化。
+func TestSMTPViewConsoleURL(t *testing.T) {
+	s := smtpTestService()
+	s.SMTPDefaults.ConsoleURL = "https://env.example.com/"
+	if v := s.smtpConfigView(store.SMTPConfigRow{}, false); v.ConsoleURL != "https://env.example.com" ||
+		v.EnvConsoleURL != "https://env.example.com" {
+		t.Fatalf("应展示环境变量控制台地址（去尾斜杠）: %+v", v)
+	}
+	row := store.SMTPConfigRow{ConsoleURL: "https://console.example.com/"}
+	if v := s.smtpConfigView(row, true); v.ConsoleURL != "https://console.example.com" {
+		t.Fatalf("库内地址应覆盖环境变量: %+v", v)
+	}
+}
+
+// TestNormalizeConsoleURL 控制台地址校验：空串合法，必须是 http(s) 绝对地址且无查询/锚点/凭据。
+func TestNormalizeConsoleURL(t *testing.T) {
+	str := func(v string) *string { return &v }
+
+	if v, err := normalizeConsoleURL("  https://chalk.example.com/  "); err != nil || v != "https://chalk.example.com" {
+		t.Fatalf("合法地址应去空白与尾斜杠: %q %v", v, err)
+	}
+	if v, err := normalizeConsoleURL(""); err != nil || v != "" {
+		t.Fatalf("空串应合法（= 不生成链接）: %q %v", v, err)
+	}
+	for _, bad := range []string{
+		"chalk.example.com", "ftp://chalk.example.com",
+		"https://chalk.example.com/?x=1", "https://chalk.example.com/#a",
+		"https://u:p@chalk.example.com",
+	} {
+		if err := validateSMTPInput(SMTPConfigInput{ConsoleURL: str(bad)}); err == nil {
+			t.Fatalf("非法控制台地址 %q 应报错", bad)
+		}
+	}
+	if err := validateSMTPInput(SMTPConfigInput{ConsoleURL: str("https://chalk.example.com")}); err != nil {
+		t.Fatalf("合法控制台地址应通过: %v", err)
+	}
+	// 仅改控制台地址也是合法入参（不被「至少提供一个字段」拒绝）。
+	if err := validateSMTPInput(SMTPConfigInput{ConsoleURL: str("")}); err != nil {
+		t.Fatalf("清空控制台地址应通过: %v", err)
+	}
+}
+
 // TestSMTPViewEnvWithoutRecipients 收件人已按事件解析：环境变量缺兜底列表仍默认启用。
 func TestSMTPViewEnvWithoutRecipients(t *testing.T) {
 	s := &Service{SMTPDefaults: SMTPEnvDefaults{

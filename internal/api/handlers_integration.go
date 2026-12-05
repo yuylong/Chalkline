@@ -37,6 +37,8 @@ type updateSMTPConfigReq struct {
 	TLSMode *string `json:"tlsMode"`
 	// TLSSkipVerify：跳过证书校验（内网自签场景）。
 	TLSSkipVerify *bool `json:"tlsSkipVerify"`
+	// ConsoleURL：控制台对外地址（邮件深层链接的根）；空串 = 清除库内设置（回退环境变量）。
+	ConsoleURL *string `json:"consoleUrl"`
 }
 
 func (h *handlers) updateSMTPConfig(w http.ResponseWriter, r *http.Request) {
@@ -54,6 +56,7 @@ func (h *handlers) updateSMTPConfig(w http.ResponseWriter, r *http.Request) {
 		Enabled: req.Enabled, Host: req.Host, Port: req.Port,
 		Username: req.Username, From: req.From, Password: req.Password,
 		TLSMode: req.TLSMode, TLSSkipVerify: req.TLSSkipVerify,
+		ConsoleURL: req.ConsoleURL,
 	})
 	if err != nil {
 		writeAppError(w, err)

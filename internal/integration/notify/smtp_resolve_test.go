@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yuylong/Chalkline/internal/store"
 )
 
 // TestSMTPResolveRuntime 管理台保存的配置经 Resolve 生效：发件人取解析值。
@@ -35,6 +37,38 @@ func TestSMTPResolveRuntime(t *testing.T) {
 	}
 	if subject := mailSubject(got); subject != "[Chalkline] 门禁待审批" {
 		t.Fatalf("邮件应含事件主题: %q", subject)
+	}
+}
+
+// TestSMTPResolveConsoleURL 生效配置里的控制台地址进入正文链接（收件人可直接点击跳转）。
+func TestSMTPResolveConsoleURL(t *testing.T) {
+	var mail safeBuffer
+	l, err := newInmemorySMTP(&mail)
+	if err != nil {
+		t.Fatalf("起桩失败: %v", err)
+	}
+	defer func() { _ = l.Close() }()
+	go serveSMTP(l, &mail) //nolint:errcheck // 测试桩
+
+	m := &SMTP{To: []string{"pm@example.com"}, Timeout: 2 * time.Second,
+		Resolve: func(context.Context) (SMTPRuntime, bool) {
+			return SMTPRuntime{Enabled: true, Host: "127.0.0.1",
+				Port:       l.Addr().(*net.TCPAddr).Port,
+				From:       "chalk@example.com",
+				ConsoleURL: "https://chalk.example.com"}, true
+		},
+		Data: func(context.Context, store.OutboxRow) (EmailData, bool) {
+			return EmailData{ProductName: "墨线平台", ProductID: "prd_1",
+				WorkItemTitle: "用户登录开发", WorkItemNumber: "CHK-11",
+				WorkItemType: "task", WorkItemID: "tsk_11",
+				NodeName: "设计评审", NodeID: "node_design"}, true
+		}}
+	if err := m.Send(context.Background(), ev(24, 0)); err != nil {
+		t.Fatalf("投递失败: %v", err)
+	}
+	text := mailText(mail.String())
+	if !strings.Contains(text, `<a href="https://chalk.example.com/tasks/tsk_11"`) {
+		t.Fatalf("正文应含工作项链接: %q", text)
 	}
 }
 

@@ -44,6 +44,10 @@ type SMTP struct {
 	// 产品名、工作项标题、节点名、操作者显示名等，发送前填入 HTML 模板。
 	// nil 或解析失败时回退通用模板（只展示事件元数据，不阻断投递）。
 	Data func(ctx context.Context, ev store.OutboxRow) (EmailData, bool)
+
+	// ConsoleURL 是控制台对外地址（CHALKLINE_CONSOLE_URL，静态配置用）；
+	// 邮件正文据此生成跳转链接，空 = 只展示纯文本。
+	ConsoleURL string
 }
 
 // SMTPRuntime 是运行时解析出的生效发件配置。
@@ -56,6 +60,8 @@ type SMTPRuntime struct {
 	From          string
 	TLSMode       string // none / starttls / tls
 	TLSSkipVerify bool
+	// ConsoleURL 是控制台对外地址（邮件深层链接的根；空 = 不生成链接）。
+	ConsoleURL string
 }
 
 // notifyEvents 是发送邮件的事件集合（其余事件只走 webhook）；
@@ -115,6 +121,7 @@ func (m *SMTP) Send(ctx context.Context, ev store.OutboxRow) error {
 	}
 	host, port, username, password, from := m.Host, m.port(), m.Username, m.Password, m.From
 	tlsMode, skipVerify := m.tlsMode(), m.TLSSkipVerify
+	consoleURL := m.ConsoleURL
 	if m.Resolve != nil {
 		cfg, ok := m.Resolve(ctx)
 		if !ok || !cfg.Enabled {
@@ -122,6 +129,7 @@ func (m *SMTP) Send(ctx context.Context, ev store.OutboxRow) error {
 		}
 		host, port, username, password, from = cfg.Host, cfg.Port, cfg.Username, cfg.Password, cfg.From
 		tlsMode, skipVerify = cfg.TLSMode, cfg.TLSSkipVerify
+		consoleURL = cfg.ConsoleURL
 		if port == 0 {
 			port = 25
 		}
@@ -138,6 +146,7 @@ func (m *SMTP) Send(ctx context.Context, ev store.OutboxRow) error {
 		return nil // 无相关用户且无兜底收件人：静默跳过
 	}
 	data, hasData := m.emailData(ctx, ev)
+	data.ConsoleURL = consoleURL // 链接根由生效配置决定（不依赖 app 层解析）
 	subject, body, err := renderEventEmail(ev, label, data, hasData)
 	if err != nil {
 		return err
@@ -178,7 +187,7 @@ func (m *SMTP) SendTest(ctx context.Context, cfg SMTPRuntime, to []string) error
 	if port == 0 {
 		port = 25
 	}
-	msg, err := m.buildTestMessage(cfg.From, to)
+	msg, err := m.buildTestMessage(cfg.From, to, cfg.ConsoleURL)
 	if err != nil {
 		return err
 	}
@@ -188,8 +197,8 @@ func (m *SMTP) SendTest(ctx context.Context, cfg SMTPRuntime, to []string) error
 }
 
 // buildTestMessage 构造测试邮件（HTML 模板渲染，便于收件人一眼识别来源）。
-func (m *SMTP) buildTestMessage(from string, to []string) ([]byte, error) {
-	body, err := renderTestEmail()
+func (m *SMTP) buildTestMessage(from string, to []string, consoleURL string) ([]byte, error) {
+	body, err := renderTestEmail(consoleURL)
 	if err != nil {
 		return nil, err
 	}

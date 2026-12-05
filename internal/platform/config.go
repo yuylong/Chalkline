@@ -4,6 +4,7 @@ package platform
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -63,7 +64,11 @@ type Config struct {
 	SMTPTLSMode string
 	// SMTPTLSSkipVerify：跳过 TLS 证书校验（仅内网自签证书场景，默认 false）。
 	SMTPTLSSkipVerify bool
-	NotifyEmails      []string
+	// ConsoleURL 是控制台对外访问地址（如 https://chalkline.example.com）：邮件正文里
+	// 任务 / 迭代 / 节点等关键信息的深层链接以它为根；空 = 邮件只展示文字。
+	// 管理台「邮箱配置」保存的 console_url 优先于它。
+	ConsoleURL   string
+	NotifyEmails []string
 	// OutboxInterval 是通知投递器的轮询间隔，默认 5s。
 	OutboxInterval time.Duration
 
@@ -132,6 +137,7 @@ func Load() (Config, error) {
 		SMTPFrom:          os.Getenv("CHALKLINE_SMTP_FROM"),
 		SMTPTLSMode:       strings.ToLower(envString("CHALKLINE_SMTP_TLS", "none")),
 		SMTPTLSSkipVerify: envBool("CHALKLINE_SMTP_TLS_SKIP_VERIFY", false),
+		ConsoleURL:        strings.TrimRight(strings.TrimSpace(os.Getenv("CHALKLINE_CONSOLE_URL")), "/"),
 		NotifyEmails:      envList("CHALKLINE_NOTIFY_EMAILS"),
 		OutboxInterval:    envDuration("CHALKLINE_OUTBOX_INTERVAL", 5*time.Second),
 
@@ -167,6 +173,12 @@ func Load() (Config, error) {
 	case "auto", "always", "never":
 	default:
 		return Config{}, fmt.Errorf("CHALKLINE_SESSION_COOKIE_SECURE 非法: %q（应为 auto / always / never）", cfg.SessionCookieSecure)
+	}
+	if cfg.ConsoleURL != "" {
+		if u, err := url.Parse(cfg.ConsoleURL); err != nil || u.Host == "" ||
+			(u.Scheme != "http" && u.Scheme != "https") {
+			return Config{}, fmt.Errorf("CHALKLINE_CONSOLE_URL 非法: %q（应为 http(s):// 开头的绝对地址）", cfg.ConsoleURL)
+		}
 	}
 	return cfg, nil
 }

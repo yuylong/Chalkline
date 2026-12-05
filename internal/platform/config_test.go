@@ -49,3 +49,20 @@ func TestLoadSessionCookieSecure(t *testing.T) {
 		t.Error("非法策略应报错")
 	}
 }
+
+// 控制台对外地址：去尾斜杠保存，非 http(s) 绝对地址启动即报错。
+func TestLoadConsoleURL(t *testing.T) {
+	t.Setenv("CHALKLINE_DATABASE_URL", "postgres://user:pass@localhost:5432/db")
+	t.Setenv("CHALKLINE_CONSOLE_URL", "")
+	if cfg, err := Load(); err != nil || cfg.ConsoleURL != "" {
+		t.Fatalf("未设置应为空串: %q err=%v", cfg.ConsoleURL, err)
+	}
+	t.Setenv("CHALKLINE_CONSOLE_URL", "https://chalk.example.com/")
+	if cfg, err := Load(); err != nil || cfg.ConsoleURL != "https://chalk.example.com" {
+		t.Fatalf("应去尾斜杠: %q err=%v", cfg.ConsoleURL, err)
+	}
+	t.Setenv("CHALKLINE_CONSOLE_URL", "chalk.example.com")
+	if _, err := Load(); err == nil {
+		t.Fatal("缺协议的地址应报错")
+	}
+}

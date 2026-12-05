@@ -5,11 +5,14 @@ package notify
 // 与事实表（facts）。发送前把动态信息填入模板：展示一律以显示信息为准，内部 ID
 // 放在括号里（如「设计评审」（node_review））；全部动态值经 html/template 自动
 // 转义。正文只含业务事实的展示形态，不携带材料内容。
+// 关键对象（产品 / 工作项 / 节点）与正文底部主按钮渲染为控制台深层链接，收件人
+// 点一下就跳到对应页面；ConsoleURL 未配置时自动退化为纯文本（不留死链）。
 
 import (
 	"fmt"
 	"html/template"
 	"mime"
+	"net/url"
 	"strings"
 	"time"
 
@@ -31,6 +34,21 @@ type EmailData struct {
 	ActorID         string
 	OverdueHours    float64 // gate.overdue / gate.escalated 的超期时长
 	IterationStatus string  // iteration.closed 的收尾状态
+	// ConsoleURL 是控制台对外地址（CHALKLINE_CONSOLE_URL 或管理台保存值）；空 = 不生成链接。
+	ConsoleURL string
+}
+
+// emailRef 是正文里的一处引用：Text 为展示串（模板负责转义），URL 为空则只展示文字。
+type emailRef struct {
+	Text string
+	URL  string
+}
+
+// emailCTA 是正文底部的主行动按钮（URL 为空则不渲染）。
+type emailCTA struct {
+	URL   string
+	Label string
+	Color string
 }
 
 // 主题横幅配色（按事件语义）。
@@ -83,13 +101,60 @@ func (d EmailData) TypeLabel() string {
 	return "任务"
 }
 
+// link 拼接控制台深层链接；ConsoleURL 为空或路径为空时返回空串（模板退化为纯文本）。
+func (d EmailData) link(path string) string {
+	base := strings.TrimRight(strings.TrimSpace(d.ConsoleURL), "/")
+	if base == "" || path == "" {
+		return ""
+	}
+	return base + path
+}
+
+// workItemPath 工作项详情页路径：任务 → /tasks/:id，迭代 → /iterations/:id。
+func (d EmailData) workItemPath() string {
+	if d.WorkItemID == "" {
+		return ""
+	}
+	if d.WorkItemType == "iteration" {
+		return "/iterations/" + url.PathEscape(d.WorkItemID)
+	}
+	return "/tasks/" + url.PathEscape(d.WorkItemID)
+}
+
+// WorkItemURL 工作项详情页地址（控制台 URL 未配置时为空）。
+func (d EmailData) WorkItemURL() string { return d.link(d.workItemPath()) }
+
+// NodeURL 节点所在页面：迭代 → /iterations/:id/node/:nodeId；任务 → 任务详情页。
+func (d EmailData) NodeURL() string {
+	if d.NodeID == "" {
+		return ""
+	}
+	if d.WorkItemType == "iteration" {
+		return d.link(d.workItemPath() + "/node/" + url.PathEscape(d.NodeID))
+	}
+	return d.WorkItemURL()
+}
+
+// ReviewQueueURL 待我审批队列地址（评审相关事件的第二入口）。
+func (d EmailData) ReviewQueueURL() string { return d.link("/reviews") }
+
+// ProductURL 产品详情页地址。
+func (d EmailData) ProductURL() string {
+	if d.ProductID == "" {
+		return ""
+	}
+	return d.link("/products/" + url.PathEscape(d.ProductID))
+}
+
 // ProductRef 产品展示串：墨线平台（prd_1）。
-func (d EmailData) ProductRef() string { return withID(d.ProductName, d.ProductID) }
+func (d EmailData) ProductRef() emailRef {
+	return emailRef{Text: withID(d.ProductName, d.ProductID), URL: d.ProductURL()}
+}
 
 // WorkItemRef 工作项展示串：任务 CHK-12「用户登录开发」（tsk_1）。
-func (d EmailData) WorkItemRef() string {
+func (d EmailData) WorkItemRef() emailRef {
 	if d.WorkItemTitle == "" && d.WorkItemID == "" {
-		return ""
+		return emailRef{}
 	}
 	name := d.WorkItemTitle
 	if name != "" {
@@ -99,14 +164,16 @@ func (d EmailData) WorkItemRef() string {
 	if d.WorkItemNumber != "" {
 		ref = d.WorkItemNumber + ref
 	}
-	return d.TypeLabel() + " " + ref
+	return emailRef{Text: d.TypeLabel() + " " + ref, URL: d.WorkItemURL()}
 }
 
 // NodeRef 节点展示串：设计评审（node_review）。
-func (d EmailData) NodeRef() string { return withID(d.NodeName, d.NodeID) }
+func (d EmailData) NodeRef() emailRef {
+	return emailRef{Text: withID(d.NodeName, d.NodeID), URL: d.NodeURL()}
+}
 
-// ActorRef 操作者展示串：张三（usr_1）。
-func (d EmailData) ActorRef() string { return withID(d.ActorName, d.ActorID) }
+// ActorRef 操作者展示串：张三（usr_1）。控制台没有成员详情页，故不加链接。
+func (d EmailData) ActorRef() emailRef { return emailRef{Text: withID(d.ActorName, d.ActorID)} }
 
 // OverdueRef 超期时长展示串（无数值时为空，模板据此省略）。
 func (d EmailData) OverdueRef() string {
@@ -124,16 +191,17 @@ func (d EmailData) StatusLabel() string {
 	return "已收尾"
 }
 
-// factRow 是事实表的一行（K/V 均为展示串，模板负责转义）。
+// factRow 是事实表的一行（K/V 均为展示串，模板负责转义；V 可带控制台链接）。
 type factRow struct {
-	K, V string
+	K string
+	V emailRef
 }
 
 // eventRows 依事件类型组装事实表行（空值行自动省略）。
 func eventRows(eventType string, d EmailData) []factRow {
 	rows := make([]factRow, 0, 5)
-	add := func(k, v string) {
-		if v != "" {
+	add := func(k string, v emailRef) {
+		if v.Text != "" {
 			rows = append(rows, factRow{K: k, V: v})
 		}
 	}
@@ -148,15 +216,35 @@ func eventRows(eventType string, d EmailData) []factRow {
 	case "task.cancel_requested", "task.cancelled", "task.cancel_rejected":
 		// 中止类事件：工作项行已足够，理由与决策意见在控制台任务详情查看。
 	case "iteration.closed":
-		add("收尾状态", d.StatusLabel())
+		add("收尾状态", emailRef{Text: d.StatusLabel()})
 	}
 	switch eventType {
 	case "node.passed", "node.rejected":
 		add("评审人", d.ActorRef())
 	case "gate.overdue", "gate.escalated":
-		add("超期时长", d.OverdueRef())
+		add("超期时长", emailRef{Text: d.OverdueRef()})
 	}
 	return rows
+}
+
+// ctaFor 依事件类型给出正文底部的主行动按钮（未配置控制台 URL 时不渲染）。
+func (d EmailData) ctaFor(eventType string) emailCTA {
+	label, target := "打开"+d.TypeLabel()+"详情", d.WorkItemURL()
+	switch eventType {
+	case "gate.pending", "gate.overdue", "gate.escalated":
+		label = "前往审批"
+		if u := d.NodeURL(); u != "" {
+			target = u
+		}
+	case "task.assigned":
+		label = "查看任务详情"
+	case "iteration.closed":
+		label = "查看迭代详情"
+	}
+	if target == "" {
+		return emailCTA{}
+	}
+	return emailCTA{URL: target, Label: label, Color: eventAccent(eventType)}
 }
 
 // emailView 是全部邮件模板的统一入参：横幅框架 + 事件元数据 + 动态信息 + 事实表。
@@ -171,6 +259,10 @@ type emailView struct {
 
 	Data EmailData // 业务动态信息（回退模板时为零值）
 	Rows []factRow // 事实表行
+	CTA  emailCTA  // 正文底部主按钮（URL 为空则不渲染）
+
+	// HomeURL 是控制台首页地址（页脚「登录控制台」链接；空则不渲染链接）。
+	HomeURL string
 }
 
 // emailTemplateSrc 是全部邮件模板：统一布局 + 按事件正文 + 事实表。
@@ -201,12 +293,16 @@ const emailTemplateSrc = `
 </table>
 <p style="max-width:600px;margin:12px auto 0 auto;font-size:12px;line-height:18px;color:#8a94a0;">
 此邮件由 Chalkline 平台按事件自动发送（{{.Time}}），请勿直接回复。<br>
-如需了解详情或调整通知，请登录 Chalkline 控制台。
+如需了解详情或调整通知，请登录{{if .HomeURL}} <a href="{{.HomeURL}}" style="color:#2563eb;text-decoration:none;">Chalkline 控制台</a>{{else}} Chalkline 控制台{{end}}。
 </p>
 </td></tr>
 </table>
 </body>
 </html>{{end}}
+
+{{define "ref"}}{{if .URL}}<a href="{{.URL}}" style="color:#2563eb;text-decoration:none;">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}
+
+{{define "cta"}}{{if .URL}}<p style="margin:16px 0 0 0;"><a href="{{.URL}}" style="display:inline-block;padding:8px 18px;background-color:{{.Color}};color:#ffffff;font-size:14px;line-height:20px;text-decoration:none;border-radius:4px;">{{.Label}}</a></p>{{end}}{{end}}
 
 {{define "facts"}}
 {{if .}}
@@ -214,7 +310,7 @@ const emailTemplateSrc = `
 {{range .}}
 <tr>
 <td style="padding:6px 12px;border:1px solid #e4e7ec;background-color:#fafbfc;color:#8a94a0;font-size:13px;white-space:nowrap;width:96px;">{{.K}}</td>
-<td style="padding:6px 12px;border:1px solid #e4e7ec;color:#33383f;font-size:13px;">{{.V}}</td>
+<td style="padding:6px 12px;border:1px solid #e4e7ec;color:#33383f;font-size:13px;">{{template "ref" .V}}</td>
 </tr>
 {{end}}
 </table>
@@ -223,78 +319,89 @@ const emailTemplateSrc = `
 
 {{define "evt_node_ready"}}
 {{template "frame_head" .}}
-<p>{{.Data.WorkItemRef}} 的节点 {{.Data.NodeRef}} 已就绪，现在可以开始推进。</p>
+<p>{{template "ref" .Data.WorkItemRef}} 的节点 {{template "ref" .Data.NodeRef}} 已就绪，现在可以开始推进。</p>
 {{template "facts" .Rows}}
+{{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
 
 {{define "evt_node_passed"}}
 {{template "frame_head" .}}
-<p>{{.Data.WorkItemRef}} 的节点 {{.Data.NodeRef}} 已通过评审，可以继续下一步。</p>
+<p>{{template "ref" .Data.WorkItemRef}} 的节点 {{template "ref" .Data.NodeRef}} 已通过评审，可以继续下一步。</p>
 {{template "facts" .Rows}}
+{{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
 
 {{define "evt_node_rejected"}}
 {{template "frame_head" .}}
-<p>{{.Data.WorkItemRef}} 的节点 {{.Data.NodeRef}} 被驳回，请按评审意见修改后重新提交。</p>
+<p>{{template "ref" .Data.WorkItemRef}} 的节点 {{template "ref" .Data.NodeRef}} 被驳回，请按评审意见修改后重新提交。</p>
 {{template "facts" .Rows}}
+{{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
 
 {{define "evt_gate_pending"}}
 {{template "frame_head" .}}
-<p>{{.Data.WorkItemRef}} 的节点 {{.Data.NodeRef}} 已提交评审，等待审批。请前往控制台查看材料并完成审批。</p>
+<p>{{template "ref" .Data.WorkItemRef}} 的节点 {{template "ref" .Data.NodeRef}} 已提交评审，等待审批。请前往控制台查看材料并完成审批{{if .Data.ReviewQueueURL}}（也可在 <a href="{{.Data.ReviewQueueURL}}" style="color:#2563eb;text-decoration:none;">待我审批</a> 队列处理）{{end}}。</p>
 {{template "facts" .Rows}}
+{{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
 
 {{define "evt_gate_overdue"}}
 {{template "frame_head" .}}
-<p>{{.Data.WorkItemRef}} 的节点 {{.Data.NodeRef}} 的评审已超过 SLA{{if .Data.OverdueRef}}（{{.Data.OverdueRef}}）{{end}}，请尽快处理。</p>
+<p>{{template "ref" .Data.WorkItemRef}} 的节点 {{template "ref" .Data.NodeRef}} 的评审已超过 SLA{{if .Data.OverdueRef}}（{{.Data.OverdueRef}}）{{end}}，请尽快处理{{if .Data.ReviewQueueURL}}（可在 <a href="{{.Data.ReviewQueueURL}}" style="color:#2563eb;text-decoration:none;">待我审批</a> 队列查看）{{end}}。</p>
 {{template "facts" .Rows}}
+{{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
 
 {{define "evt_gate_escalated"}}
 {{template "frame_head" .}}
-<p>{{.Data.WorkItemRef}} 的节点 {{.Data.NodeRef}} 的评审超时已升级{{if .Data.OverdueRef}}（已等待{{.Data.OverdueRef}}）{{end}}，请产品 owner 与管理员及时跟进。</p>
+<p>{{template "ref" .Data.WorkItemRef}} 的节点 {{template "ref" .Data.NodeRef}} 的评审超时已升级{{if .Data.OverdueRef}}（已等待{{.Data.OverdueRef}}）{{end}}，请产品 owner 与管理员及时跟进{{if .Data.ReviewQueueURL}}（可在 <a href="{{.Data.ReviewQueueURL}}" style="color:#2563eb;text-decoration:none;">待我审批</a> 队列查看）{{end}}。</p>
 {{template "facts" .Rows}}
+{{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
 
 {{define "evt_task_assigned"}}
 {{template "frame_head" .}}
-<p>{{.Data.WorkItemRef}} 已指派{{if .Data.ActorRef}}给 {{.Data.ActorRef}}{{end}}，请及时开始。</p>
+<p>{{template "ref" .Data.WorkItemRef}} 已指派{{if .Data.ActorRef.Text}}给 {{template "ref" .Data.ActorRef}}{{end}}，请及时开始。</p>
 {{template "facts" .Rows}}
+{{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
 
 {{define "evt_task_cancel_requested"}}
 {{template "frame_head" .}}
-<p>{{.Data.WorkItemRef}} 的负责人发起了中止请求，等待产品 owner / pm 审批。请前往控制台任务详情查看理由并裁决。</p>
+<p>{{template "ref" .Data.WorkItemRef}} 的负责人发起了中止请求，等待产品 owner / pm 审批。请前往控制台任务详情查看理由并裁决。</p>
 {{template "facts" .Rows}}
+{{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
 
 {{define "evt_task_cancelled"}}
 {{template "frame_head" .}}
-<p>{{.Data.WorkItemRef}} 已中止：审批通过，任务转为 cancelled 终态，历史与留痕完整保留。</p>
+<p>{{template "ref" .Data.WorkItemRef}} 已中止：审批通过，任务转为 cancelled 终态，历史与留痕完整保留。</p>
 {{template "facts" .Rows}}
+{{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
 
 {{define "evt_task_cancel_rejected"}}
 {{template "frame_head" .}}
-<p>{{.Data.WorkItemRef}} 的中止请求被驳回，请查看驳回理由；如仍需终止可修正后重新发起。</p>
+<p>{{template "ref" .Data.WorkItemRef}} 的中止请求被驳回，请查看驳回理由；如仍需终止可修正后重新发起。</p>
 {{template "facts" .Rows}}
+{{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
 
 {{define "evt_iteration_closed"}}
 {{template "frame_head" .}}
-<p>{{.Data.WorkItemRef}} {{.Data.StatusLabel}}，感谢本迭代的协作与投入。</p>
+<p>{{template "ref" .Data.WorkItemRef}} {{.Data.StatusLabel}}，感谢本迭代的协作与投入。</p>
 {{template "facts" .Rows}}
+{{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
 
@@ -302,12 +409,14 @@ const emailTemplateSrc = `
 {{template "frame_head" .}}
 <p>Chalkline 事件 <b>{{.EventType}}</b> 已发生，涉及对象：{{.SubjectType}} {{.SubjectID}}。</p>
 <p>对象可能已被删除或暂无法解析详情，请登录控制台查看。</p>
+{{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
 
 {{define "evt_test"}}
 {{template "frame_head" .}}
 <p>这是一封来自 Chalkline 控制台「邮箱配置」页的测试邮件。收到本邮件即表示当前发件配置有效。</p>
+{{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
 `
@@ -342,6 +451,8 @@ func renderEventEmail(ev store.OutboxRow, label string, d EmailData, hasData boo
 		view.Data = d
 		view.Rows = eventRows(ev.EventType, d)
 	}
+	view.HomeURL = d.link("/")
+	view.CTA = d.ctaFor(ev.EventType)
 	var out strings.Builder
 	if err := emailTemplates.ExecuteTemplate(&out, eventTemplate(ev.EventType, hasData), view); err != nil {
 		return "", nil, fmt.Errorf("渲染事件邮件失败: %w", err)
@@ -349,10 +460,14 @@ func renderEventEmail(ev store.OutboxRow, label string, d EmailData, hasData boo
 	return encodeSubject(emailSubject(label, d, hasData)), []byte(out.String()), nil
 }
 
-// renderTestEmail 渲染测试邮件正文（管理台「发送测试邮件」按钮）。
-func renderTestEmail() ([]byte, error) {
+// renderTestEmail 渲染测试邮件正文（管理台「发送测试邮件」按钮）；
+// consoleURL 非空时给出「打开控制台」按钮，便于收件人验证链接可用。
+func renderTestEmail(consoleURL string) ([]byte, error) {
+	d := EmailData{ConsoleURL: consoleURL}
 	view := emailView{Title: "测试邮件", Accent: emailAccentInfo,
-		Time: time.Now().Format("2006-01-02 15:04")}
+		Time:    time.Now().Format("2006-01-02 15:04"),
+		HomeURL: d.link("/"),
+		CTA:     emailCTA{URL: d.link("/"), Label: "打开控制台", Color: emailAccentInfo}}
 	var out strings.Builder
 	if err := emailTemplates.ExecuteTemplate(&out, "evt_test", view); err != nil {
 		return nil, fmt.Errorf("渲染测试邮件失败: %w", err)

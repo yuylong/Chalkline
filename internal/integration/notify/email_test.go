@@ -66,6 +66,61 @@ func TestRenderEventEmailFillsTemplate(t *testing.T) {
 	}
 }
 
+// TestRenderEventEmailLinks 配置控制台地址后关键对象渲染为深层链接：
+// 工作项 / 节点 / 产品指向控制台对应页面，正文底部给主行动按钮。
+func TestRenderEventEmailLinks(t *testing.T) {
+	d := sampleData()
+	d.ConsoleURL = "https://chalk.example.com/"
+	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	html := string(body)
+	for _, want := range []string{
+		`href="https://chalk.example.com/tasks/tsk_11"`,   // 工作项 / 节点（任务详情页）
+		`href="https://chalk.example.com/products/prd_1"`, // 产品
+		`>任务 CHK-11「用户登录开发」（tsk_11）</a>`,                  // 链接文字仍是展示串
+		`href="https://chalk.example.com/"`,               // 页脚控制台入口
+		`>前往审批</a>`,                                       // 主行动按钮
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("正文应含 %q: %q", want, html)
+		}
+	}
+
+	// 迭代事件的节点链接指向迭代节点页。
+	it := EmailData{ProductName: "墨线平台", ProductID: "prd_1",
+		WorkItemTitle: "十一月迭代", WorkItemNumber: "CHK-IT3",
+		WorkItemType: "iteration", WorkItemID: "itr_3",
+		NodeName: "设计评审", NodeID: "node_design", ConsoleURL: "https://chalk.example.com"}
+	ev := store.OutboxRow{ID: 3, EventType: "gate.pending", SubjectType: "iteration",
+		SubjectID: "itr_3", CreatedAt: time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)}
+	_, body, err = renderEventEmail(ev, "门禁待审批", it, true)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	html = string(body)
+	for _, want := range []string{
+		`href="https://chalk.example.com/iterations/itr_3"`,
+		`href="https://chalk.example.com/iterations/itr_3/node/node_design"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("迭代正文应含 %q: %q", want, html)
+		}
+	}
+}
+
+// TestRenderEventEmailNoConsoleURL 未配置控制台地址时不生成链接（退化纯文本，不留死链）。
+func TestRenderEventEmailNoConsoleURL(t *testing.T) {
+	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", sampleData(), true)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	if strings.Contains(string(body), "href=") {
+		t.Fatalf("未配置控制台地址时不应出现链接: %q", string(body))
+	}
+}
+
 // TestRenderEventEmailEscapesHTML 动态信息含 HTML 时经模板转义（防注入）。
 func TestRenderEventEmailEscapesHTML(t *testing.T) {
 	d := sampleData()
