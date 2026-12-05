@@ -8,8 +8,10 @@ import {
   Card,
   Form,
   Input,
+  List,
   Modal,
   Progress,
+  Segmented,
   Select,
   Space,
   Switch,
@@ -20,6 +22,7 @@ import {
 import { useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { apiDelete, apiGet, apiPost, apiPut } from '../../shared/api'
+import { DISPLAY_MODE_OPTIONS, useUserPreferences } from '../../shared/preferences'
 import {
   ACTIONABLE_STATUSES,
   fmtDate,
@@ -39,6 +42,7 @@ import type {
   Blocker,
   CreateTaskInput,
   CurrentIterationView,
+  DisplayMode,
   InstanceView,
   IterationDetail,
   ListEnvelope,
@@ -52,6 +56,7 @@ import { CurrentNodeSummary } from '../gates/CurrentNodePanel'
 import TaskBoard from './Board'
 import IterationCharts from './Charts'
 import { IterationProvidersCard } from './Providers'
+import TaskList from './TaskList'
 
 // TreeSelect treeData 形状（模块树多选，建任务时关联模块用）。
 function moduleTreeData(mods: ModuleView[]): { title: string; value: string; children?: ReturnType<typeof moduleTreeData> }[] {
@@ -74,6 +79,12 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
   const location = useLocation()
   const queryClient = useQueryClient()
   const { message } = App.useApp()
+  const { prefs, update } = useUserPreferences()
+
+  const openNode = (nodeId: string) =>
+    navigate(`/iterations/${id}/node/${nodeId}`, {
+      state: { from: location.pathname + location.search },
+    })
 
   // 个人「当前迭代」：标记当前迭代并提供设置/取消入口。
   const currentQuery = useQuery({
@@ -241,8 +252,49 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         </Space>
       </Card>
 
-      <Card title="阶段泳道（生命周期节点 · 并行阶段并列展示）">        {stages.length === 0 ? (
+      <Card
+        title={
+          prefs.iterationNodeView === 'list'
+            ? '阶段列表（生命周期节点 · 按模板顺序纵向排列）'
+            : '阶段泳道（生命周期节点 · 并行阶段并列展示）'
+        }
+        extra={
+          <Segmented
+            size="small"
+            value={prefs.iterationNodeView}
+            onChange={(v) => update({ iterationNodeView: v as DisplayMode })}
+            options={DISPLAY_MODE_OPTIONS}
+          />
+        }
+      >
+        {stages.length === 0 ? (
           <Typography.Text type="secondary">未加载到生命周期实例。</Typography.Text>
+        ) : prefs.iterationNodeView === 'list' ? (
+          <List
+            size="small"
+            bordered
+            dataSource={stages}
+            renderItem={(n) => {
+              const meta = nodeStatusMeta[n.status] ?? { label: n.status, color: 'default' }
+              const active = ACTIONABLE_STATUSES.has(n.status)
+              return (
+                <List.Item onClick={() => openNode(n.id)} style={{ cursor: 'pointer' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%' }}>
+                    <span style={{ flex: '1 1 auto', minWidth: 0, fontSize: 13, fontWeight: active ? 600 : 400 }}>
+                      {n.name}
+                    </span>
+                    <Tag color={meta.color} style={{ marginInlineEnd: 0 }}>
+                      {meta.label}
+                    </Tag>
+                    <Space size={16} style={{ flex: '0 0 auto', fontSize: 12, color: '#999' }}>
+                      {n.enteredAt && <span>进入 {fmtTime(n.enteredAt)}</span>}
+                      {n.completedAt && <span>完成 {fmtTime(n.completedAt)}</span>}
+                    </Space>
+                  </div>
+                </List.Item>
+              )
+            }}
+          />
         ) : (
           <div style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>
             {stages.map((n) => {
@@ -253,11 +305,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
                   key={n.id}
                   size="small"
                   hoverable
-                  onClick={() =>
-                    navigate(`/iterations/${id}/node/${n.id}`, {
-                      state: { from: location.pathname + location.search },
-                    })
-                  }
+                  onClick={() => openNode(n.id)}
                   style={{
                     minWidth: 140,
                     flex: '1 1 140px',
@@ -308,20 +356,36 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
       </Card>
 
       <Card
-        title="任务看板（按各任务工作流当前节点分列）"
+        title={
+          prefs.iterationTaskView === 'list'
+            ? '任务列表（按各任务工作流当前节点分组）'
+            : '任务看板（按各任务工作流当前节点分列）'
+        }
         extra={
-          <Button
-            size="small"
-            type="primary"
-            onClick={() => setTaskOpen(true)}
-            disabled={wfQuery.data?.terminal != null}
-            title={wfQuery.data?.terminal ? '生命周期已达终态，不可建任务' : undefined}
-          >
-            新建任务
-          </Button>
+          <Space>
+            <Segmented
+              size="small"
+              value={prefs.iterationTaskView}
+              onChange={(v) => update({ iterationTaskView: v as DisplayMode })}
+              options={DISPLAY_MODE_OPTIONS}
+            />
+            <Button
+              size="small"
+              type="primary"
+              onClick={() => setTaskOpen(true)}
+              disabled={wfQuery.data?.terminal != null}
+              title={wfQuery.data?.terminal ? '生命周期已达终态，不可建任务' : undefined}
+            >
+              新建任务
+            </Button>
+          </Space>
         }
       >
-        <TaskBoard tasks={tasks} workflows={wfMap} memberNames={memberNames} loading={wfLoading} />
+        {prefs.iterationTaskView === 'list' ? (
+          <TaskList tasks={tasks} workflows={wfMap} memberNames={memberNames} loading={wfLoading} />
+        ) : (
+          <TaskBoard tasks={tasks} workflows={wfMap} memberNames={memberNames} loading={wfLoading} />
+        )}
       </Card>
 
       <Card title="进度图表">

@@ -70,6 +70,9 @@ func NewRouter(d Deps) http.Handler {
 			g.Post("/auth/logout", h.logout)          // 清除会话 Cookie
 			g.Patch("/auth/me", h.updateProfile)
 			g.Post("/auth/me/password", h.changeOwnPassword)
+			// 个人界面偏好：节点/任务列表展示形式（每人独立保存，跨设备生效）。
+			g.Get("/preferences", h.getPreferences)
+			g.Patch("/preferences", h.patchPreferences)
 			g.Post("/auth/pat", h.createPAT)
 			g.Get("/auth/pats", h.listPATs)
 			g.Delete("/auth/pats/{id}", h.revokePAT)

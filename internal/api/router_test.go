@@ -31,6 +31,8 @@ type fakeAPI struct {
 	updateUserFn func(ctx context.Context, actor app.Actor, id string, in app.UpdateUserInput) (app.UserView, error)
 	updateProfFn func(ctx context.Context, actor app.Actor, in app.UpdateProfileInput) (app.UserView, error)
 	changePwdFn  func(ctx context.Context, actor app.Actor, current, next string) error
+	prefsFn      func(ctx context.Context, actor app.Actor) (app.UserPreferencesView, error)
+	setPrefsFn   func(ctx context.Context, actor app.Actor, in app.UserPreferencesInput) (app.UserPreferencesView, error)
 	attachFn     func(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID string, in app.ArtifactInput) (app.NodeOpResult, error)
 }
 
@@ -68,6 +70,14 @@ func (f fakeAPI) UpdateProfile(ctx context.Context, actor app.Actor, in app.Upda
 
 func (f fakeAPI) ChangeOwnPassword(ctx context.Context, actor app.Actor, current, next string) error {
 	return f.changePwdFn(ctx, actor, current, next)
+}
+
+func (f fakeAPI) GetUserPreferences(ctx context.Context, actor app.Actor) (app.UserPreferencesView, error) {
+	return f.prefsFn(ctx, actor)
+}
+
+func (f fakeAPI) UpdateUserPreferences(ctx context.Context, actor app.Actor, in app.UserPreferencesInput) (app.UserPreferencesView, error) {
+	return f.setPrefsFn(ctx, actor, in)
 }
 
 func (f fakeAPI) AttachArtifact(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID string, in app.ArtifactInput) (app.NodeOpResult, error) {
@@ -425,6 +435,53 @@ func TestCurrentIterationEndpoints(t *testing.T) {
 	rec = call(http.MethodDelete, "/api/v1/current-iteration", "")
 	if rec.Code != http.StatusOK || cleared != 1 {
 		t.Fatalf("取消当前迭代应成功，实际 %d", rec.Code)
+	}
+}
+
+// TestPreferencesEndpoints 验证个人界面偏好端点：未保存读默认值、PATCH 只改传入字段。
+func TestPreferencesEndpoints(t *testing.T) {
+	prefs := app.UserPreferencesView{IterationNodeView: app.DisplayCard, IterationTaskView: app.DisplayCard}
+	var lastInput app.UserPreferencesInput
+
+	d := testDeps(nil)
+	d.Svc = func() app.API {
+		return fakeAPI{
+			prefsFn: func(context.Context, app.Actor) (app.UserPreferencesView, error) { return prefs, nil },
+			setPrefsFn: func(_ context.Context, _ app.Actor, in app.UserPreferencesInput) (app.UserPreferencesView, error) {
+				lastInput = in
+				if in.IterationNodeView != nil {
+					prefs.IterationNodeView = *in.IterationNodeView
+				}
+				if in.IterationTaskView != nil {
+					prefs.IterationTaskView = *in.IterationTaskView
+				}
+				return prefs, nil
+			},
+		}
+	}
+	r := NewRouter(d)
+	call := func(method, path, body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(rec, req)
+		return rec
+	}
+
+	rec := call(http.MethodGet, "/api/v1/preferences", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"iterationTaskView":"card"`) {
+		t.Fatalf("默认偏好应为卡片，实际 %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = call(http.MethodPatch, "/api/v1/preferences", `{"iterationTaskView":"list"}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"iterationTaskView":"list"`) {
+		t.Fatalf("PATCH 应返回更新后的偏好，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if lastInput.IterationNodeView != nil {
+		t.Fatalf("未传入的字段应保持 nil，实际 %v", *lastInput.IterationNodeView)
+	}
+	if lastInput.IterationTaskView == nil || *lastInput.IterationTaskView != app.DisplayList {
+		t.Fatalf("iterationTaskView 应透传 list")
 	}
 }
 

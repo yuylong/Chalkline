@@ -32,6 +32,9 @@ type API interface {
 	SetPassword(ctx context.Context, actor Actor, id, newPassword string) error
 	// ChangeOwnPassword 本人改密：校验当前平台密码后覆写 hash。
 	ChangeOwnPassword(ctx context.Context, actor Actor, currentPassword, newPassword string) error
+	// 个人界面偏好：迭代节点列表与任务列表的展示形式（每人独立保存）。
+	GetUserPreferences(ctx context.Context, actor Actor) (UserPreferencesView, error)
+	UpdateUserPreferences(ctx context.Context, actor Actor, in UserPreferencesInput) (UserPreferencesView, error)
 
 	// catalog
 	CreateProduct(ctx context.Context, actor Actor, in CreateProductInput) (ProductView, error)

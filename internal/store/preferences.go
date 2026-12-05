@@ -1,0 +1,46 @@
+package store
+
+// preferences.go：个人界面偏好（docs/modules/console.md「显示形式」）。
+// 每人至多一条记录；未保存时读取返回默认值（卡片展示）。
+
+import (
+	"context"
+	"errors"
+)
+
+// UserPreferences 是个人界面偏好：迭代节点列表与任务列表的展示形式。
+type UserPreferences struct {
+	IterationNodeView string
+	IterationTaskView string
+}
+
+// DefaultUserPreferences 与未保存时的前端默认值保持一致（卡片 / 看板）。
+var DefaultUserPreferences = UserPreferences{IterationNodeView: "card", IterationTaskView: "card"}
+
+// UserPreferencesOf 读取个人界面偏好；未保存时返回默认值。
+func UserPreferencesOf(ctx context.Context, q Querier, userID string) (UserPreferences, error) {
+	prefs := DefaultUserPreferences
+	err := q.QueryRow(ctx,
+		`SELECT iteration_node_view, iteration_task_view FROM user_preferences WHERE user_id = $1`,
+		userID).Scan(&prefs.IterationNodeView, &prefs.IterationTaskView)
+	if errors.Is(err, ErrNotFound) {
+		return DefaultUserPreferences, nil
+	}
+	if err != nil {
+		return UserPreferences{}, err
+	}
+	return prefs, nil
+}
+
+// UpsertUserPreferences 覆盖个人界面偏好（每人一条，冲突即更新）。
+func UpsertUserPreferences(ctx context.Context, q Querier, userID string, prefs UserPreferences) error {
+	_, err := q.Exec(ctx,
+		`INSERT INTO user_preferences (user_id, iteration_node_view, iteration_task_view)
+		 VALUES ($1, $2, $3)
+		 ON CONFLICT (user_id) DO UPDATE
+		   SET iteration_node_view = EXCLUDED.iteration_node_view,
+		       iteration_task_view = EXCLUDED.iteration_task_view,
+		       updated_at = now()`,
+		userID, prefs.IterationNodeView, prefs.IterationTaskView)
+	return err
+}
