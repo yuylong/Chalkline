@@ -1,0 +1,28 @@
+package platform
+
+import (
+	"testing"
+	"time"
+)
+
+// 控制台会话有效期：默认 30 天，CHALKLINE_SESSION_TTL 可覆盖。
+func TestLoadSessionTTL(t *testing.T) {
+	t.Setenv("CHALKLINE_DATABASE_URL", "postgres://user:pass@localhost:5432/db")
+	t.Setenv("CHALKLINE_SESSION_TTL", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.SessionTTL != 30*24*time.Hour {
+		t.Errorf("默认会话有效期 = %v，期望 %v", cfg.SessionTTL, 30*24*time.Hour)
+	}
+
+	t.Setenv("CHALKLINE_SESSION_TTL", "720h")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.SessionTTL != 720*time.Hour {
+		t.Errorf("会话有效期 = %v，期望 720h", cfg.SessionTTL)
+	}
+}

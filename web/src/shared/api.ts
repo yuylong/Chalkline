@@ -1,13 +1,57 @@
 // API 客户端：baseURL /api/v1、JWT 头、错误包络解析、401 清 token 跳登录。
-// JWT 只存内存（模块不变量：不用 localStorage/sessionStorage），刷新即回登录页。
+// 会话令牌持久化在 localStorage：刷新页面、关闭浏览器、重启机器后仍保持登录；
+// 每次打开控制台静默调用 /auth/refresh 续期（滑动过期，默认 30 天）。
 import type { LoginResult } from './types'
 
 const BASE = '/api/v1'
+const TOKEN_KEY = 'chalkline.session'
+// 临近过期视为已失效：避免带着必然 401 的票进入首页。
+const EXPIRY_SKEW_MS = 60_000
 
-let token: string | null = null
+interface JwtPayload {
+  exp?: number
+}
 
+/** 读取 JWT 的 exp（毫秒）；非 JWT 或解析失败返回 null。 */
+function jwtExpiryMs(jwt: string): number | null {
+  const parts = jwt.split('.')
+  if (parts.length !== 3) return null
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
+    const payload = JSON.parse(atob(padded)) as JwtPayload
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : null
+  } catch {
+    return null
+  }
+}
+
+function loadPersistedToken(): string | null {
+  try {
+    const stored = window.localStorage.getItem(TOKEN_KEY)
+    if (!stored) return null
+    const expiry = jwtExpiryMs(stored)
+    if (expiry === null || expiry <= Date.now() + EXPIRY_SKEW_MS) {
+      window.localStorage.removeItem(TOKEN_KEY)
+      return null
+    }
+    return stored
+  } catch {
+    return null // 隐私模式等存储不可用：退回仅内存态
+  }
+}
+
+let token: string | null = loadPersistedToken()
+
+/** 写入 / 清除会话令牌；同步持久化到 localStorage。 */
 export function setToken(v: string | null): void {
   token = v
+  try {
+    if (v) window.localStorage.setItem(TOKEN_KEY, v)
+    else window.localStorage.removeItem(TOKEN_KEY)
+  } catch {
+    // 存储不可用时仅保留内存态
+  }
 }
 
 export function getToken(): string | null {
@@ -109,4 +153,18 @@ export function apiLogin(username: string, password: string): Promise<LoginResul
     body: { username, password },
     noAuthRedirect: true,
   })
+}
+
+let refreshDone = false
+
+/**
+ * 会话续期：把当前有效令牌换成新票，每次打开控制台执行一次（滑动保持登录）。
+ * 401 由 request 统一清票并跳登录；网络或后端未就绪时保留仍在有效期内的旧票。
+ */
+export function refreshSession(): Promise<void> {
+  if (!token || refreshDone) return Promise.resolve()
+  refreshDone = true
+  return request<{ token: string }>('POST', '/auth/refresh')
+    .then((r) => setToken(r.token))
+    .catch(() => undefined)
 }

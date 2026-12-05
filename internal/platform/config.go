@@ -26,6 +26,8 @@ type Config struct {
 	WriteTimeout time.Duration
 	// JWT 签名密钥；未设置时进程启动生成临时密钥并告警（重启后会话失效，生产必须设置）。
 	JWTSecret string
+	// 控制台会话有效期（JWT TTL），默认 30 天；控制台每次打开会静默续期。
+	SessionTTL time.Duration
 	// 静态凭据加密密钥（CHALKLINE_SECRET_KEY；未设置回退 JWTSecret）。
 	// 用途：SMTP 发件密码加密落库（红线 8 唯一例外，见 secret.go）。
 	SecretKey string
@@ -106,6 +108,7 @@ func Load() (Config, error) {
 		ReadTimeout:     envDuration("CHALKLINE_READ_TIMEOUT", 30*time.Second),
 		WriteTimeout:    envDuration("CHALKLINE_WRITE_TIMEOUT", 60*time.Second),
 		JWTSecret:       os.Getenv("CHALKLINE_JWT_SECRET"),
+		SessionTTL:      envDuration("CHALKLINE_SESSION_TTL", 30*24*time.Hour),
 		SecretKey:       envString("CHALKLINE_SECRET_KEY", os.Getenv("CHALKLINE_JWT_SECRET")),
 		AdminUsername:   os.Getenv("CHALKLINE_ADMIN_USERNAME"),
 		AdminPassword:   os.Getenv("CHALKLINE_ADMIN_PASSWORD"),

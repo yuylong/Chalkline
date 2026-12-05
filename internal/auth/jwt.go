@@ -25,8 +25,9 @@ type JWTClaims struct {
 // JWTManager 签发与校验 HS256 JWT。密钥从环境变量读取；
 // 未配置时进程启动即生成临时随机密钥并告警（重启后既有会话失效，生产必须配置）。
 type JWTManager struct {
-	secret []byte
-	now    func() time.Time
+	secret    []byte
+	ephemeral bool
+	now       func() time.Time
 }
 
 // NewJWTManager 构造 JWT 管理器；secret 为空时生成临时密钥（调用方负责告警）。
@@ -35,6 +36,7 @@ func NewJWTManager(secret string) *JWTManager {
 	if secret != "" {
 		m.secret = []byte(secret)
 	} else {
+		m.ephemeral = true
 		buf := make([]byte, 32)
 		if _, err := rand.Read(buf); err != nil {
 			panic("auth: 生成临时 JWT 密钥失败")
@@ -45,7 +47,7 @@ func NewJWTManager(secret string) *JWTManager {
 }
 
 // EphemeralKey 报告密钥是否为进程内临时生成（调用方据此打告警日志）。
-func (m *JWTManager) EphemeralKey() bool { return len(m.secret) == 0 }
+func (m *JWTManager) EphemeralKey() bool { return m.ephemeral }
 
 // Issue 签发 JWT，ttl 为有效期。
 func (m *JWTManager) Issue(userID, username string, roles []string, ttl time.Duration) (string, error) {

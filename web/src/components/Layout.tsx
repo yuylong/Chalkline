@@ -6,7 +6,7 @@ import { Avatar, Badge, Dropdown, Layout as AntLayout, Menu, Typography } from '
 import type { MenuProps } from 'antd'
 import { useEffect } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
-import { apiGet, setToken } from '../shared/api'
+import { apiGet, refreshSession, setToken } from '../shared/api'
 import { openEventStream } from '../shared/events'
 import { userLabel } from '../shared/status'
 import type { ListEnvelope, PendingReviewView, WhoamiView } from '../shared/types'
@@ -29,6 +29,11 @@ export default function Layout() {
     refetchInterval: REVIEW_POLL_MS,
   })
   const pendingCount = pending?.items.length ?? 0
+
+  // 打开控制台即静默续期：配合 localStorage 持久化，登录一次即可长期保持。
+  useEffect(() => {
+    void refreshSession()
+  }, [])
 
   // M3 实时推送：任一领域事件到达 → 失效相关查询，TanStack Query 自动重取。
   useEffect(() => {

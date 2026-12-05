@@ -1,5 +1,5 @@
 // SSE 事件流客户端（M3 实时推送）：fetch 流式读取 /api/v1/events。
-// 不用 EventSource——它无法携带 Authorization 头，而 JWT 只存内存（console.md 不变量）。
+// 不用 EventSource——它无法携带 Authorization 头（JWT 持久化在 localStorage，仍需显式加头）。
 // 断线指数退避重连（1s→30s）；返回取消函数。事件丢失无害：页面仍有轮询兜底。
 import { getToken } from './api'
 import type { StreamEvent } from './types'

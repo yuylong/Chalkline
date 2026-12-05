@@ -1,5 +1,5 @@
 // SPA 路由注册（web/src/app/routes.tsx）。
-// 鉴权只判断「内存中是否有 token」，权限判定一律由后端响应决定。
+// 鉴权只判断「是否有持久化 token」，权限判定一律由后端响应决定。
 // 注：react-router v7（7.18）的 BrowserRouter 等 DOM 组件在包根导出；
 // "./dom" 子路径仅含 RSC 水合辅助，故统一从包根导入。
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'

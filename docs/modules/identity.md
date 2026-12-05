@@ -26,6 +26,7 @@ REST（M1）：
 | 端点 | 说明 | 权限 |
 | --- | --- | --- |
 | `POST /api/v1/auth/login` | 用户名密码换 JWT（按成员认证来源分支） | 公开 |
+| `POST /api/v1/auth/refresh` | 用当前有效会话换发新 JWT（控制台打开时静默续期） | 登录用户 |
 | `GET /api/v1/auth/me` | 当前身份与可见产品（`chalkline_whoami` 同源） | 登录用户 |
 | `PATCH /api/v1/auth/me` | 本人维护显示名 / 邮箱（角色、状态、认证来源仍由 `admin` 调整） | 登录用户 |
 | `POST /api/v1/auth/me/password` | 本人改密：校验当前平台密码后覆写 hash；`ldap` 成员改密须走目录服务 | 登录用户 |
@@ -41,7 +42,8 @@ MCP：不直接暴露身份管理工具；`chalkline_whoami` 由本模块支撑�
 
 ## 核心流程
 
-- **登录**：按成员 `auth_source` 分支校验 → 签发短时效 JWT（含 `user_id`、`roles`）→ 返回给控制台。
+- **登录**：按成员 `auth_source` 分支校验 → 签发 JWT（含 `user_id`、`roles`；有效期 `CHALKLINE_SESSION_TTL`，默认 30 天）→ 返回给控制台。
+  - **会话续期**：控制台每次打开调用 `POST /auth/refresh` 换发新票（滑动过期，活跃成员长期免登录）；不建会话表，禁用/改角色仍以数据库实时状态为准。
   - `local`：仅本地 argon2id 校验，不触发 LDAP 拨号。
   - `ldap`：仅 LDAP 校验（拨号 → 服务账号/匿名绑定 → 按登录名检索 DN → DN+密码绑定）；本地 hash 为随机占位，不可匹配。
   - `both`：双认证——本地密码通过即登录；本地失败再尝试 LDAP，任一通过即可。
@@ -98,5 +100,5 @@ MCP：不直接暴露身份管理工具；`chalkline_whoami` 由本模块支撑�
 
 ## 开放问题
 
-- 是否需要服务端可吊销的会话表，还是 JWT 短时效 + PAT 显式吊销足够？→ 任务 3/4 评估。
+- 是否需要服务端可吊销的会话表？→ **已定**：不建；JWT 无状态 + 可配置有效期（`CHALKLINE_SESSION_TTL`，默认 30 天，控制台打开时静默续期）+ 禁用用户即时拦截足够。
 - PAT 的 scope 粒度：先做「全权限 PAT」还是按角色裁剪？→ 先全权限，后续按需加 scope。

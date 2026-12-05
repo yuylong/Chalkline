@@ -14,7 +14,9 @@ import (
 	"github.com/yuylong/Chalkline/internal/store"
 )
 
-const jwtTTL = 12 * time.Hour
+// defaultSessionTTL 是控制台会话默认有效期（CHALKLINE_SESSION_TTL 覆盖）。
+// 控制台每次打开会静默续期，活跃成员因此可长期保持登录。
+const defaultSessionTTL = 30 * 24 * time.Hour
 
 // UserView 是成员对外视图（不含 hash）。
 type UserView struct {
@@ -58,12 +60,42 @@ func (s *Service) Login(ctx context.Context, username, password string) (LoginRe
 	if err != nil || !ok {
 		return LoginResult{}, Unauthorized("用户名或密码错误")
 	}
-	expires := s.Now().Add(jwtTTL)
-	token, err := s.JWT.Issue(u.ID, u.Username, store.FromRoles(u.Roles), jwtTTL)
+	ttl := s.sessionTTL()
+	expires := s.Now().Add(ttl)
+	token, err := s.JWT.Issue(u.ID, u.Username, store.FromRoles(u.Roles), ttl)
 	if err != nil {
 		return LoginResult{}, err
 	}
 	return LoginResult{Token: token, User: viewUser(u), Expiry: expires.UTC().Format(time.RFC3339)}, nil
+}
+
+// sessionTTL 返回生效的会话有效期。
+func (s *Service) sessionTTL() time.Duration {
+	if s.SessionTTL > 0 {
+		return s.SessionTTL
+	}
+	return defaultSessionTTL
+}
+
+// SessionRefresh 是会话续期产物：新 JWT + 过期时间（不含用户视图）。
+type SessionRefresh struct {
+	Token  string `json:"token"`
+	Expiry string `json:"expiry"` // ISO 8601 UTC
+}
+
+// RefreshSession 用当前有效会话换发新 JWT（控制台打开时静默续期）。
+// 身份与角色取数据库最新状态；禁用用户已在鉴权中间件被拒。
+func (s *Service) RefreshSession(ctx context.Context, actor Actor) (SessionRefresh, error) {
+	u, err := store.UserByID(ctx, s.DB.Q(), actor.UserID)
+	if err != nil || u.Status != identity.UserActive {
+		return SessionRefresh{}, Unauthorized("登录已失效，请重新登录")
+	}
+	ttl := s.sessionTTL()
+	token, err := s.JWT.Issue(u.ID, u.Username, store.FromRoles(u.Roles), ttl)
+	if err != nil {
+		return SessionRefresh{}, err
+	}
+	return SessionRefresh{Token: token, Expiry: s.Now().Add(ttl).UTC().Format(time.RFC3339)}, nil
 }
 
 // checkPassword 按认证来源校验密码；ldap 是惰性求值的 LDAP 探针

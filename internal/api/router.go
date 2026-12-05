@@ -64,6 +64,7 @@ func NewRouter(d Deps) http.Handler {
 
 			// identity：PAT 与本人信息
 			g.Get("/auth/me", h.me)
+			g.Post("/auth/refresh", h.refreshSession) // 会话续期（滑动保持登录）
 			g.Patch("/auth/me", h.updateProfile)
 			g.Post("/auth/me/password", h.changeOwnPassword)
 			g.Post("/auth/pat", h.createPAT)

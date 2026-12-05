@@ -30,6 +30,16 @@ func TestPasswordHashAndVerify(t *testing.T) {
 	}
 }
 
+// EphemeralKey 报告密钥来源：未配置时生成临时密钥（重启后会话失效），配置后稳定。
+func TestJWTManagerEphemeralKey(t *testing.T) {
+	if !NewJWTManager("").EphemeralKey() {
+		t.Error("空密钥应报告为临时密钥")
+	}
+	if NewJWTManager("fixed-secret").EphemeralKey() {
+		t.Error("显式密钥不应报告为临时密钥")
+	}
+}
+
 func TestJWTRoundTrip(t *testing.T) {
 	m := NewJWTManager("test-secret")
 	token, err := m.Issue("usr_1", "alice", []string{"pm", "dev"}, time.Hour)

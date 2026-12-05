@@ -17,6 +17,8 @@ import (
 type API interface {
 	// identity
 	Login(ctx context.Context, username, password string) (LoginResult, error)
+	// RefreshSession 用当前会话换发新 JWT（控制台静默续期）。
+	RefreshSession(ctx context.Context, actor Actor) (SessionRefresh, error)
 	Whoami(ctx context.Context, actor Actor) (WhoamiView, error)
 	CreatePAT(ctx context.Context, actor Actor, name string, ttlDays int) (PATCreated, error)
 	ListPATs(ctx context.Context, actor Actor) ([]PATView, error)

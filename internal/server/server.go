@@ -58,6 +58,8 @@ func Run(ctx context.Context) error {
 	jwt := auth.NewJWTManager(cfg.JWTSecret)
 	if jwt.EphemeralKey() {
 		logger.Warn("CHALKLINE_JWT_SECRET 未设置，使用进程内临时密钥：重启后登录会话全部失效（生产必须配置）")
+	} else {
+		logger.Info("控制台会话有效期", "ttl", cfg.SessionTTL.String())
 	}
 
 	state := &dbState{}
@@ -118,6 +120,7 @@ func Run(ctx context.Context) error {
 				if derr = db.Migrate(ctx); derr == nil {
 					if derr = db.SeedBuiltinWorkflows(ctx); derr == nil {
 						s := app.NewService(db, logger, jwt, artifactGate, app.Options{
+							SessionTTL:       cfg.SessionTTL,
 							ReviewSLA:        cfg.ReviewSLA,
 							ReviewEscalation: cfg.ReviewEscalation,
 							// 环境变量公共凭据的「是否已配置」提示（回退链末端；地址选择与它无关）。

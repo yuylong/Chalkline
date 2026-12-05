@@ -1,4 +1,4 @@
-// 登录页：用户名密码换 JWT；token 只存内存，刷新页面即回此页。
+// 登录页：用户名密码换 JWT；令牌持久化在 localStorage，再次打开无需重新登录。
 import { useMutation } from '@tanstack/react-query'
 import { App, Button, Card, Form, Input, Typography } from 'antd'
 import { useState } from 'react'
