@@ -145,7 +145,7 @@ type Provider interface {
 - **连接目录**（`provider_endpoints`，迁移 `0017_provider_endpoints.sql`）：admin 增删改查多套外部系统地址（多个 git / svn / redmine / outline）；REST `GET/POST /api/v1/integration/endpoints`、`PATCH/DELETE /api/v1/integration/endpoints/{id}`（写操作 admin）；成员读已启用项作迭代绑定弹窗的下拉建议，也可自行填写额外地址。审计 `integration.endpoint.create/update/delete`。
 - **个人凭据**（`user_provider_credentials`，同迁移）：成员经 `GET/PUT /api/v1/me/credentials`、`DELETE /api/v1/me/credentials/{provider}?baseUrl=…` 自助维护本人 Key；Secret AES-GCM 加密落库（`platform.Seal`），API 永不回显；审计 `user.credential.set/delete` 只记方式与「是否更换」。
 - **出站优先级**：`app.withSubmitterAuth` 在成果物分发与流程记录前解析提交人个人凭据，未配置回退迭代绑定凭据（再回退环境变量）；解密失败按「未配置」降级并告警，不阻断流程（不变量 15）。
-- **控制台**：管理台「Provider 管理」页即服务器列表（增删改查 + 启停 + 类型筛选按钮条）；新增全员可见「我的凭据」页（`/credentials`）；迭代绑定弹窗的 baseURL 建议来自服务器列表（带展示名）；迭代详情页在查看人缺个人 Key 时给出告警。
+- **控制台**：管理台「Provider 地址」页（`/integrations`，系统与集成分组）即服务器列表（增删改查 + 启停 + 类型筛选按钮条）；新增全员可见「我的凭据」页（`/credentials`）；迭代绑定弹窗的 baseURL 建议来自服务器列表（带展示名）；迭代详情页在查看人缺个人 Key 时给出告警。
 - **入口分层与权限标记**：`IterationProvidersView` 新增 `canManageCredential` / `canManageBinding`——前者决定是否显示「更新公共凭据」（产品成员 + `pm` 或 admin），后者决定是否显示「配置」（还要求未冻结）；普通成员只看到只读绑定 + 「我的凭据」引导，避免点到 403。迭代级按钮改名为「更新公共凭据」，弹窗内说明「公共 Key 与个人 Key 的区别」；材料提交 / 补挂表单顶部新增「本次将以谁的 Key 出站」提示条（缺个人 Key 为 warning 并带跳转）。
 - 代码：`internal/store/provider_endpoint.go`、`internal/store/user_provider_credential.go`、`internal/app/provider_endpoint.go`、`internal/app/user_credential.go`、`internal/app/distribute.go`（`withSubmitterAuth`）、`internal/api/handlers_provider_endpoint.go`；前端 `web/src/features/integrations/Providers.tsx`、`web/src/features/credentials/My.tsx`、`web/src/features/iterations/Providers.tsx`。
 

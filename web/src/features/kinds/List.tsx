@@ -1,6 +1,6 @@
-// 材料类型（admin）：内置类型由迁移 seed，自定义类型在此维护。
+// 材料类型（pm / admin，侧栏「流程配置」）：内置类型由迁移 seed，自定义类型在此维护。
 // 类型定义决定门禁材料的允许来源（不变量 14）与「单份 / 台账」语义；
-// 删除是严格守卫——内置不可删，被工作流模板或存量材料引用时不可删，只能归档。
+// 删除是严格守卫——内置不可删，被工作流模板或存量材料引用时不可删，只能归档；删除入口仅 admin。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   App,
@@ -19,7 +19,7 @@ import {
 import { useState } from 'react'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../../shared/api'
 import { fmtTime } from '../../shared/status'
-import type { ArtifactKindView, ListEnvelope } from '../../shared/types'
+import type { ArtifactKindView, ListEnvelope, WhoamiView } from '../../shared/types'
 import { ApiErrorBanner } from '../../shared/ui'
 
 /** 材料类型允许声明的来源（redmine 仅用于流程记录，不承载材料）。 */
@@ -54,6 +54,12 @@ export default function ArtifactKindList() {
     queryFn: () => apiGet<ListEnvelope<ArtifactKindView>>('/artifact-kinds?includeArchived=true'),
   })
   const items = query.data?.items ?? []
+  // 删除（不可恢复）只开放给 admin，避免 PM 看到必 403 的入口。
+  const { data: whoami } = useQuery({
+    queryKey: ['whoami'],
+    queryFn: () => apiGet<WhoamiView>('/auth/me'),
+  })
+  const canDelete = whoami?.user.roles.includes('admin') ?? false
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['artifact-kinds'] })
@@ -147,6 +153,9 @@ export default function ArtifactKindList() {
 
   return (
     <div>
+      <Typography.Title level={4} style={{ marginTop: 0 }}>
+        材料类型
+      </Typography.Title>
       <Space direction="vertical" size={12} style={{ width: '100%' }}>
         <Typography.Text type="secondary">
           材料类型决定门禁材料的允许来源与单份/台账语义。内置类型不可删除；被工作流模板或存量材料
@@ -222,18 +231,20 @@ export default function ArtifactKindList() {
                   >
                     {row.archived ? '恢复' : '归档'}
                   </Button>
-                  <Popconfirm
-                    title={`删除材料类型 ${row.key}？`}
-                    description="只有从未被模板/材料引用过的自定义类型才能删除；被引用时会提示占用情况。"
-                    okText="删除"
-                    okButtonProps={{ danger: true }}
-                    onConfirm={() => deleteMut.mutate(row.key)}
-                    disabled={row.builtin}
-                  >
-                    <Button size="small" type="link" danger disabled={row.builtin}>
-                      删除
-                    </Button>
-                  </Popconfirm>
+                  {canDelete && (
+                    <Popconfirm
+                      title={`删除材料类型 ${row.key}？`}
+                      description="只有从未被模板/材料引用过的自定义类型才能删除；被引用时会提示占用情况。"
+                      okText="删除"
+                      okButtonProps={{ danger: true }}
+                      onConfirm={() => deleteMut.mutate(row.key)}
+                      disabled={row.builtin}
+                    >
+                      <Button size="small" type="link" danger disabled={row.builtin}>
+                        删除
+                      </Button>
+                    </Popconfirm>
+                  )}
                 </Space>
               ),
             },

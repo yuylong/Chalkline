@@ -176,6 +176,15 @@ func canCreateInProduct(mc memberContext, actor Actor) error {
 	return RoleRequired("需要产品成员身份并持 pm 角色，或 admin")
 }
 
+// requirePM 是「流程配置」类写操作（工作流模板、材料类型）的统一门禁：
+// 全局 pm 或 admin（HasAny 已让 admin 恒真）。这类配置跨产品生效，不属于单产品对象权限。
+func requirePM(actor Actor, what string) error {
+	if actor.Roles.HasAny(identity.RolePM) {
+		return nil
+	}
+	return RoleRequired("需要 pm 或 admin 角色才能%s", what)
+}
+
 // canWorkTask 推进/提交/挂材料/改任务字段：任务负责人、产品 owner、pm、admin。
 // guest 不可写（不变量 16）。
 func canWorkTask(mc memberContext, actor Actor, assigneeID string) error {

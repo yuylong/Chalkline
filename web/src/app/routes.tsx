@@ -16,6 +16,7 @@ import MyCredentials from '../features/credentials/My'
 import Password from '../features/profile/Password'
 import Profile from '../features/profile/Profile'
 import ProviderConfigs from '../features/integrations/Providers'
+import ArtifactKindList from '../features/kinds/List'
 import CurrentIterationPage from '../features/iterations/Current'
 import IterationCurrentNode from '../features/iterations/CurrentNode'
 import IterationDetail from '../features/iterations/Detail'
@@ -84,7 +85,10 @@ export default function AppRoutes() {
           <Route path="/password" element={<Password />} />
           <Route path="/audit" element={<AuditList />} />
           <Route path="/system" element={<Navigate to="/system/smtp" replace />} />
+          {/* 材料类型从系统配置迁到「流程配置」，旧深链保留重定向（静态段优先于 :tab） */}
+          <Route path="/system/kinds" element={<Navigate to="/artifact-kinds" replace />} />
           <Route path="/system/:tab" element={<SystemConfig />} />
+          <Route path="/artifact-kinds" element={<ArtifactKindList />} />
           {/* 旧路由保留重定向，避免已有链接与收藏失效 */}
           <Route path="/smtp" element={<Navigate to="/system/smtp" replace />} />
           <Route path="/ldap" element={<Navigate to="/system/ldap" replace />} />

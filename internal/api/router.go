@@ -125,8 +125,11 @@ func NewRouter(d Deps) http.Handler {
 			g.Patch("/workflows/{id}", h.updateWorkflow)
 			g.Post("/workflows/{id}/archive", h.archiveWorkflow)
 			g.Get("/workflows/{id}/export", h.exportWorkflow)
-			// 材料类型注册表：成员读未归档项（提交表单下拉），admin 维护自定义类型。
+			// 材料类型注册表：成员读未归档项（提交表单下拉）；pm / admin 维护自定义类型，
+			// 删除（不可恢复）仍只留给 admin（见下方 admin 组）。
 			g.Get("/artifact-kinds", h.listArtifactKinds)
+			g.Post("/artifact-kinds", h.createArtifactKind)
+			g.Patch("/artifact-kinds/{key}", h.updateArtifactKind)
 			g.Get("/tasks/{id}/workflow", h.taskWorkflow)
 			g.Get("/iterations/{id}/workflow", h.iterationWorkflow)
 			g.Get("/reviews/pending", h.pendingReviews)
@@ -186,9 +189,7 @@ func NewRouter(d Deps) http.Handler {
 				admin.Patch("/webhooks/{id}", h.updateWebhook)
 				admin.Delete("/webhooks/{id}", h.deleteWebhook)
 
-				// 材料类型注册表（admin 增删改查；内置类型不可删，被引用的类型不可删/归档）
-				admin.Post("/artifact-kinds", h.createArtifactKind)
-				admin.Patch("/artifact-kinds/{key}", h.updateArtifactKind)
+				// 材料类型删除（admin；内置不可删，被引用的类型不可删/归档）
 				admin.Delete("/artifact-kinds/{key}", h.deleteArtifactKind)
 
 				// 全局 provider 服务器列表（admin 增删改查；多个 git / svn / redmine / outline）

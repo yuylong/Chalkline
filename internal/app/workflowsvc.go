@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -83,6 +84,9 @@ func parseTemplateYAML(data []byte, cat workitem.KindCatalog) (workflow.Definiti
 
 // CreateWorkflow 新建模板（pm / admin）；模板创建即 active，可直接被产品引用。
 func (s *Service) CreateWorkflow(ctx context.Context, actor Actor, yamlText string) (WorkflowView, error) {
+	if err := requirePM(actor, "管理工作流模板"); err != nil {
+		return WorkflowView{}, err
+	}
 	cat, err := s.kindCatalog(ctx, s.DB.Q())
 	if err != nil {
 		return WorkflowView{}, err
@@ -112,6 +116,9 @@ func (s *Service) CreateWorkflow(ctx context.Context, actor Actor, yamlText stri
 
 // UpdateWorkflow 改模板即升版本（运行中实例不受影响）；pm / admin。
 func (s *Service) UpdateWorkflow(ctx context.Context, actor Actor, id, yamlText string) (WorkflowView, error) {
+	if err := requirePM(actor, "管理工作流模板"); err != nil {
+		return WorkflowView{}, err
+	}
 	cat, err := s.kindCatalog(ctx, s.DB.Q())
 	if err != nil {
 		return WorkflowView{}, err
@@ -147,13 +154,45 @@ func (s *Service) UpdateWorkflow(ctx context.Context, actor Actor, id, yamlText 
 }
 
 // ArchiveWorkflow 软删模板；pm / admin。
+// 归档受产品默认模板引用保护：模板没有产品维度，一旦归档，仍指向它的产品就无法新建迭代 / 任务。
 func (s *Service) ArchiveWorkflow(ctx context.Context, actor Actor, id string) error {
+	if err := requirePM(actor, "管理工作流模板"); err != nil {
+		return err
+	}
 	return s.DB.WithTx(ctx, func(q store.Querier) error {
+		if _, err := store.WorkflowByID(ctx, q, id); err != nil {
+			return wrapNotFound(err, "模板不存在")
+		}
+		refs, err := store.ProductsUsingWorkflow(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		if len(refs) > 0 {
+			names := make([]string, 0, len(refs))
+			for _, r := range refs {
+				names = append(names, fmt.Sprintf("%s %s（%s）", r.ProductKey, r.ProductName, workflowUsageLabel(r.Usage)))
+			}
+			return WorkflowInUse(names)
+		}
 		if err := store.ArchiveWorkflow(ctx, q, id); err != nil {
 			return wrapNotFound(err, "模板不存在")
 		}
 		return audit(ctx, q, actor, "workflow.archive", "workflow", id, nil)
 	})
+}
+
+// workflowUsageLabel 把引用用途转成可读文案（错误消息与详情展示共用）。
+func workflowUsageLabel(usage string) string {
+	switch usage {
+	case "iteration_default":
+		return "迭代默认模板"
+	case "task_default":
+		return "任务默认模板"
+	}
+	if kind, ok := strings.CutPrefix(usage, "task_kind_default:"); ok {
+		return kind + " 默认任务流"
+	}
+	return usage
 }
 
 // ---- 模板导入导出（M3 规模化：跨实例迁移与备份）----

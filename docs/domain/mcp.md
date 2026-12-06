@@ -129,6 +129,7 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `STATE_CONFLICT` | 409 | 节点状态已被并发修改（乐观锁冲突），刷新状态后重试 |
 | `TASK_NOT_DELETABLE` | 409 | 正式任务不可删除；终止走中止流程（`request_task_cancel` → 审批） |
 | `CANCEL_REQUEST_PENDING` | 409 | 该任务已有待审批的中止请求 |
+| `WORKFLOW_IN_USE` | 409 | 工作流模板仍被产品作为默认模板引用，归档会让这些产品无法新建迭代 / 任务 |
 | `ARTIFACT_MISSING` | 422 | 提交时缺必需材料 |
 | `INVALID_ARTIFACT_REF` | 422 | 材料引用格式非法、类型未在注册表内，或 provider 与 kind 不匹配 |
 | `LLM_NOT_CONFIGURED` | 503 | 平台 BYOK 大模型未配置（AI 摘要 / AI 预评审不可用），需管理员先配置 |

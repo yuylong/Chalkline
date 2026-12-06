@@ -104,6 +104,41 @@ func ArchiveWorkflow(ctx context.Context, q Querier, id string) error {
 	return nil
 }
 
+// ProductWorkflowRef 是「产品把某模板设为默认」的引用事实。
+type ProductWorkflowRef struct {
+	ProductID   string
+	ProductKey  string
+	ProductName string
+	Usage       string // iteration_default / task_default / task_kind_default:<kind>
+}
+
+func scanProductWorkflowRef(row rowScanner) (ProductWorkflowRef, error) {
+	var r ProductWorkflowRef
+	err := row.Scan(&r.ProductID, &r.ProductKey, &r.ProductName, &r.Usage)
+	return r, err
+}
+
+// ProductsUsingWorkflow 列出把模板设为默认的产品（含已归档产品）。
+// 模板只有 scope 维度、没有产品维度，归档前必须确认没有产品还指着它，
+// 否则这些产品新建迭代 / 任务会被「模板已归档」直接拒绝。
+func ProductsUsingWorkflow(ctx context.Context, q Querier, workflowID string) ([]ProductWorkflowRef, error) {
+	return scanAll(ctx, q, `
+		SELECT p.id, p.key, p.name, ref.usage
+		  FROM products p
+		  JOIN LATERAL (
+		        SELECT 'iteration_default' AS usage
+		         WHERE p.default_iteration_workflow_id = $1
+		        UNION ALL
+		        SELECT 'task_default'
+		         WHERE p.default_task_workflow_id = $1
+		        UNION ALL
+		        SELECT 'task_kind_default:' || kv.key
+		          FROM jsonb_each_text(p.task_workflow_defaults) kv
+		         WHERE kv.value = $1
+		       ) ref ON true
+		 ORDER BY p.key, ref.usage`, scanProductWorkflowRef, workflowID)
+}
+
 func defJSON(def workflow.Definition) []byte {
 	body, err := json.Marshal(def)
 	if err != nil {

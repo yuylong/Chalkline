@@ -1,5 +1,5 @@
-// 登录后布局：侧边导航（当前迭代/审批 ｜ 产品/审计/MCP 接入 ｜ 用户管理/
-// Provider 管理/工作流管理/系统配置）+ 用户名下拉（个人属性 / 修改密码 / 登出）。
+// 登录后布局：侧边导航（当前迭代/审批 ｜ 产品/审计/MCP 接入 ｜ 流程配置 ｜ 系统与集成）
+// + 用户名下拉（个人属性 / 修改密码 / 登出）。配置类按角色分组可见。
 // M3：订阅 SSE 事件流，事件到达即失效相关缓存（轮询仍兜底）。
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Avatar, Badge, Dropdown, Layout as AntLayout, Menu, Typography } from 'antd'
@@ -64,10 +64,14 @@ export default function Layout() {
     })
   }, [queryClient])
 
-  const isAdmin = whoami?.user.roles.includes('admin') ?? false
+  const roles = whoami?.user.roles ?? []
+  const isAdmin = roles.includes('admin')
+  const isPmOrAdmin = isAdmin || roles.includes('pm')
 
-  // 菜单顺序：当前迭代、审批 ｜ 产品、审计、MCP 接入 ｜ 用户管理、Provider 管理、工作流管理、系统配置。
-  // 管理项仅 admin 可见（后端仍会拒绝非 admin 请求）；MCP 接入对全员开放（PAT 属个人凭据）。
+  // 菜单顺序：运营入口平铺（当前迭代、审批、产品、审计、MCP 接入、我的凭据），
+  // 配置类按权限分组：「流程配置」（pm/admin：工作流模板、材料类型）、
+  // 「系统与集成」（admin：用户管理、Provider 地址、系统配置）。
+  // 分组用 Menu group（标题不可点），不做折叠子菜单；前端只做可见性，越权仍由后端拒绝。
   // 页面路由用 /mcpconfig，与 MCP 服务端点 POST /mcp 区分（nginx 把 /mcp 反代给 api）。
   // 个人属性 / 修改密码（右上角头像下拉）不属于左侧菜单，故不高亮任何菜单项。
   // 菜单高亮：按前缀匹配，顺序即优先级；首页与迭代/任务详情归到「当前迭代」。
@@ -78,6 +82,7 @@ export default function Layout() {
     ['/mcpconfig', '/mcpconfig'],
     ['/credentials', '/credentials'],
     ['/users', '/users'],
+    ['/artifact-kinds', '/artifact-kinds'],
     ['/workflows', '/workflows'],
     ['/integrations', '/integrations'],
     ['/products', '/products'],
@@ -87,12 +92,49 @@ export default function Layout() {
     ? ''
     : MENU_PREFIXES.find(([prefix]) => path.startsWith(prefix))?.[1] ?? '/'
 
-  const adminItems = isAdmin
-    ? [
-        { key: '/users', label: '用户管理' },
-        { key: '/integrations', label: 'Provider 管理' },
-      ]
-    : []
+  const menuItems: NonNullable<MenuProps['items']> = [
+    { key: '/', label: '当前迭代' },
+    {
+      key: '/reviews',
+      label: (
+        <Badge count={pendingCount} size="small" offset={[10, 0]}>
+          审批
+        </Badge>
+      ),
+    },
+    { type: 'divider' },
+    { key: '/products', label: '产品' },
+    ...(isAdmin ? [{ key: '/audit', label: '审计' }] : []),
+    { key: '/mcpconfig', label: 'MCP 接入' },
+    { key: '/credentials', label: '我的凭据' },
+  ]
+  if (isPmOrAdmin) {
+    menuItems.push(
+      { type: 'divider' },
+      {
+        type: 'group',
+        label: '流程配置',
+        children: [
+          { key: '/workflows', label: '工作流模板' },
+          { key: '/artifact-kinds', label: '材料类型' },
+        ],
+      },
+    )
+  }
+  if (isAdmin) {
+    menuItems.push(
+      { type: 'divider' },
+      {
+        type: 'group',
+        label: '系统与集成',
+        children: [
+          { key: '/users', label: '用户管理' },
+          { key: '/integrations', label: 'Provider 地址' },
+          { key: '/system', label: '系统配置' },
+        ],
+      },
+    )
+  }
 
   const accountMenu: MenuProps = {
     items: [
@@ -129,26 +171,7 @@ export default function Layout() {
         <Menu
           mode="inline"
           selectedKeys={[selected]}
-          items={[
-            { key: '/', label: '当前迭代' },
-            {
-              key: '/reviews',
-              label: (
-                <Badge count={pendingCount} size="small" offset={[10, 0]}>
-                  审批
-                </Badge>
-              ),
-            },
-            { type: 'divider' },
-            { key: '/products', label: '产品' },
-            ...(isAdmin ? [{ key: '/audit', label: '审计' }] : []),
-            { key: '/mcpconfig', label: 'MCP 接入' },
-            { key: '/credentials', label: '我的凭据' },
-            { type: 'divider' },
-            ...adminItems,
-            { key: '/workflows', label: '工作流管理' },
-            ...(isAdmin ? [{ key: '/system', label: '系统配置' }] : []),
-          ]}
+          items={menuItems}
           onClick={({ key }) => navigate(key)}
         />
       </AntLayout.Sider>

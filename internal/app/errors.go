@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/yuylong/Chalkline/internal/domain/identity"
 	"github.com/yuylong/Chalkline/internal/domain/planning"
@@ -61,6 +62,14 @@ func CancelRequestPending(format string, args ...any) *Error {
 // ProvidersLocked 表示迭代 provider 绑定已冻结（已提交成果物或迭代终态，不变量 22）。
 func ProvidersLocked(format string, args ...any) *Error {
 	return &Error{Status: http.StatusConflict, Code: "PROVIDERS_LOCKED", Message: fmt.Sprintf(format, args...)}
+}
+
+// WorkflowInUse 表示模板仍被产品当作默认模板引用：归档会让这些产品新建迭代 / 任务失败。
+func WorkflowInUse(refs []string) *Error {
+	return &Error{Status: http.StatusConflict, Code: "WORKFLOW_IN_USE",
+		Message: fmt.Sprintf("模板仍被 %d 个产品作为默认模板引用：%s；归档会让它们无法新建迭代 / 任务，请先在产品详情里改用其他模板",
+			len(refs), strings.Join(refs, "；")),
+		Details: map[string]any{"products": refs}}
 }
 func TreeDepthExceeded(what string, depth, max int) *Error {
 	return &Error{Status: http.StatusUnprocessableEntity, Code: "TREE_DEPTH_EXCEEDED",

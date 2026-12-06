@@ -40,15 +40,15 @@ REST（M1，部分与 planning 共用路径）：
 
 | 端点 | 说明 |
 | --- | --- |
-| `GET /api/v1/workflows` | 模板列表（按 scope 过滤，含内置） |
-| `POST /api/v1/workflows` | 新建模板（YAML→校验→存 JSON） |
-| `PATCH /api/v1/workflows/{id}` | 改模板（升版本，运行中实例不受影响） |
-| `POST /api/v1/workflows/{id}/archive` | 软删 |
+| `GET /api/v1/workflows` | 模板列表（按 scope 过滤，含内置；登录即可读） |
+| `POST /api/v1/workflows` | 新建模板（YAML→校验→存 JSON；`pm` / `admin`） |
+| `PATCH /api/v1/workflows/{id}` | 改模板（升版本，运行中实例不受影响；`pm` / `admin`） |
+| `POST /api/v1/workflows/{id}/archive` | 软删（`pm` / `admin`；仍被产品默认模板引用 → `409 WORKFLOW_IN_USE`） |
 | `GET /api/v1/tasks/{id}/workflow` | 本实例各节点状态 + 模板定义 |
-| `GET /api/v1/artifact-kinds` | 材料类型列表（成员读未归档项；admin 可带 `includeArchived=true`） |
-| `POST /api/v1/artifact-kinds` | 新建自定义材料类型（admin；key / label / providers / multi） |
-| `PATCH /api/v1/artifact-kinds/{key}` | 改材料类型（admin；内置类型不可改来源；归档受活跃模板引用保护） |
-| `DELETE /api/v1/artifact-kinds/{key}` | 删材料类型（admin；内置 / 被模板或存量材料引用 → `409 ARTIFACT_KIND_IN_USE`） |
+| `GET /api/v1/artifact-kinds` | 材料类型列表（成员读未归档项；`pm` / `admin` 可带 `includeArchived=true`） |
+| `POST /api/v1/artifact-kinds` | 新建自定义材料类型（`pm` / `admin`；key / label / providers / multi） |
+| `PATCH /api/v1/artifact-kinds/{key}` | 改材料类型（`pm` / `admin`；内置类型不可改来源；归档受活跃模板引用保护） |
+| `DELETE /api/v1/artifact-kinds/{key}` | 删材料类型（`admin`；内置 / 被模板或存量材料引用 → `409 ARTIFACT_KIND_IN_USE`） |
 | `GET /api/v1/reviews/pending` | 待我审批的门禁（评审人视角） |
 | `POST /api/v1/{tasks\|iterations}/{id}/artifacts` | 补挂材料（任务与迭代同构）：提交前补充，或 `awaiting_review` 期间替换成新版本——替换已评审材料即作废旧审批、旧版归档到 `artifact_versions` |
 
@@ -77,7 +77,7 @@ MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `re
   - `artifacts`：`instance_id` / `node_id` / `kind` / `provider` / `url` / `external_id` / `external_path` / `snapshot` / `content`（inline）/ `submitted_by` / `created_at` / `entry_no`（台账型材料的条目序号，单份类型恒为 1；唯一键 `(instance_id, node_id, kind, entry_no)`）。
   - `artifact_versions`（`0020_artifact_versions.sql`）：被替换材料的归档——`artifact_id` / 同 `artifacts` 的全部字段 + `replaced_at` / `replaced_by`；只增不删。
   - `artifact_drafts`（`0022_artifact_drafts.sql`）：材料暂存（草稿）——`instance_id` / `node_id` / `kind` / `provider` / `url` / `external_id` / `title` / `summary`（`0024_artifact_summary.sql` 追加）/ `content` / `created_by` / `created_at` / `updated_at`；唯一键 `(instance_id, node_id, kind, created_by)`。**按人私有、不是材料**：不参与门禁判定；正式提交成功后本人同类型草稿随提交事务删除（[workflow.md](../domain/workflow.md)「材料暂存」）。
-  - `artifact_kinds`（`0031_artifact_kinds.sql`）：材料类型注册表——`key`（不可变，snake_case）/ `label` / `description` / `providers`（允许来源）/ `multi`（台账型）/ `builtin` / `archived`；内置类型由迁移 seed，自定义类型由 admin 维护（`internal/app/artifactkind.go`）。删除守卫：内置不可删；被任何模板或存量材料 / 历史版本 / 草稿引用时不可删；只能归档。
+  - `artifact_kinds`（`0031_artifact_kinds.sql`）：材料类型注册表——`key`（不可变，snake_case）/ `label` / `description` / `providers`（允许来源）/ `multi`（台账型）/ `builtin` / `archived`；内置类型由迁移 seed，自定义类型由 `pm` / `admin` 维护、删除仅 `admin`（`internal/app/artifactkind.go`）。删除守卫：内置不可删；被任何模板或存量材料 / 历史版本 / 草稿引用时不可删；只能归档。
 
 ## 不变量（本模块保证）
 
@@ -85,6 +85,7 @@ MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `re
 - 门禁判定只在服务端，只认库内审批与材料（AGENT 红线 2）。
 - 乐观锁冲突返回 `STATE_CONFLICT`（409），客户端刷新重试（不变量：并发安全）。
 - 模板修改升版本，运行中实例固定原版本（[workflow.md](../domain/workflow.md)「版本与迁移」）。
+- 模板归档前必须没有产品仍把它当默认模板（迭代默认 / 任务默认 / 按类型默认）：模板没有产品维度，归档会让这些产品新建工作项直接失败，故返回 `409 WORKFLOW_IN_USE`。
 - 材料替换重置审批；驳回重提保留累计审批（不变量语义，引擎已实现）。
 - 所有写操作事务内带 `actor_id` 写审计（不变量 13）。
 

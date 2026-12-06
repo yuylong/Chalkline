@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/yuylong/Chalkline/internal/domain/identity"
 	"github.com/yuylong/Chalkline/internal/domain/workitem"
 	"github.com/yuylong/Chalkline/internal/store"
 )
@@ -83,9 +84,9 @@ func artifactKindViewOf(r store.ArtifactKindRow) ArtifactKindView {
 	return v
 }
 
-// ListArtifactKinds 列材料类型：成员看未归档；admin 可带 includeArchived 看全部。
+// ListArtifactKinds 列材料类型：成员看未归档；pm / admin 可带 includeArchived 看全部（维护归档项需要）。
 func (s *Service) ListArtifactKinds(ctx context.Context, actor Actor, includeArchived bool) ([]ArtifactKindView, error) {
-	if includeArchived && !actor.IsAdmin {
+	if includeArchived && !actor.Roles.HasAny(identity.RolePM) {
 		includeArchived = false
 	}
 	rows, err := store.ListArtifactKinds(ctx, s.DB.Q(), includeArchived)
@@ -168,10 +169,11 @@ func normalizeKindLabel(s string) (string, error) {
 	return s, nil
 }
 
-// CreateArtifactKind 新建自定义类型（admin，写审计）。
+// CreateArtifactKind 新建自定义类型（pm / admin，写审计）。
+// 材料类型是工作流模板的词汇表，写权限与模板保持一致，否则 PM 改模板时会卡在未知类型上。
 func (s *Service) CreateArtifactKind(ctx context.Context, actor Actor, in ArtifactKindInput) (ArtifactKindView, error) {
-	if !actor.IsAdmin {
-		return ArtifactKindView{}, RoleRequired("材料类型管理需要 admin 角色")
+	if err := requirePM(actor, "维护材料类型"); err != nil {
+		return ArtifactKindView{}, err
 	}
 	key := strings.TrimSpace(in.Key)
 	if !artifactKindKeyPattern.MatchString(key) {
@@ -212,12 +214,12 @@ func (s *Service) CreateArtifactKind(ctx context.Context, actor Actor, in Artifa
 	return out, err
 }
 
-// UpdateArtifactKind 更新类型（admin，写审计）。
+// UpdateArtifactKind 更新类型（pm / admin，写审计）。
 // 内置类型只允许改展示名 / 描述 / 归档，不允许改允许来源；multi 始终不可改。
 func (s *Service) UpdateArtifactKind(ctx context.Context, actor Actor, key string,
 	in ArtifactKindUpdateInput) (ArtifactKindView, error) {
-	if !actor.IsAdmin {
-		return ArtifactKindView{}, RoleRequired("材料类型管理需要 admin 角色")
+	if err := requirePM(actor, "维护材料类型"); err != nil {
+		return ArtifactKindView{}, err
 	}
 	var out ArtifactKindView
 	err := s.DB.WithTx(ctx, func(q store.Querier) error {
@@ -278,7 +280,7 @@ func (s *Service) UpdateArtifactKind(ctx context.Context, actor Actor, key strin
 // DeleteArtifactKind 删除类型（admin）：严格守卫，只能删「从未被引用」的自定义类型。
 func (s *Service) DeleteArtifactKind(ctx context.Context, actor Actor, key string) error {
 	if !actor.IsAdmin {
-		return RoleRequired("材料类型管理需要 admin 角色")
+		return RoleRequired("材料类型删除需要 admin 角色")
 	}
 	return s.DB.WithTx(ctx, func(q store.Querier) error {
 		row, err := store.ArtifactKindByKey(ctx, q, key)

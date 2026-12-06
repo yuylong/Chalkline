@@ -303,9 +303,13 @@ export default function ProductDetail() {
   // 模块人员字段候选 = 产品成员（owner/member/guest 均可被指定为责任人/开发者/测试者）。
   const memberOptions = p.members.map((m) => ({ value: m.userId, label: userLabel(m) }))
   const myRole = p.members.find((m) => m.userId === whoami?.user.id)?.role
-  const isAdmin = whoami?.user.roles.includes('admin') === true
+  const myRoles = whoami?.user.roles ?? []
+  const isAdmin = myRoles.includes('admin')
   const canManageMembers = isAdmin || myRole === 'owner'
   const canArchive = p.status === 'active' && canManageMembers
+  // 与后端对齐：建模块 = 产品 owner/member 且持 pm（或 admin）；改/删模块 = owner（或 admin）。
+  const canCreateModule = isAdmin || (myRoles.includes('pm') && (myRole === 'owner' || myRole === 'member'))
+  const canEditModule = isAdmin || myRole === 'owner'
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -487,7 +491,16 @@ export default function ProductDetail() {
 
       <Card
         title={`模块（${moduleIndex.size}）`}
-        extra={<Button size="small" onClick={() => setModuleOpen(true)}>新建模块</Button>}
+        extra={
+          <Button
+            size="small"
+            disabled={!canCreateModule}
+            title={canCreateModule ? undefined : '需要产品成员身份并持 pm 角色，或管理员'}
+            onClick={() => setModuleOpen(true)}
+          >
+            新建模块
+          </Button>
+        }
       >
         {p.modules.length ? (
           <Table<ModuleView>
@@ -615,6 +628,7 @@ export default function ProductDetail() {
         module={selectedModule}
         memberNames={memberNames}
         memberOptions={memberOptions}
+        canEdit={canEditModule}
         editing={moduleEditing}
         saving={updateModuleMut.isPending}
         deleting={deleteModuleMut.isPending}
@@ -751,6 +765,7 @@ function ModuleInfoDrawer({
   module,
   memberNames,
   memberOptions,
+  canEdit,
   editing,
   saving,
   deleting,
@@ -764,6 +779,7 @@ function ModuleInfoDrawer({
   module?: ModuleView
   memberNames: Record<string, string>
   memberOptions: { value: string; label: string }[]
+  canEdit: boolean
   editing: boolean
   saving: boolean
   deleting: boolean
@@ -791,7 +807,7 @@ function ModuleInfoDrawer({
         </Space>
       }
       extra={
-        editing ? undefined : (
+        editing || !canEdit ? undefined : (
           <Space>
             <Button size="small" onClick={onStartEdit}>
               编辑

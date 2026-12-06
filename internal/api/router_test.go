@@ -34,6 +34,7 @@ type fakeAPI struct {
 	prefsFn      func(ctx context.Context, actor app.Actor) (app.UserPreferencesView, error)
 	setPrefsFn   func(ctx context.Context, actor app.Actor, in app.UserPreferencesInput) (app.UserPreferencesView, error)
 	attachFn     func(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID string, in app.ArtifactInput) (app.NodeOpResult, error)
+	createKindFn func(ctx context.Context, actor app.Actor, in app.ArtifactKindInput) (app.ArtifactKindView, error)
 }
 
 func (f fakeAPI) Login(ctx context.Context, username, password string) (app.LoginResult, error) {
@@ -82,6 +83,10 @@ func (f fakeAPI) UpdateUserPreferences(ctx context.Context, actor app.Actor, in 
 
 func (f fakeAPI) AttachArtifact(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID string, in app.ArtifactInput) (app.NodeOpResult, error) {
 	return f.attachFn(ctx, actor, wtype, workItemID, nodeID, in)
+}
+
+func (f fakeAPI) CreateArtifactKind(ctx context.Context, actor app.Actor, in app.ArtifactKindInput) (app.ArtifactKindView, error) {
+	return f.createKindFn(ctx, actor, in)
 }
 
 func testDeps(loginFn func(context.Context, string, string) (app.LoginResult, error)) Deps {
@@ -585,6 +590,39 @@ func TestAttachArtifactEndpoint(t *testing.T) {
 	}
 	if rec := post("/api/v1/iterations/passed/artifacts"); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"INVALID_TRANSITION"`) {
 		t.Fatalf("不可补挂状态应 409 INVALID_TRANSITION，实际 %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestArtifactKindWriteIsPmScope 验证材料类型写入从 admin 组下放到 pm：
+// pm 能到达 handler；删除（不可恢复）仍只允许 admin。
+func TestArtifactKindWriteIsPmScope(t *testing.T) {
+	d := testDeps(nil)
+	d.AuthREST = func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(auth.WithActor(r.Context(),
+				app.Actor{UserID: "usr_pm", Username: "pm", Roles: identity.Roles{identity.RolePM}})))
+		})
+	}
+	d.Svc = func() app.API {
+		return fakeAPI{createKindFn: func(_ context.Context, _ app.Actor, in app.ArtifactKindInput) (app.ArtifactKindView, error) {
+			return app.ArtifactKindView{Key: in.Key, Label: in.Label, Providers: in.Providers}, nil
+		}}
+	}
+	r := NewRouter(d)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/artifact-kinds",
+		bytes.NewBufferString(`{"key":"meeting_notes","label":"会议纪要","providers":["inline"]}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("pm 建材料类型应 201，实际 %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/v1/artifact-kinds/meeting_notes", nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("pm 删除材料类型应 403，实际 %d %s", rec.Code, rec.Body.String())
 	}
 }
 
