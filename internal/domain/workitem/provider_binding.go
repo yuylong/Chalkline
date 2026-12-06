@@ -258,6 +258,12 @@ func CodeBindings(bs []ProviderBinding) []ProviderBinding {
 }
 
 // CheckArtifactProvider 校验材料来源是否符合迭代绑定（不变量 22）。
+// 无库场景用内置类型目录；自定义类型请用 CheckArtifactProviderWith。
+func CheckArtifactProvider(bindings []ProviderBinding, kind ArtifactKind, provider ArtifactProvider) error {
+	return CheckArtifactProviderWith(nil, bindings, kind, provider)
+}
+
+// CheckArtifactProviderWith 按给定材料类型目录校验材料来源是否符合迭代绑定（不变量 22）。
 //
 // 语义：材料提交时的 provider 表示「内容从哪来 / 在哪」，迭代绑定决定「记录到哪」。
 //   - 未配置绑定（历史迭代）不改变既有行为；
@@ -266,7 +272,11 @@ func CodeBindings(bs []ProviderBinding) []ProviderBinding {
 //   - `inline` 表示内容交给 Chalkline，由绑定的成果物 provider 决定落点，始终允许；
 //   - pr 必须来自绑定的代码库（未绑定代码库时保持原有 git/svn 校验）；
 //   - 其它外部来源必须与绑定的成果物 provider 一致，或来自绑定的代码库（代码引用）。
-func CheckArtifactProvider(bindings []ProviderBinding, kind ArtifactKind, provider ArtifactProvider) error {
+func CheckArtifactProviderWith(cat KindCatalog, bindings []ProviderBinding,
+	kind ArtifactKind, provider ArtifactProvider) error {
+	if cat == nil {
+		cat = BuiltinKindCatalog()
+	}
 	if len(bindings) == 0 || kind == KindFile {
 		return nil
 	}
@@ -297,7 +307,7 @@ func CheckArtifactProvider(bindings []ProviderBinding, kind ArtifactKind, provid
 	if provider == ProviderInline || provider == artifact.Provider {
 		return nil
 	}
-	if (provider == ProviderGit || provider == ProviderSVN) && ProviderAllowed(kind, provider) {
+	if (provider == ProviderGit || provider == ProviderSVN) && cat.ProviderAllowed(kind, provider) {
 		for _, b := range CodeBindings(bindings) {
 			if b.Provider == provider {
 				return nil

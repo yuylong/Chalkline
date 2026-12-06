@@ -9,6 +9,7 @@ import (
 )
 
 // Validate 校验模板定义的全部结构约束。所有规则失败都拒绝入库。
+// 材料类型只要求非空且不重复；是否存在由 ValidateWith 按注册表判定。
 func (d Definition) Validate() error {
 	d.Normalize()
 	if d.ID == "" {
@@ -152,6 +153,23 @@ func (d Definition) Validate() error {
 	// DAG：禁止环（模板是有向无环图，分叉/汇合都由边表达）。
 	if cycle := findCycle(d, succ); cycle != "" {
 		return fmt.Errorf("%w: 模板存在环，起点 %s", ErrInvalidDefinition, cycle)
+	}
+	return nil
+}
+
+// ValidateWith 在结构校验之外，要求门禁材料类型都在给定注册表内
+// （模板保存 / 导入时使用；运行期加载旧模板不走这条）。
+func (d Definition) ValidateWith(cat workitem.KindCatalog) error {
+	if err := d.Validate(); err != nil {
+		return err
+	}
+	for _, n := range d.Nodes {
+		if n.Gate == nil {
+			continue
+		}
+		if err := n.Gate.ValidateWith(cat); err != nil {
+			return fmt.Errorf("%w: 节点 %s 门禁非法: %w", ErrInvalidDefinition, n.ID, err)
+		}
 	}
 	return nil
 }

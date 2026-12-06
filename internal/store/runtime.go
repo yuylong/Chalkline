@@ -213,6 +213,9 @@ type ArtifactRow struct {
 	Ref        workitem.ArtifactRef
 	Snapshot   json.RawMessage
 	CreatedAt  time.Time
+	// EntryNo 是台账型材料在同 (节点, 类型) 内的序号（从 1 起，按提交顺序递增）；
+	// 单份类型恒为 1。
+	EntryNo int
 	// ExternalPath 是材料在外部系统里的可读路径（面包屑），仅分发后非空。
 	ExternalPath string
 	// ArchiveID 是替换时给被覆盖旧行分配的归档 id（artv_ 前缀，由 app 层生成）；
@@ -262,16 +265,16 @@ func ArtifactVersionCount(ctx context.Context, q Querier, instanceID, nodeID, ki
 	return n
 }
 
-// ListArtifacts 取实例全部材料。
+// ListArtifacts 取实例全部材料（台账型按 entry_no 升序，即提交顺序）。
 func ListArtifacts(ctx context.Context, q Querier, instanceID string) ([]ArtifactRow, error) {
 	return scanAll(ctx, q,
-		`SELECT id, instance_id, node_id, kind, provider, url, external_id, external_path, title, summary, content, submitted_by, snapshot, created_at
-		 FROM artifacts WHERE instance_id = $1 ORDER BY node_id, kind`,
+		`SELECT id, instance_id, node_id, kind, provider, url, external_id, external_path, title, summary, content, submitted_by, snapshot, created_at, entry_no
+		 FROM artifacts WHERE instance_id = $1 ORDER BY node_id, kind, entry_no`,
 		func(row rowScanner) (ArtifactRow, error) {
 			var a ArtifactRow
 			if err := row.Scan(&a.ID, &a.InstanceID, &a.Ref.NodeID, &a.Ref.Kind, &a.Ref.Provider,
 				&a.Ref.URL, &a.Ref.ExternalID, &a.ExternalPath, &a.Ref.Title, &a.Ref.Summary,
-				&a.Ref.Content, &a.Ref.SubmittedBy, &a.Snapshot, &a.CreatedAt); err != nil {
+				&a.Ref.Content, &a.Ref.SubmittedBy, &a.Snapshot, &a.CreatedAt, &a.EntryNo); err != nil {
 				return a, err
 			}
 			return a, nil
@@ -364,6 +367,31 @@ func ReplaceArtifact(ctx context.Context, q Querier, art ArtifactRow, resetAppro
 		return ResetNodeApprovals(ctx, q, art.InstanceID, art.Ref.NodeID)
 	}
 	return nil
+}
+
+// AppendArtifact 追加一份台账型材料（如会议纪要）：不删除、不归档既有条目，
+// entry_no 在同 (instance, node, kind) 内递增。返回新条目的序号。
+//
+// 追加不改动既有条目，因此不会作废该节点的既有审批（与单份类型的替换语义不同）。
+// 同一 (实例, 节点, 类型) 的追加用事务级 advisory lock 串行化，避免并发提交算出相同序号。
+func AppendArtifact(ctx context.Context, q Querier, art ArtifactRow) (int, error) {
+	if _, err := q.Exec(ctx,
+		`SELECT pg_advisory_xact_lock(hashtext($1::text))`,
+		art.InstanceID+":"+art.Ref.NodeID+":"+string(art.Ref.Kind)); err != nil {
+		return 0, err
+	}
+	var entryNo int
+	err := q.QueryRow(ctx,
+		`INSERT INTO artifacts (id, instance_id, node_id, kind, provider, url, external_id,
+		     external_path, title, summary, content, snapshot, submitted_by, entry_no)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+		   COALESCE((SELECT MAX(entry_no) FROM artifacts
+		             WHERE instance_id = $2 AND node_id = $3 AND kind = $4), 0) + 1)
+		 RETURNING entry_no`,
+		art.ID, art.InstanceID, art.Ref.NodeID, string(art.Ref.Kind), string(art.Ref.Provider),
+		art.Ref.URL, art.Ref.ExternalID, art.ExternalPath, art.Ref.Title, art.Ref.Summary,
+		art.Ref.Content, art.Snapshot, art.Ref.SubmittedBy).Scan(&entryNo)
+	return entryNo, err
 }
 
 // InsertOutbox 写领域事件（通知走 outbox，失败重试不阻断流程，tech.md 决策）。

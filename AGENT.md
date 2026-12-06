@@ -24,6 +24,7 @@ Chalkline（墨线）：面向 5–50 人研发团队的规格驱动开发（SDD
 - M3 迭代直达：个人「当前迭代」偏好（迁移 0010 `user_current_iterations`、`internal/app/current.go`、`GET/PUT/DELETE /api/v1/current-iteration`）；控制台首页改为当前迭代看板，左侧菜单固定为「当前迭代、审批 ｜ 产品、审计 ｜ 用户管理、Provider 管理、工作流管理、邮箱配置、Webhook 订阅」
 - M4 邮箱配置：SMTP 发件服务器管理台（迁移 0011 `smtp_configs` 单行配置；`internal/app/smtpconfig.go` + `GET/PATCH /api/v1/integration/smtp`，admin）；密码 AES-GCM 加密落库（`internal/platform/secret.go`，密钥 `CHALKLINE_SECRET_KEY`，回退 `CHALKLINE_JWT_SECRET`；红线 8 唯一例外，API 永不回显）；投递器经 `notify.SMTP.Resolve` 每轮解析生效配置（保存即生效，无需重启）；**收件人按事件解析为相关成员**（`internal/app/notify.go`：任务负责人、节点合格评审人、产品 owner、升级 admin、迭代内任务负责人，地址取自 `users.email`；`CHALKLINE_NOTIFY_EMAILS` 仅兜底）；「发送测试邮件」发给当前登录账号的邮箱；控制台新增「邮箱配置」页（Webhook 订阅之前）；**邮件关键对象为控制台深层链接**（迁移 0027 `smtp_configs.console_url`，环境变量 `CHALKLINE_CONSOLE_URL` 兜底：产品/任务/迭代/节点 + 底部主按钮，未配置时退化纯文本）
 - M4 展示偏好：迭代阶段泳道与任务看板支持「卡片 / 纵向列表」两种展示形式（迁移 0028 `user_preferences`、`internal/app/preferences.go`、`GET/PATCH /api/v1/preferences`）；任务列表按工作流当前节点分组，偏好按用户独立保存、跨设备生效；默认阶段 `card`（放行卡片）、任务 `list`（迁移 0029 调整默认值）
+- M4 材料类型注册表：迁移 0030 给 `artifacts` 增加 `entry_no`（单份类型仍唯一，台账型如 `meeting_minutes` 追加多份且不作废审批）；迁移 0031 `artifact_kinds` 内置 seed + 自定义类型（允许来源 / 单份或台账 / 归档）；`internal/app/artifactkind.go` 提供 admin CRUD 与严格删除守卫（内置、被模板或存量材料引用 → 409），REST `/api/v1/artifact-kinds`；控制台系统配置新增「材料类型」题签，提交表单类型下拉改为动态加载
 
 **尚未开始（M4+）**：Agent Skill 落盘校验、provider 启停与 base_url 管理 UI、多实例部署与水平扩展评估。模块划分见 [docs/modules/README.md](docs/modules/README.md)，里程碑见 README「路线图」。
 

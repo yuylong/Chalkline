@@ -63,12 +63,20 @@ func artifactDraftViewOf(d store.ArtifactDraftRow) ArtifactDraftView {
 //   - 正文写一半可以，但整条草稿至少要有一项非空内容；
 //   - 外部 provider 的正文留在外部系统，草稿只留定位信息（与 summarizeRef 同源）。
 func normalizeDraft(in ArtifactDraftInput) (ArtifactDraftInput, error) {
+	return normalizeDraftWith(in, nil)
+}
+
+// normalizeDraftWith 在 normalizeDraft 基础上按给定类型目录校验（服务层传入库内注册表）。
+func normalizeDraftWith(in ArtifactDraftInput, cat workitem.KindCatalog) (ArtifactDraftInput, error) {
 	in.Kind = strings.TrimSpace(in.Kind)
 	in.Provider = strings.TrimSpace(in.Provider)
 	in.Title = strings.TrimSpace(in.Title)
 	in.URL = strings.TrimSpace(in.URL)
 	in.ExternalID = strings.TrimSpace(in.ExternalID)
-	if !workitem.ArtifactKind(in.Kind).Valid() {
+	if cat == nil {
+		cat = workitem.BuiltinKindCatalog()
+	}
+	if !cat.Valid(workitem.ArtifactKind(in.Kind)) {
 		return in, Invalid("材料类型 %q 未定义", in.Kind)
 	}
 	if !workitem.ArtifactProvider(in.Provider).Valid() {
@@ -93,31 +101,37 @@ func normalizeDraft(in ArtifactDraftInput) (ArtifactDraftInput, error) {
 // 能提交该节点的人才能存草稿；节点状态不限——文档可以在阶段开始前就动笔。
 func (s *Service) SaveArtifactDraft(ctx context.Context, actor Actor, wtype workitem.Scope,
 	workItemID, nodeID string, in ArtifactDraftInput) (ArtifactDraftView, error) {
-	in, err := normalizeDraft(in)
-	if err != nil {
-		return ArtifactDraftView{}, err
-	}
-	kind, provider := in.Kind, in.Provider
-
-	var view ArtifactDraftView
-	err = s.DB.WithTx(ctx, func(q store.Querier) error {
+	var (
+		view ArtifactDraftView
+		kind string
+	)
+	err := s.DB.WithTx(ctx, func(q store.Querier) error {
 		if _, _, err := s.stepPermission(ctx, q, actor, wtype, workItemID); err != nil {
 			return err
 		}
+		cat, err := s.kindCatalog(ctx, q)
+		if err != nil {
+			return err
+		}
+		in, err := normalizeDraftWith(in, cat)
+		if err != nil {
+			return err
+		}
+		kind = in.Kind
 		row, err := store.InstanceByWorkItem(ctx, q, wtype, workItemID)
 		if err != nil {
 			return wrapNotFound(err, "工作流实例不存在")
 		}
 		updatedAt, err := store.UpsertArtifactDraft(ctx, q, store.ArtifactDraftRow{
 			ID: s.newID("artd"), InstanceID: row.ID, NodeID: nodeID, Kind: kind,
-			Provider: provider, URL: in.URL, ExternalID: in.ExternalID,
+			Provider: in.Provider, URL: in.URL, ExternalID: in.ExternalID,
 			Title: in.Title, Summary: in.Summary, Content: in.Content, CreatedBy: actor.UserID,
 		})
 		if err != nil {
 			return err
 		}
 		view = artifactDraftViewOf(store.ArtifactDraftRow{
-			NodeID: nodeID, Kind: kind, Provider: provider,
+			NodeID: nodeID, Kind: kind, Provider: in.Provider,
 			URL: in.URL, ExternalID: in.ExternalID, Title: in.Title, Summary: in.Summary,
 			Content: in.Content, UpdatedAt: updatedAt,
 		})

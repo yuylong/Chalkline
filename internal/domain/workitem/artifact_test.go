@@ -6,6 +6,26 @@ import (
 	"github.com/yuylong/Chalkline/internal/domain/identity"
 )
 
+func TestMeetingMinutesIsMultiKind(t *testing.T) {
+	if !KindMeetingMinutes.Valid() {
+		t.Fatal("meeting_minutes 应是已定义类型")
+	}
+	if !KindMeetingMinutes.Multi() {
+		t.Error("meeting_minutes 应为台账型（同节点可多份）")
+	}
+	if KindSpec.Multi() || KindFile.Multi() {
+		t.Error("单份类型不应声明多份语义")
+	}
+	for _, p := range []ArtifactProvider{ProviderOutline, ProviderInline, ProviderURL, ProviderFile} {
+		if !ProviderAllowed(KindMeetingMinutes, p) {
+			t.Errorf("meeting_minutes 应允许来自 %s", p)
+		}
+	}
+	if ProviderAllowed(KindMeetingMinutes, ProviderGit) {
+		t.Error("meeting_minutes 不应来自 git")
+	}
+}
+
 func TestArtifactProviderKindMatrix(t *testing.T) {
 	// 不变量 14：pr 只能来自 git / svn。
 	if !ProviderAllowed(KindPR, ProviderGit) || !ProviderAllowed(KindPR, ProviderSVN) {
@@ -21,10 +41,57 @@ func TestArtifactProviderKindMatrix(t *testing.T) {
 	if ProviderAllowed(KindPreReview, ProviderURL) || ProviderAllowed(KindPreReview, ProviderGit) {
 		t.Error("pre_review 不允许外部 provider")
 	}
-	for kind := range allowedProviders {
+	for kind := range builtinKindCatalog {
 		if ProviderAllowed(kind, ProviderRedmine) {
 			t.Errorf("材料 %s 不允许来自 redmine（redmine 仅用于外链）", kind)
 		}
+	}
+}
+
+func TestKindCatalogSupportsCustomKinds(t *testing.T) {
+	cat := BuiltinKindCatalog()
+	custom := ArtifactKind("customer_note")
+	cat[custom] = ArtifactKindSpec{
+		Key: custom, Label: "客户记录", Multi: true,
+		Providers: []ArtifactProvider{ProviderInline, ProviderFile},
+	}
+	if !cat.Valid(custom) || !cat.Multi(custom) {
+		t.Error("自定义类型应出现在目录中且可声明台账型")
+	}
+	if !cat.ProviderAllowed(custom, ProviderInline) || cat.ProviderAllowed(custom, ProviderGit) {
+		t.Error("自定义类型的来源白名单应生效")
+	}
+	ref := ref(custom, ProviderInline, "")
+	ref.Content = "客户提出的问题"
+	if err := ref.ValidateRefWith(cat); err != nil {
+		t.Errorf("目录内自定义类型应通过材料校验: %v", err)
+	}
+	// 不在目录里的类型仍被拒绝（防止绕过注册表）。
+	ghost := ref
+	ghost.Kind = "ghost_kind"
+	if err := ghost.ValidateRefWith(cat); err == nil {
+		t.Error("目录外类型应被拒绝")
+	}
+}
+
+func TestGateValidateWithCatalog(t *testing.T) {
+	cat := BuiltinKindCatalog()
+	cat["customer_note"] = ArtifactKindSpec{
+		Key: "customer_note", Label: "客户记录",
+		Providers: []ArtifactProvider{ProviderInline},
+	}
+	gate := Gate{Approvals: 1, Roles: []identity.Role{identity.RoleReviewer},
+		Artifacts: []ArtifactRequirement{{Kind: "customer_note", Required: true}}}
+	if err := gate.ValidateWith(cat); err != nil {
+		t.Fatalf("目录内类型应通过门禁校验: %v", err)
+	}
+	// 结构校验本身不查注册表（运行期可加载含停用类型的旧模板）。
+	if err := gate.Validate(); err != nil {
+		t.Errorf("结构校验不应依赖类型注册表: %v", err)
+	}
+	gate.Artifacts[0].Kind = "ghost_kind"
+	if err := gate.ValidateWith(cat); err == nil {
+		t.Error("目录外类型应在 ValidateWith 被拒绝")
 	}
 }
 

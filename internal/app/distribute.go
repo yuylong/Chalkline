@@ -49,6 +49,9 @@ type artifactToDistribute struct {
 	InstanceID string // 版本号与容器键需要（按 (实例, 节点, 类型) 数历史）
 	Ref        workitem.ArtifactRef
 	NodeName   string
+	// EntryNo 是台账型材料的条目序号（单份类型为 0）：外部系统的版本号取它，
+	// 让多份材料在 Outline / Git 侧也能按提交顺序区分。
+	EntryNo int
 }
 
 // dispatchActor 是本次出站的提交人：优先以其个人凭据出站（外部系统可见
@@ -148,8 +151,12 @@ func (s *Service) dispatchOne(ctx context.Context, iterationID, iterationNumber 
 	})
 	// 版本号 = 该 (节点, 类型) 已归档的历史条数 + 1（首次提交为 1）。
 	// 版本号由机器写入外部系统，不依赖人写进标题（integrations.md「Outline 文档结构」）。
+	// 台账型材料没有「归档替换」，按追加序号计版本，避免每份都记成 v1。
 	version := int(store.ArtifactVersionCount(ctx, q, item.InstanceID, item.Ref.NodeID,
 		string(item.Ref.Kind))) + 1
+	if item.EntryNo > 0 {
+		version = item.EntryNo
+	}
 	// 容器文档（Outline 的「迭代/节点」父文档）已建立时直接复用，避免每次按标题查找。
 	parentExternalID := store.ExternalLinkExternalID(ctx, q, "artifact_node",
 		artifactNodeKey(item.InstanceID, item.Ref.NodeID), string(binding.Provider))
@@ -353,7 +360,8 @@ func processBody(actor Actor, action string, lines ...string) string {
 // checkArtifactBindings 校验材料来源是否符合迭代绑定（不变量 22）。
 // 未配置绑定的历史迭代不改变既有行为。
 func (s *Service) checkArtifactBindings(ctx context.Context, q store.Querier,
-	wtype workitem.Scope, workItemID string, refs []workitem.ArtifactRef) error {
+	wtype workitem.Scope, workItemID string, refs []workitem.ArtifactRef,
+	cat workitem.KindCatalog) error {
 	if len(refs) == 0 {
 		return nil
 	}
@@ -366,7 +374,7 @@ func (s *Service) checkArtifactBindings(ctx context.Context, q store.Querier,
 		return err
 	}
 	for _, ref := range refs {
-		if err := workitem.CheckArtifactProvider(bindings, ref.Kind, ref.Provider); err != nil {
+		if err := workitem.CheckArtifactProviderWith(cat, bindings, ref.Kind, ref.Provider); err != nil {
 			return InvalidArtifactRef(err)
 		}
 	}

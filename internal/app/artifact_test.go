@@ -125,7 +125,7 @@ func TestArtifactViewKeepsSummary(t *testing.T) {
 func TestArtifactSummaryLimitAndTrim(t *testing.T) {
 	ref, err := (ArtifactInput{
 		Kind: "spec", Provider: "inline", Content: "x", Summary: "  摘要  ",
-	}).toRef("n1", "usr_1")
+	}).toRef("n1", "usr_1", workitem.BuiltinKindCatalog())
 	if err != nil {
 		t.Fatalf("合法材料: %v", err)
 	}
@@ -135,7 +135,7 @@ func TestArtifactSummaryLimitAndTrim(t *testing.T) {
 	if _, err := (ArtifactInput{
 		Kind: "spec", Provider: "inline", Content: "x",
 		Summary: strings.Repeat("字", ArtifactSummaryMaxRunes+1),
-	}).toRef("n1", "usr_1"); err == nil {
+	}).toRef("n1", "usr_1", workitem.BuiltinKindCatalog()); err == nil {
 		t.Error("超过摘要字数上限应被拒绝")
 	}
 }
@@ -149,5 +149,99 @@ func TestArtifactDiffersIgnoresSummary(t *testing.T) {
 	changed.Summary = "新摘要"
 	if artifactDiffers(base, changed) {
 		t.Error("仅改摘要不算材料换版，不应作废既有审批")
+	}
+}
+
+func TestMergeNodeArtifactsSingleKindReplaces(t *testing.T) {
+	existing := []workitem.ArtifactRef{{
+		Kind: workitem.KindSpec, Provider: workitem.ProviderInline, Content: "v1",
+	}}
+	incoming := []workitem.ArtifactRef{{
+		Kind: workitem.KindSpec, Provider: workitem.ProviderInline, Content: "v2",
+	}}
+	effective, persist, replaced := mergeNodeArtifacts(existing, incoming, workitem.BuiltinKindCatalog())
+	if len(effective) != 1 || effective[0].Content != "v2" {
+		t.Fatalf("单份类型应被覆盖为最新一版: %+v", effective)
+	}
+	if !replaced {
+		t.Error("单份类型内容变更应标记 replaced（作废审批）")
+	}
+	if len(persist) != 1 || persist[0] != 0 {
+		t.Errorf("应落库第 0 条入参: %v", persist)
+	}
+	if existing[0].Content != "v1" {
+		t.Error("合并不得修改传入的 existing 切片")
+	}
+}
+
+func TestMergeNodeArtifactsMultiKindAppends(t *testing.T) {
+	first := workitem.ArtifactRef{
+		Kind: workitem.KindMeetingMinutes, Provider: workitem.ProviderInline,
+		Title: "第 1 次评审会", Content: "a",
+	}
+	second := workitem.ArtifactRef{
+		Kind: workitem.KindMeetingMinutes, Provider: workitem.ProviderInline,
+		Title: "第 2 次评审会", Content: "b",
+	}
+	effective, persist, replaced := mergeNodeArtifacts([]workitem.ArtifactRef{first}, []workitem.ArtifactRef{second}, workitem.BuiltinKindCatalog())
+	if len(effective) != 2 || effective[0].Content != "a" || effective[1].Content != "b" {
+		t.Fatalf("台账型应追加而不是覆盖: %+v", effective)
+	}
+	if replaced {
+		t.Error("追加不应作废既有审批")
+	}
+	if len(persist) != 1 || persist[0] != 0 {
+		t.Errorf("只需落库新增的那一条: %v", persist)
+	}
+}
+
+func TestMergeNodeArtifactsMultiKindSkipsDuplicate(t *testing.T) {
+	minutes := workitem.ArtifactRef{
+		Kind: workitem.KindMeetingMinutes, Provider: workitem.ProviderInline,
+		Title: "第 1 次评审会", Content: "a",
+	}
+	effective, persist, replaced := mergeNodeArtifacts(
+		[]workitem.ArtifactRef{minutes}, []workitem.ArtifactRef{minutes}, workitem.BuiltinKindCatalog())
+	if len(effective) != 1 {
+		t.Fatalf("完全相同的条目不应重复追加: %+v", effective)
+	}
+	if len(persist) != 0 {
+		t.Errorf("重复条目不应落库: %v", persist)
+	}
+	if replaced {
+		t.Error("幂等忽略不应标记 replaced")
+	}
+}
+
+func TestMergeNodeArtifactsMixedSingleAndMulti(t *testing.T) {
+	existing := []workitem.ArtifactRef{
+		{Kind: workitem.KindSpec, Provider: workitem.ProviderInline, Content: "v1"},
+		{Kind: workitem.KindMeetingMinutes, Provider: workitem.ProviderInline, Content: "m1"},
+	}
+	incoming := []workitem.ArtifactRef{
+		{Kind: workitem.KindSpec, Provider: workitem.ProviderInline, Content: "v2"},
+		{Kind: workitem.KindMeetingMinutes, Provider: workitem.ProviderInline, Content: "m2"},
+	}
+	effective, persist, replaced := mergeNodeArtifacts(existing, incoming, workitem.BuiltinKindCatalog())
+	if len(effective) != 3 {
+		t.Fatalf("单份覆盖 + 台账追加后应有 3 条: %+v", effective)
+	}
+	if !replaced {
+		t.Error("单份类型变更应标记 replaced")
+	}
+	if len(persist) != 2 {
+		t.Errorf("两条入参都应落库: %v", persist)
+	}
+}
+
+func TestArtifactViewKeepsIDAndEntryNo(t *testing.T) {
+	v := artifactViewOf(store.ArtifactRow{
+		ID: "art_9", EntryNo: 3,
+		Ref: workitem.ArtifactRef{
+			Kind: workitem.KindMeetingMinutes, Provider: workitem.ProviderInline, Content: "纪要",
+		},
+	})
+	if v.ID != "art_9" || v.EntryNo != 3 {
+		t.Errorf("台账型条目应透出 id 与序号: %+v", v)
 	}
 }

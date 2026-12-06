@@ -98,6 +98,28 @@ func TestCheckArtifactProvider(t *testing.T) {
 	}
 }
 
+func TestCheckArtifactProviderWithCustomKind(t *testing.T) {
+	bindings := []ProviderBinding{
+		{Category: CategoryArtifact, Provider: ProviderOutline,
+			BaseURL: "https://outline.example.com", Target: "col"},
+		{Category: CategoryCode, Provider: ProviderGit,
+			BaseURL: "https://git.example.com", Target: "team/repo"},
+	}
+	cat := BuiltinKindCatalog()
+	cat["interface_contract"] = ArtifactKindSpec{
+		Key:       "interface_contract",
+		Providers: []ArtifactProvider{ProviderOutline, ProviderGit},
+	}
+	// 自定义类型允许 git 时，可来自绑定的代码库（与 pr 同源）。
+	if err := CheckArtifactProviderWith(cat, bindings, "interface_contract", ProviderGit); err != nil {
+		t.Errorf("自定义类型白名单内的代码来源应放行: %v", err)
+	}
+	// 不在类型白名单内的来源仍应拒绝。
+	if err := CheckArtifactProviderWith(cat, bindings, "interface_contract", ProviderSVN); err == nil {
+		t.Error("未在类型白名单内的来源应拒绝")
+	}
+}
+
 func TestProviderAuthValidation(t *testing.T) {
 	cases := []struct {
 		name       string

@@ -102,9 +102,13 @@ export const ARTIFACT_KINDS: { value: string; label: string }[] = [
   { value: 'test_report', label: '测试报告 test_report' },
   { value: 'pr', label: '代码改动 pr' },
   { value: 'summary', label: '总结 summary' },
+  { value: 'meeting_minutes', label: '会议纪要 meeting_minutes（可多份）' },
   { value: 'pre_review', label: 'AI 自查报告 pre_review' },
   { value: 'file', label: '附件 file' },
 ]
+
+/** 台账型材料（workitem.ArtifactKind.Multi）：同节点可多份，提交为追加而非替换。 */
+export const MULTI_ARTIFACT_KINDS = new Set(['meeting_minutes'])
 
 /** 材料来源（workitem.ArtifactProvider）。 */
 export const ARTIFACT_PROVIDERS: { value: string; label: string }[] = [

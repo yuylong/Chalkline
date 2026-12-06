@@ -22,7 +22,7 @@
 
 ## 材料
 
-`kind` + `provider` + `url`/`externalId`，例如 `{kind: "pr", provider: "git", url: "..."}`。没有外部工具时用 `inline` 附一段说明。**只挂引用，不贴正文。**提交前用 `kind: pre_review` 挂一份自查报告（inline，逐项对照门禁要求给结论与证据）——它是材料不是审批，帮评审人聚焦用。报告可以自己写，也可以调 `chalkline_generate_pre_review` 让平台 BYOK 模型生成（平台未配置模型时返回 `LLM_NOT_CONFIGURED`）。
+`kind` + `provider` + `url`/`externalId`，例如 `{kind: "pr", provider: "git", url: "..."}`。没有外部工具时用 `inline` 附一段说明。**只挂引用，不贴正文。**提交前用 `kind: pre_review` 挂一份自查报告（inline，逐项对照门禁要求给结论与证据）——它是材料不是审批，帮评审人聚焦用。报告可以自己写，也可以调 `chalkline_generate_pre_review` 让平台 BYOK 模型生成（平台未配置模型时返回 `LLM_NOT_CONFIGURED`）。**会议纪要（`meeting_minutes`）是台账型**：同节点可多份，每次提交追加一条，不会覆盖上一份、也不会作废审批。
 
 材料可带 `summary`（纯文本 ≤300 字，列表三行预览）：本地 Agent 自己写好后直接上传；不想写时在 `chalkline_submit_step` 里传 `generateSummary: true`，平台会为未带摘要的 inline 材料代劳（已有摘要不会被覆盖，模型不可用时降级为无摘要、不阻断提交）。
 

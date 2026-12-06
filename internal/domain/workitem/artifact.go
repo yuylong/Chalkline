@@ -20,20 +20,118 @@ const (
 	KindTestReport     ArtifactKind = "test_report"     // 测试报告
 	KindPR             ArtifactKind = "pr"              // 代码改动
 	KindSummary        ArtifactKind = "summary"         // 迭代/任务总结
+	KindMeetingMinutes ArtifactKind = "meeting_minutes" // 会议纪要（台账型：同节点可多份）
 	KindPreReview      ArtifactKind = "pre_review"      // AI 预评审自查报告（inline）
 	KindFile           ArtifactKind = "file"            // 其他证据附件
 )
 
-// Valid 报告材料类型是否已定义。
+// Valid 报告材料类型是否内置定义。
 func (k ArtifactKind) Valid() bool {
-	switch k {
-	case KindResearchReport, KindTechSpike, KindSpec, KindDesign, KindTestPlan,
-		KindTestCases, KindTestExecution, KindTestReport, KindPR, KindSummary,
-		KindPreReview, KindFile:
-		return true
+	_, ok := builtinKindCatalog.Spec(k)
+	return ok
+}
+
+// ArtifactKindSpec 是材料类型定义：展示名、允许来源、单份/台账语义。
+// 内置类型由代码声明（见 builtinArtifactKindSpecs），自定义类型存 artifact_kinds 表。
+type ArtifactKindSpec struct {
+	Key         ArtifactKind
+	Label       string
+	Description string
+	Providers   []ArtifactProvider
+	// Multi 为 true 表示台账型：同节点同类型可多份，提交即追加。
+	Multi    bool
+	Builtin  bool
+	Archived bool
+}
+
+// builtinArtifactKindSpecs 是内置材料类型（与 docs/domain/model.md Artifact 表一致）。
+var builtinArtifactKindSpecs = []ArtifactKindSpec{
+	{Key: KindResearchReport, Label: "调研报告", Builtin: true,
+		Providers: []ArtifactProvider{ProviderOutline, ProviderInline, ProviderURL, ProviderFile}},
+	{Key: KindTechSpike, Label: "技术验证", Builtin: true,
+		Providers: []ArtifactProvider{ProviderOutline, ProviderGit, ProviderSVN, ProviderInline, ProviderURL, ProviderFile}},
+	{Key: KindSpec, Label: "需求规格", Builtin: true,
+		Providers: []ArtifactProvider{ProviderOutline, ProviderInline, ProviderURL, ProviderFile}},
+	{Key: KindDesign, Label: "技术设计", Builtin: true,
+		Providers: []ArtifactProvider{ProviderOutline, ProviderInline, ProviderURL, ProviderFile}},
+	{Key: KindTestPlan, Label: "测试设计", Builtin: true,
+		Providers: []ArtifactProvider{ProviderOutline, ProviderInline, ProviderURL, ProviderFile}},
+	{Key: KindTestCases, Label: "用例集", Builtin: true,
+		Providers: []ArtifactProvider{ProviderOutline, ProviderFile, ProviderInline, ProviderURL}},
+	{Key: KindTestExecution, Label: "测试执行记录", Builtin: true,
+		Providers: []ArtifactProvider{ProviderFile, ProviderURL, ProviderInline}},
+	{Key: KindTestReport, Label: "测试报告", Builtin: true,
+		Providers: []ArtifactProvider{ProviderOutline, ProviderFile, ProviderInline, ProviderURL}},
+	{Key: KindPR, Label: "代码改动", Builtin: true,
+		Providers: []ArtifactProvider{ProviderGit, ProviderSVN}},
+	{Key: KindSummary, Label: "总结", Builtin: true,
+		Providers: []ArtifactProvider{ProviderOutline, ProviderInline, ProviderURL, ProviderFile}},
+	{Key: KindMeetingMinutes, Label: "会议纪要", Multi: true, Builtin: true,
+		Providers: []ArtifactProvider{ProviderOutline, ProviderInline, ProviderURL, ProviderFile}},
+	// pre_review 是提交人侧 Agent 的自查报告，只承载平台内 Markdown（docs/domain/skill.md）。
+	{Key: KindPreReview, Label: "AI 自查报告", Builtin: true,
+		Providers: []ArtifactProvider{ProviderInline}},
+	{Key: KindFile, Label: "附件", Builtin: true,
+		Providers: []ArtifactProvider{ProviderFile, ProviderURL}},
+}
+
+// KindCatalog 是生效的材料类型注册表（内置 + 库内自定义）。
+// 归档类型仍在表内：既有模板与既有材料继续可读，只是不出现在新建下拉框。
+type KindCatalog map[ArtifactKind]ArtifactKindSpec
+
+// builtinKindCatalog 由 builtinArtifactKindSpecs 构造（只读）。
+var builtinKindCatalog = func() KindCatalog {
+	out := make(KindCatalog, len(builtinArtifactKindSpecs))
+	for _, s := range builtinArtifactKindSpecs {
+		out[s.Key] = s
+	}
+	return out
+}()
+
+// BuiltinKindCatalog 返回内置类型目录的副本（测试与无库场景兜底）。
+func BuiltinKindCatalog() KindCatalog {
+	out := make(KindCatalog, len(builtinKindCatalog))
+	for k, v := range builtinKindCatalog {
+		out[k] = v
+	}
+	return out
+}
+
+// Spec 取类型定义。
+func (c KindCatalog) Spec(kind ArtifactKind) (ArtifactKindSpec, bool) {
+	s, ok := c[kind]
+	return s, ok
+}
+
+// Valid 报告类型是否已在目录中定义。
+func (c KindCatalog) Valid(kind ArtifactKind) bool {
+	_, ok := c[kind]
+	return ok
+}
+
+// Multi 报告类型是否允许同节点多份（未知类型按单份处理）。
+func (c KindCatalog) Multi(kind ArtifactKind) bool {
+	s, ok := c[kind]
+	return ok && s.Multi
+}
+
+// ProviderAllowed 报告 kind 与 provider 是否匹配（不变量 14）。
+func (c KindCatalog) ProviderAllowed(kind ArtifactKind, provider ArtifactProvider) bool {
+	s, ok := c[kind]
+	if !ok {
+		return false
+	}
+	for _, p := range s.Providers {
+		if p == provider {
+			return true
+		}
 	}
 	return false
 }
+
+// Multi 报告内置类型是否允许同节点多份（追加式台账）。
+// 自定义类型请用 KindCatalog.Multi（目录来自 artifact_kinds）。
+func (k ArtifactKind) Multi() bool { return builtinKindCatalog.Multi(k) }
 
 // ArtifactProvider 是材料引用的外部来源（docs/domain/model.md）。
 type ArtifactProvider string
@@ -57,32 +155,9 @@ func (p ArtifactProvider) Valid() bool {
 	return false
 }
 
-// allowedProviders 声明不变量 14：材料的 provider 必须与 kind 匹配
-// （如 pr 只能来自 git / svn）。来源参考 docs/domain/model.md 与 workflow.md 的典型来源表。
-var allowedProviders = map[ArtifactKind][]ArtifactProvider{
-	KindResearchReport: {ProviderOutline, ProviderInline, ProviderURL, ProviderFile},
-	KindTechSpike:      {ProviderOutline, ProviderGit, ProviderSVN, ProviderInline, ProviderURL, ProviderFile},
-	KindSpec:           {ProviderOutline, ProviderInline, ProviderURL, ProviderFile},
-	KindDesign:         {ProviderOutline, ProviderInline, ProviderURL, ProviderFile},
-	KindTestPlan:       {ProviderOutline, ProviderInline, ProviderURL, ProviderFile},
-	KindTestCases:      {ProviderOutline, ProviderFile, ProviderInline, ProviderURL},
-	KindTestExecution:  {ProviderFile, ProviderURL, ProviderInline},
-	KindTestReport:     {ProviderOutline, ProviderFile, ProviderInline, ProviderURL},
-	KindPR:             {ProviderGit, ProviderSVN},
-	KindSummary:        {ProviderOutline, ProviderInline, ProviderURL, ProviderFile},
-	// pre_review 是提交人侧 Agent 的自查报告，只承载平台内 Markdown（docs/domain/skill.md）。
-	KindPreReview: {ProviderInline},
-	KindFile:      {ProviderFile, ProviderURL},
-}
-
-// ProviderAllowed 报告 kind 与 provider 是否匹配（不变量 14）。
+// ProviderAllowed 报告内置类型的 kind 与 provider 是否匹配（不变量 14）。
 func ProviderAllowed(kind ArtifactKind, provider ArtifactProvider) bool {
-	for _, p := range allowedProviders[kind] {
-		if p == provider {
-			return true
-		}
-	}
-	return false
+	return builtinKindCatalog.ProviderAllowed(kind, provider)
 }
 
 // ArtifactMeta 是外部系统的引用快照（标题/版本/状态，docs/domain/model.md Artifact.snapshot）。
@@ -108,14 +183,21 @@ type ArtifactRef struct {
 
 // ValidateRef 校验材料引用存在且格式合法（不变量 14）。
 // 门禁只校验引用存在与格式，不要求外部系统实时可访问——外围系统挂了不该阻断评审。
-func (a ArtifactRef) ValidateRef() error {
-	if !a.Kind.Valid() {
+// 无库场景（测试 / 内置逻辑）用内置目录兜底。
+func (a ArtifactRef) ValidateRef() error { return a.ValidateRefWith(nil) }
+
+// ValidateRefWith 按给定目录校验材料引用存在且格式合法（不变量 14）。
+func (a ArtifactRef) ValidateRefWith(cat KindCatalog) error {
+	if cat == nil {
+		cat = BuiltinKindCatalog()
+	}
+	if !cat.Valid(a.Kind) {
 		return fmt.Errorf("未知材料类型 %q", a.Kind)
 	}
 	if !a.Provider.Valid() {
 		return fmt.Errorf("未知 provider %q", a.Provider)
 	}
-	if !ProviderAllowed(a.Kind, a.Provider) {
+	if !cat.ProviderAllowed(a.Kind, a.Provider) {
 		return fmt.Errorf("材料 %q 不允许来自 provider %q（不变量 14）", a.Kind, a.Provider)
 	}
 	if a.NodeID == "" {
