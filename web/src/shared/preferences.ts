@@ -5,9 +5,10 @@ import { App } from 'antd'
 import { apiGet, apiPatch } from './api'
 import type { DisplayMode, UserPreferencesPatch, UserPreferencesView } from './types'
 
+/** 默认值须与 store.DefaultUserPreferences 一致：阶段卡片放行，任务纵向列表。 */
 export const DEFAULT_PREFERENCES: UserPreferencesView = {
   iterationNodeView: 'card',
-  iterationTaskView: 'card',
+  iterationTaskView: 'list',
 }
 
 /** Segmented 选项：卡片 / 纵向列表。 */
@@ -22,7 +23,7 @@ const PREF_KEY = ['preferences'] as const
 export function useUserPreferences() {
   const queryClient = useQueryClient()
   const { message } = App.useApp()
-  const { data } = useQuery({
+  const { data, isPending } = useQuery({
     queryKey: PREF_KEY,
     queryFn: () => apiGet<UserPreferencesView>('/preferences'),
     staleTime: 5 * 60 * 1000,
@@ -45,6 +46,8 @@ export function useUserPreferences() {
 
   return {
     prefs: { ...DEFAULT_PREFERENCES, ...data },
+    /** 首次读取未完成：此时渲染骨架，避免按默认值闪错形态后又切换。 */
+    loading: isPending,
     update: mutation.mutate,
   }
 }

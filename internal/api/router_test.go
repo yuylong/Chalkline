@@ -438,9 +438,12 @@ func TestCurrentIterationEndpoints(t *testing.T) {
 	}
 }
 
-// TestPreferencesEndpoints 验证个人界面偏好端点：未保存读默认值、PATCH 只改传入字段。
+// TestPreferencesEndpoints 验证个人界面偏好端点：未保存读默认值（阶段卡片 / 任务列表）、PATCH 只改传入字段。
 func TestPreferencesEndpoints(t *testing.T) {
-	prefs := app.UserPreferencesView{IterationNodeView: app.DisplayCard, IterationTaskView: app.DisplayCard}
+	prefs := app.UserPreferencesView{
+		IterationNodeView: app.DisplayCard,
+		IterationTaskView: app.DisplayList,
+	}
 	var lastInput app.UserPreferencesInput
 
 	d := testDeps(nil)
@@ -469,19 +472,19 @@ func TestPreferencesEndpoints(t *testing.T) {
 	}
 
 	rec := call(http.MethodGet, "/api/v1/preferences", "")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"iterationTaskView":"card"`) {
-		t.Fatalf("默认偏好应为卡片，实际 %d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"iterationNodeView":"card"`) {
+		t.Fatalf("默认偏好应为卡片节点 + 列表任务，实际 %d %s", rec.Code, rec.Body.String())
 	}
 
-	rec = call(http.MethodPatch, "/api/v1/preferences", `{"iterationTaskView":"list"}`)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"iterationTaskView":"list"`) {
+	rec = call(http.MethodPatch, "/api/v1/preferences", `{"iterationNodeView":"list"}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"iterationNodeView":"list"`) {
 		t.Fatalf("PATCH 应返回更新后的偏好，实际 %d %s", rec.Code, rec.Body.String())
 	}
-	if lastInput.IterationNodeView != nil {
-		t.Fatalf("未传入的字段应保持 nil，实际 %v", *lastInput.IterationNodeView)
+	if lastInput.IterationTaskView != nil {
+		t.Fatalf("未传入的字段应保持 nil，实际 %v", *lastInput.IterationTaskView)
 	}
-	if lastInput.IterationTaskView == nil || *lastInput.IterationTaskView != app.DisplayList {
-		t.Fatalf("iterationTaskView 应透传 list")
+	if lastInput.IterationNodeView == nil || *lastInput.IterationNodeView != app.DisplayList {
+		t.Fatalf("iterationNodeView 应透传 list")
 	}
 }
 

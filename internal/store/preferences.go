@@ -1,7 +1,7 @@
 package store
 
 // preferences.go：个人界面偏好（docs/modules/console.md「显示形式」）。
-// 每人至多一条记录；未保存时读取返回默认值（卡片展示）。
+// 每人至多一条记录；未保存时读取返回默认值（阶段卡片 / 任务纵向列表）。
 
 import (
 	"context"
@@ -14,8 +14,9 @@ type UserPreferences struct {
 	IterationTaskView string
 }
 
-// DefaultUserPreferences 与未保存时的前端默认值保持一致（卡片 / 看板）。
-var DefaultUserPreferences = UserPreferences{IterationNodeView: "card", IterationTaskView: "card"}
+// DefaultUserPreferences 与未保存时的前端默认值保持一致：
+// 阶段节点用放行的卡片；任务条目多，用纵向列表便于批量梳理。
+var DefaultUserPreferences = UserPreferences{IterationNodeView: "card", IterationTaskView: "list"}
 
 // UserPreferencesOf 读取个人界面偏好；未保存时返回默认值。
 func UserPreferencesOf(ctx context.Context, q Querier, userID string) (UserPreferences, error) {

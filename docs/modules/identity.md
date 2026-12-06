@@ -31,7 +31,7 @@ REST（M1）：
 | `GET /api/v1/auth/me` | 当前身份与可见产品（`chalkline_whoami` 同源） | 登录用户 |
 | `PATCH /api/v1/auth/me` | 本人维护显示名 / 邮箱（角色、状态、认证来源仍由 `admin` 调整） | 登录用户 |
 | `POST /api/v1/auth/me/password` | 本人改密：校验当前平台密码后覆写 hash；`ldap` 成员改密须走目录服务 | 登录用户 |
-| `GET /api/v1/preferences` | 本人界面偏好（迭代节点/任务列表展示形式；未保存返回默认 `card`） | 登录用户 |
+| `GET /api/v1/preferences` | 本人界面偏好（迭代节点/任务列表展示形式；未保存返回默认：阶段 `card`、任务 `list`） | 登录用户 |
 | `PATCH /api/v1/preferences` | 增量更新展示形式（`card` / `list`，白名单外 422） | 登录用户 |
 | `POST /api/v1/auth/pat` | 签发 PAT（MCP 接入用） | 登录用户 |
 | `GET /api/v1/users` / `GET /api/v1/users/{id}` | 成员列表/详情 | `admin` |
@@ -62,7 +62,7 @@ MCP：不直接暴露身份管理工具；`chalkline_whoami` 由本模块支撑�
 - `users`（M1 新建迁移）：`id` / `username` 唯一 / `display_name` / `email` 唯一 / `password_hash` / `roles`（数组或位掩码）/ `status` / `auth_source`（`local`/`ldap`/`both`，默认 `local`）/ `created_at` / `updated_at`。字段来自 [model.md](../domain/model.md)「User」。
 - `personal_access_tokens`（M1 新建迁移）：`id` / `user_id` / `token_hash` / `name` / `last_used_at` / `expires_at` / `revoked_at` / `created_at`。**只存 hash，不存明文 token**。
 - `ldap_configs`（LDAP 增量迁移 `0016`）：单行 `config_key='default'`——`enabled` / `host` / `port` / `tls_mode`（none/starttls/tls）/ `tls_skip_verify` / `bind_dn` / `bind_password_enc`（AES-GCM 密文，与 SMTP 密码同属红线 8 的管理台例外）/ `user_search_base` / `user_search_filter`（含 `%s` 占位）/ `timeout_seconds` / `updated_by` / `updated_at`。未写入行 = LDAP 未配置。
-- `user_preferences`（展示偏好迁移 `0028`）：`user_id`（主键，随成员删除级联）/ `iteration_node_view` / `iteration_task_view`（`card` 卡片 | `list` 纵向列表，CHECK 兜底）/ `updated_at`。未写入行即默认 `card`。
+- `user_preferences`（展示偏好迁移 `0028`，默认值调整 `0029`）：`user_id`（主键，随成员删除级联）/ `iteration_node_view`（默认 `card`）/ `iteration_task_view`（默认 `list`，`card` 卡片 | `list` 纵向列表，CHECK 兜底）/ `updated_at`。未写入行即取默认值：阶段卡片、任务纵向列表。
 - `sessions`（可选，M1 评估是否需要）：若 JWT 无状态足够则不建；需服务端可吊销时再建。
 - `audit_logs` 已由 M0 `0001_platform_baseline.sql` 建好，本模块的写操作写入。
 

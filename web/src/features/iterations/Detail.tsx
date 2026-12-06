@@ -13,6 +13,7 @@ import {
   Progress,
   Segmented,
   Select,
+  Skeleton,
   Space,
   Switch,
   Tag,
@@ -79,7 +80,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
   const location = useLocation()
   const queryClient = useQueryClient()
   const { message } = App.useApp()
-  const { prefs, update } = useUserPreferences()
+  const { prefs, loading: prefsLoading, update } = useUserPreferences()
 
   const openNode = (nodeId: string) =>
     navigate(`/iterations/${id}/node/${nodeId}`, {
@@ -261,13 +262,16 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         extra={
           <Segmented
             size="small"
+            disabled={prefsLoading}
             value={prefs.iterationNodeView}
             onChange={(v) => update({ iterationNodeView: v as DisplayMode })}
             options={DISPLAY_MODE_OPTIONS}
           />
         }
       >
-        {stages.length === 0 ? (
+        {prefsLoading ? (
+          <Skeleton active paragraph={{ rows: 2 }} />
+        ) : stages.length === 0 ? (
           <Typography.Text type="secondary">未加载到生命周期实例。</Typography.Text>
         ) : prefs.iterationNodeView === 'list' ? (
           <List
@@ -365,6 +369,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
           <Space>
             <Segmented
               size="small"
+              disabled={prefsLoading}
               value={prefs.iterationTaskView}
               onChange={(v) => update({ iterationTaskView: v as DisplayMode })}
               options={DISPLAY_MODE_OPTIONS}
@@ -381,7 +386,9 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
           </Space>
         }
       >
-        {prefs.iterationTaskView === 'list' ? (
+        {prefsLoading ? (
+          <Skeleton active paragraph={{ rows: 6 }} />
+        ) : prefs.iterationTaskView === 'list' ? (
           <TaskList tasks={tasks} workflows={wfMap} memberNames={memberNames} loading={wfLoading} />
         ) : (
           <TaskBoard tasks={tasks} workflows={wfMap} memberNames={memberNames} loading={wfLoading} />
