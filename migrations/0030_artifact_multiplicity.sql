@@ -11,6 +11,8 @@ ALTER TABLE artifacts ADD COLUMN entry_no INT NOT NULL DEFAULT 1;
 
 -- 0006 的唯一键是内联 UNIQUE(instance_id, node_id, kind)，名称由 PG 生成；
 -- 这里按列集合查找并删除，避免依赖具体约束名。
+-- 块内含分号，必须用 goose 的 StatementBegin/End 包裹，否则会被按 ";" 截断。
+-- +goose StatementBegin
 DO $$
 DECLARE
     cname text;
@@ -29,6 +31,7 @@ BEGIN
         EXECUTE format('ALTER TABLE artifacts DROP CONSTRAINT %I', cname);
     END IF;
 END $$;
+-- +goose StatementEnd
 
 ALTER TABLE artifacts ADD CONSTRAINT artifacts_instance_node_kind_entry_key
     UNIQUE (instance_id, node_id, kind, entry_no);
