@@ -70,13 +70,31 @@ func (g Gate) Validate() error {
 	}
 	seen := map[ArtifactKind]bool{}
 	for _, a := range g.Artifacts {
-		if !a.Kind.Valid() {
-			return fmt.Errorf("未知材料类型 %q", a.Kind)
+		// 结构性校验只要求类型非空且不重复；类型是否存在由 ValidateWith 按注册表判定
+		//（自定义类型不在域包静态表里，运行期加载旧模板也不应因类型停用而失败）。
+		if string(a.Kind) == "" {
+			return fmt.Errorf("材料类型为空")
 		}
 		if seen[a.Kind] {
 			return fmt.Errorf("材料类型 %q 重复声明", a.Kind)
 		}
 		seen[a.Kind] = true
+	}
+	return nil
+}
+
+// ValidateWith 在结构校验之外，要求材料类型在给定注册表内（模板保存/导入时使用）。
+func (g Gate) ValidateWith(cat KindCatalog) error {
+	if err := g.Validate(); err != nil {
+		return err
+	}
+	if cat == nil {
+		cat = BuiltinKindCatalog()
+	}
+	for _, a := range g.Artifacts {
+		if !cat.Valid(a.Kind) {
+			return fmt.Errorf("未知材料类型 %q", a.Kind)
+		}
 	}
 	return nil
 }

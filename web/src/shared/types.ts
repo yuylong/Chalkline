@@ -331,6 +331,21 @@ export interface WorkflowExport {
   yaml: string
 }
 
+/** 材料类型注册表条目（内置 + 自定义）。 */
+export interface ArtifactKindView {
+  key: string
+  label: string
+  description?: string
+  providers: string[]
+  /** 台账型：同节点可多份，提交即追加。 */
+  multi: boolean
+  /** 内置类型不可删除。 */
+  builtin: boolean
+  /** 归档：既有材料与模板继续可读，新建下拉框不再出现。 */
+  archived: boolean
+  updatedAt?: string
+}
+
 /** 材料引用（ArtifactRef）。M2 起随实例视图返回（InstanceView.artifacts）。 */
 export interface ArtifactRef {
   kind: string
@@ -347,6 +362,10 @@ export interface ArtifactRef {
   snapshot?: Record<string, unknown>
   /** 提交时间（RFC3339）。控制台据此判定「最新成果物」与历史倒序。 */
   createdAt?: string
+  /** 台账型材料（如会议纪要）在同 (节点, 类型) 内的序号；单份类型为 1。 */
+  entryNo?: number
+  /** 材料行 id（台账型区分同名条目用）。 */
+  id?: string
   /** 外部系统里的可读路径（面包屑）；未分发（inline）时为空。 */
   externalPath?: string
 }

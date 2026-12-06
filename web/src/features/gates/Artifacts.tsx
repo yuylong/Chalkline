@@ -21,10 +21,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { apiDelete, apiGet, apiPost, apiPut } from '../../shared/api'
 import { Markdown, MarkdownInlineSummary } from '../../shared/markdown'
-import { ARTIFACT_KINDS, ARTIFACT_PROVIDERS, fmtTime, memberNameMap, memberNameOf, nodeStatusMeta } from '../../shared/status'
+import { ARTIFACT_KINDS, ARTIFACT_PROVIDERS, MULTI_ARTIFACT_KINDS, fmtTime, memberNameMap, memberNameOf, nodeStatusMeta } from '../../shared/status'
 import { ApiErrorBanner, PageLoading } from '../../shared/ui'
 import type {
   ArtifactDraft,
+  ArtifactKindView,
   ArtifactRef,
   InstanceView,
   IterationDetail,
@@ -35,6 +36,38 @@ import type {
   NodeStateView,
   TaskDetail,
 } from '../../shared/types'
+
+/** 从注册表加载材料类型（含自定义类型）；失败时退回内置常量，保证表单可用。 */
+function useArtifactKindOptions(): {
+  options: { value: string; label: string }[]
+  multi: Set<string>
+  labelOf: (key: string) => string
+} {
+  const { data } = useQuery({
+    queryKey: ['artifact-kinds'],
+    queryFn: () => apiGet<ListEnvelope<ArtifactKindView>>('/artifact-kinds'),
+    staleTime: 5 * 60 * 1000,
+  })
+  return useMemo(() => {
+    const items = data?.items ?? []
+    if (items.length === 0) {
+      const labels = new Map(ARTIFACT_KINDS.map((k) => [k.value, k.label.replace(` ${k.value}`, '')]))
+      return {
+        options: ARTIFACT_KINDS,
+        multi: MULTI_ARTIFACT_KINDS,
+        labelOf: (key: string) => labels.get(key) ?? key,
+      }
+    }
+    return {
+      options: items.map((k) => ({
+        value: k.key,
+        label: k.multi ? `${k.label} ${k.key}（可多份）` : `${k.label} ${k.key}`,
+      })),
+      multi: new Set(items.filter((k) => k.multi).map((k) => k.key)),
+      labelOf: (key: string) => items.find((k) => k.key === key)?.label ?? key,
+    }
+  }, [data])
+}
 
 // ---- 成果物浏览器（按步骤组织）----
 
@@ -54,6 +87,7 @@ function ArtifactDetailModal({
   onClose: () => void
 }) {
   const a = detail?.artifact
+  const { labelOf } = useArtifactKindOptions()
   return (
     <Modal
       open={a !== undefined && a !== null}
@@ -68,7 +102,16 @@ function ArtifactDetailModal({
             size="small"
             column={2}
             items={[
-              { key: 'kind', label: '类型', children: <Tag color="orange">{a.kind}</Tag> },
+              {
+                key: 'kind',
+                label: '类型',
+                children: (
+                  <Space size={4}>
+                    <Tag color="orange">{labelOf(a.kind)}</Tag>
+                    {a.entryNo ? <Tag>第 {a.entryNo} 份</Tag> : null}
+                  </Space>
+                ),
+              },
               { key: 'provider', label: '来源', children: <Tag>{a.provider}</Tag> },
               ...(a.title ? [{ key: 'title', label: '标题', children: a.title }] : []),
               ...(a.externalId ? [{ key: 'externalId', label: '外部 ID', children: a.externalId }] : []),
@@ -152,6 +195,7 @@ export interface ArtifactBrowserProps {
 /** 成果物浏览器：按工作流步骤分组，逐条点开查看。 */
 export function ArtifactBrowser({ artifacts, nodes, focusNodeId, memberNames }: ArtifactBrowserProps) {
   const [detail, setDetail] = useState<ArtifactDetail | null>(null)
+  const { labelOf } = useArtifactKindOptions()
 
   if (!artifacts || artifacts.length === 0) {
     return (
@@ -203,11 +247,12 @@ export function ArtifactBrowser({ artifacts, nodes, focusNodeId, memberNames }: 
             <Space direction="vertical" size={6} style={{ width: '100%' }}>
               {(groups.get(nodeId) ?? []).map((a, i) => (
                 <div
-                  key={`${a.kind}-${i}`}
+                  key={a.id ?? `${a.kind}-${i}`}
                   style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
                 >
                   <Space wrap size={[8, 4]}>
-                    <Tag color="orange">{a.kind}</Tag>
+                    <Tag color="orange">{labelOf(a.kind)}</Tag>
+                    {a.entryNo ? <Tag>第 {a.entryNo} 份</Tag> : null}
                     <Tag>{a.provider}</Tag>
                     {a.title || a.url || a.externalId ? (
                       <Typography.Text ellipsis style={{ maxWidth: 360 }}>
@@ -361,6 +406,9 @@ function ArtifactFields({
   const form = Form.useFormInstance()
   const { message } = App.useApp()
   const [generating, setGenerating] = useState(false)
+  const { options: kindOptions, multi: multiKinds } = useArtifactKindOptions()
+  const kindName = prefix === undefined ? 'kind' : ['artifacts', ...prefix, 'kind']
+  const kind = Form.useWatch(kindName, form) as string | undefined
 
   /** 用当前表单里的正文调平台大模型生成摘要（模型未配置时后端返回 503，消息直接展示）。 */
   const generate = async () => {
@@ -394,8 +442,13 @@ function ArtifactFields({
         name={[...(prefix ?? []), 'kind']}
         label="材料类型"
         rules={[{ required: true, message: '请选择材料类型' }]}
+        extra={
+          kind && multiKinds.has(kind)
+            ? '台账型材料：每次提交追加一条，不覆盖既有条目，也不会作废该节点审批。'
+            : undefined
+        }
       >
-        <Select options={ARTIFACT_KINDS} placeholder="如 spec / pr / test_plan" />
+        <Select options={kindOptions} placeholder="如 spec / pr / test_plan" />
       </Form.Item>
       <Form.Item
         name={[...(prefix ?? []), 'provider']}
@@ -518,7 +571,7 @@ function DraftNotice({
   )
 }
 
-/** 节点已生效材料提示：同类型只能有一份，本次提交会替换原提交人的材料并作废该节点审批。 */
+/** 节点已生效材料提示：单份类型会被替换并作废审批；台账型（会议纪要）按条追加。 */
 function ExistingArtifactsNotice({
   artifacts,
   memberNames,
@@ -526,19 +579,21 @@ function ExistingArtifactsNotice({
   artifacts: ArtifactRef[]
   memberNames?: Record<string, string>
 }) {
+  const { multi: multiKinds, labelOf } = useArtifactKindOptions()
   if (artifacts.length === 0) return null
   return (
     <Alert
       type="warning"
       showIcon
       style={{ marginBottom: 12 }}
-      message="该节点已有材料：提交同类型材料会替换原提交人的那一份"
+      message="该节点已有材料"
       description={
         <>
           <Space direction="vertical" size={2}>
             {artifacts.map((a, i) => (
-              <Space key={`${a.kind}-${i}`} size={6} wrap>
-                <Tag color="orange">{a.kind}</Tag>
+              <Space key={a.id ?? `${a.kind}-${i}`} size={6} wrap>
+                <Tag color="orange">{labelOf(a.kind)}</Tag>
+                {multiKinds.has(a.kind) && a.entryNo ? <Tag>第 {a.entryNo} 份</Tag> : null}
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                   {a.submittedBy ? `${memberNameOf(memberNames ?? {}, a.submittedBy)} 提交` : '—'}
                   {a.createdAt ? ` · ${fmtTime(a.createdAt)}` : ''}
@@ -547,7 +602,8 @@ function ExistingArtifactsNotice({
             ))}
           </Space>
           <div style={{ fontSize: 12, marginTop: 4 }}>
-            替换会作废该节点既有审批；被替换的旧版会归档到「历史轮次」供回看。审批中勿与他人同时提交同一类型。
+            单份类型重新提交会替换原提交人的那一份并作废该节点审批（旧版归档到「历史轮次」）；
+            会议纪要等台账型材料每次提交追加一条，既有条目与审批都不受影响。
           </div>
         </>
       }
@@ -572,6 +628,10 @@ export function ArtifactSubmitForm({
   const [busy, setBusy] = useState(false)
   const [savingDraft, setSavingDraft] = useState<string | null>(null)
   const [discarding, setDiscarding] = useState<string | null>(null)
+  // 补挂模式下所选类型：台账型（会议纪要）提交为追加，不是替换。
+  const { multi: multiKinds } = useArtifactKindOptions()
+  const attachKind = Form.useWatch('kind', form) as string | undefined
+  const attachMulti = attachKind !== undefined && multiKinds.has(attachKind)
 
   // 迭代级 provider 绑定：材料来源必须与绑定一致（后端不变量 22），此处只做提示。
   const taskQuery = useQuery({
@@ -732,7 +792,7 @@ export function ArtifactSubmitForm({
           nodeId,
           artifact: values as ArtifactFormValues,
         })
-        message.success('材料已补挂')
+        message.success(attachMulti ? '材料已追加' : '材料已补挂')
       } else {
         const v = values as SubmitValues
         await apiPost<NodeOpResult>(`/${scope}s/${workItemId}/steps/submit`, {
@@ -760,7 +820,10 @@ export function ArtifactSubmitForm({
     return (
       <Form form={form} layout="vertical" onFinish={submit}>
         <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-          向节点「{nodeTitle}」补挂材料：替换已进入评审的材料会作废该节点既有审批。
+          向节点「{nodeTitle}」补挂材料：
+          {attachMulti
+            ? '会议纪要等台账型材料每次提交追加一条，不覆盖既有条目，也不作废审批。'
+            : '替换已进入评审的材料会作废该节点既有审批。'}
         </Typography.Text>
         {identityHint}
         <ExistingArtifactsNotice artifacts={nodeArtifacts} memberNames={memberNames} />
@@ -771,7 +834,7 @@ export function ArtifactSubmitForm({
         />
         <Space>
           <Button type="primary" htmlType="submit" loading={busy}>
-            补挂材料
+            {attachMulti ? '追加纪要' : '补挂材料'}
           </Button>
           <Button loading={savingDraft === 'single'} onClick={() => saveDraft()}>
             暂存草稿

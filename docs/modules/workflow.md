@@ -45,6 +45,10 @@ REST（M1，部分与 planning 共用路径）：
 | `PATCH /api/v1/workflows/{id}` | 改模板（升版本，运行中实例不受影响） |
 | `POST /api/v1/workflows/{id}/archive` | 软删 |
 | `GET /api/v1/tasks/{id}/workflow` | 本实例各节点状态 + 模板定义 |
+| `GET /api/v1/artifact-kinds` | 材料类型列表（成员读未归档项；admin 可带 `includeArchived=true`） |
+| `POST /api/v1/artifact-kinds` | 新建自定义材料类型（admin；key / label / providers / multi） |
+| `PATCH /api/v1/artifact-kinds/{key}` | 改材料类型（admin；内置类型不可改来源；归档受活跃模板引用保护） |
+| `DELETE /api/v1/artifact-kinds/{key}` | 删材料类型（admin；内置 / 被模板或存量材料引用 → `409 ARTIFACT_KIND_IN_USE`） |
 | `GET /api/v1/reviews/pending` | 待我审批的门禁（评审人视角） |
 | `POST /api/v1/{tasks\|iterations}/{id}/artifacts` | 补挂材料（任务与迭代同构）：提交前补充，或 `awaiting_review` 期间替换成新版本——替换已评审材料即作废旧审批、旧版归档到 `artifact_versions` |
 
@@ -70,9 +74,10 @@ MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `re
   - `workflow_instances`：`id` / `workflow_id` / `workflow_version`（实例化时固定）/ `work_item_type` / `work_item_id` / `terminal_node_id` / `created_at`。
   - `node_states`：`instance_id` + `node_id` 联合主键 / `status` / `version`（乐观锁）/ `entered_at` / `completed_at`。
   - `gate_approvals`：`instance_id` / `node_id` / `reviewer_id` / `decision` / `comment` / `created_at`；同评审人 upsert 最近决策。
-  - `artifacts`：`instance_id` / `node_id` / `kind` / `provider` / `url` / `external_id` / `external_path` / `snapshot` / `content`（inline）/ `submitted_by` / `created_at`。
+  - `artifacts`：`instance_id` / `node_id` / `kind` / `provider` / `url` / `external_id` / `external_path` / `snapshot` / `content`（inline）/ `submitted_by` / `created_at` / `entry_no`（台账型材料的条目序号，单份类型恒为 1；唯一键 `(instance_id, node_id, kind, entry_no)`）。
   - `artifact_versions`（`0020_artifact_versions.sql`）：被替换材料的归档——`artifact_id` / 同 `artifacts` 的全部字段 + `replaced_at` / `replaced_by`；只增不删。
   - `artifact_drafts`（`0022_artifact_drafts.sql`）：材料暂存（草稿）——`instance_id` / `node_id` / `kind` / `provider` / `url` / `external_id` / `title` / `summary`（`0024_artifact_summary.sql` 追加）/ `content` / `created_by` / `created_at` / `updated_at`；唯一键 `(instance_id, node_id, kind, created_by)`。**按人私有、不是材料**：不参与门禁判定；正式提交成功后本人同类型草稿随提交事务删除（[workflow.md](../domain/workflow.md)「材料暂存」）。
+  - `artifact_kinds`（`0031_artifact_kinds.sql`）：材料类型注册表——`key`（不可变，snake_case）/ `label` / `description` / `providers`（允许来源）/ `multi`（台账型）/ `builtin` / `archived`；内置类型由迁移 seed，自定义类型由 admin 维护（`internal/app/artifactkind.go`）。删除守卫：内置不可删；被任何模板或存量材料 / 历史版本 / 草稿引用时不可删；只能归档。
 
 ## 不变量（本模块保证）
 
@@ -137,6 +142,8 @@ MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `re
 
 **材料摘要**：`ArtifactInput.summary`（纯文本，≤300 字，`app.ArtifactSummaryMaxRunes`）随材料落库到 `artifacts.summary`，并由实例视图的 `ArtifactView.summary` 透出。摘要只用于控制台列表三行预览（为空回退正文前三行），不参与门禁与换版判定；替换归档时一并复制到 `artifact_versions.summary`。
 
-**成果物提交时间**：`InstanceView.artifacts[].createdAt`（RFC3339）随实例视图返回，控制台据此把节点成果物按时间倒序，判定「最新成果物」并组织历史列表。`artifacts` 表对同 `(instance, node, kind)` 只保留一份：`ReplaceArtifact` 先把旧行整条归档到 `artifact_versions`，再删后插——因此**同类型材料的历史版本可回看**（`InstanceView.artifactHistory`，按 `replaced_at` 倒序，含原提交时间与替换人）。首次挂接没有旧行，不产生历史记录。
+**成果物提交时间**：`InstanceView.artifacts[].createdAt`（RFC3339）随实例视图返回，控制台据此把节点成果物按时间倒序，判定「最新成果物」并组织历史列表。**单份类型**在 `artifacts` 表对同 `(instance, node, kind)` 只保留一份：`ReplaceArtifact` 先把旧行整条归档到 `artifact_versions`，再删后插——因此**同类型材料的历史版本可回看**（`InstanceView.artifactHistory`，按 `replaced_at` 倒序，含原提交时间与替换人）；首次挂接没有旧行，不产生历史记录。**台账型材料**（`meeting_minutes`，`ArtifactKind.Multi()`）走 `AppendArtifact`：不归档、不删除，`entry_no` 递增，实例视图按 `(node, kind, entry_no)` 升序返回，`ArtifactView.entryNo` 透出条目序号。
+
+**提交合并**：`mergeNodeArtifacts` 统一决定本次提交后生效的材料——单份类型覆盖（内容不同才作废审批），台账型追加并去重（完全相同条目幂等忽略）。`persist` 返回需要落库的入参下标，快照按同一下标对应。
 
 **材料暂存（草稿）**：`internal/app/draft.go` + `store/draft.go` + `migrations/0022_artifact_drafts.sql`，REST `/api/v1/{tasks|iterations}/{id}/artifact-drafts`。草稿按人私有（唯一键含 `created_by`），可存整条材料（类型/来源/标题/摘要/外链/正文），不参与门禁判定、不出现在成果物列表与评审视图；`submit_step` / `attach_artifact` 落库成功后在同一事务内删除本人同 `(节点, 类型)` 草稿；删除为幂等操作，全部写审计（`artifact.save_draft` / `artifact.delete_draft`）。控制台在节点提交表单内提供「暂存」按钮与草稿提示条（可丢弃），首次打开表单自动回填本人草稿。

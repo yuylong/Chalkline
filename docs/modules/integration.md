@@ -50,7 +50,7 @@ type Provider interface {
 ## 不变量（本模块保证）
 
 - 集成投递失败不改变门禁判定与工作项状态（不变量 15）。
-- 材料 `provider` 与 `kind` 必须匹配（不变量 14）——矩阵在 `internal/domain/workitem`，适配器只做可达性校验。
+- 材料 `provider` 与 `kind` 必须匹配（不变量 14）——来源白名单随材料类型注册表（`artifact_kinds`）走，由 `internal/domain/workitem.KindCatalog` 统一校验；适配器只做可达性校验。
 - 外部凭据不落库、不进日志（tech.md 约束 10）。唯一例外：SMTP 发件密码经管理台保存时 AES-GCM 加密落库，API 永不回显、日志禁止出现。
 - Redmine 不反向回写状态（integrations.md 明确），状态唯一事实来源是 Chalkline。
 - 出站请求防 SSRF（域名白名单 + 不跟任意重定向）。

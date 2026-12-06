@@ -65,8 +65,8 @@ func (s *Service) GetWorkflow(ctx context.Context, _ Actor, id string) (Workflow
 	return viewWorkflow(w, true), nil
 }
 
-// parseTemplateYAML 解析模板草稿：补默认版本，校验失败即拒绝。
-func parseTemplateYAML(data []byte) (workflow.Definition, error) {
+// parseTemplateYAML 解析模板草稿：补默认版本，按材料类型注册表校验门禁类型。
+func parseTemplateYAML(data []byte, cat workitem.KindCatalog) (workflow.Definition, error) {
 	var def workflow.Definition
 	if err := yaml.Unmarshal(data, &def); err != nil {
 		return def, Invalid("YAML 解析失败: %v", err)
@@ -75,7 +75,7 @@ func parseTemplateYAML(data []byte) (workflow.Definition, error) {
 		def.Version = 1
 	}
 	def.Normalize()
-	if err := def.Validate(); err != nil {
+	if err := def.ValidateWith(cat); err != nil {
 		return def, Invalid("%s", err.Error())
 	}
 	return def, nil
@@ -83,7 +83,11 @@ func parseTemplateYAML(data []byte) (workflow.Definition, error) {
 
 // CreateWorkflow 新建模板（pm / admin）；模板创建即 active，可直接被产品引用。
 func (s *Service) CreateWorkflow(ctx context.Context, actor Actor, yamlText string) (WorkflowView, error) {
-	def, err := parseTemplateYAML([]byte(yamlText))
+	cat, err := s.kindCatalog(ctx, s.DB.Q())
+	if err != nil {
+		return WorkflowView{}, err
+	}
+	def, err := parseTemplateYAML([]byte(yamlText), cat)
 	if err != nil {
 		return WorkflowView{}, err
 	}
@@ -108,7 +112,11 @@ func (s *Service) CreateWorkflow(ctx context.Context, actor Actor, yamlText stri
 
 // UpdateWorkflow 改模板即升版本（运行中实例不受影响）；pm / admin。
 func (s *Service) UpdateWorkflow(ctx context.Context, actor Actor, id, yamlText string) (WorkflowView, error) {
-	def, err := parseTemplateYAML([]byte(yamlText))
+	cat, err := s.kindCatalog(ctx, s.DB.Q())
+	if err != nil {
+		return WorkflowView{}, err
+	}
+	def, err := parseTemplateYAML([]byte(yamlText), cat)
 	if err != nil {
 		return WorkflowView{}, err
 	}
@@ -186,7 +194,11 @@ func (s *Service) ImportWorkflow(ctx context.Context, actor Actor, yamlText stri
 	if !actor.Roles.HasAny(identity.RolePM) {
 		return WorkflowView{}, RoleRequired("需要 pm 或 admin 角色")
 	}
-	def, err := parseTemplateYAML([]byte(yamlText))
+	cat, err := s.kindCatalog(ctx, s.DB.Q())
+	if err != nil {
+		return WorkflowView{}, err
+	}
+	def, err := parseTemplateYAML([]byte(yamlText), cat)
 	if err != nil {
 		return WorkflowView{}, err
 	}
@@ -369,7 +381,7 @@ type ArtifactInput struct {
 	Content    string `json:"content,omitempty"` // 仅 inline
 }
 
-func (in ArtifactInput) toRef(nodeID, submittedBy string) (workitem.ArtifactRef, error) {
+func (in ArtifactInput) toRef(nodeID, submittedBy string, cat workitem.KindCatalog) (workitem.ArtifactRef, error) {
 	summary, err := normalizeArtifactSummary(in.Summary)
 	if err != nil {
 		return workitem.ArtifactRef{}, err
@@ -379,7 +391,7 @@ func (in ArtifactInput) toRef(nodeID, submittedBy string) (workitem.ArtifactRef,
 		URL: in.URL, ExternalID: in.ExternalID, Title: in.Title, Summary: summary,
 		Content: in.Content, NodeID: nodeID, SubmittedBy: submittedBy,
 	}
-	if err := ref.ValidateRef(); err != nil {
+	if err := ref.ValidateRefWith(cat); err != nil {
 		return ref, InvalidArtifactRef(err)
 	}
 	return ref, nil
@@ -415,11 +427,16 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 		nodeName = nodeNameOf(li.Inst, nodeID)
 
 		// 材料引用校验（不变量 14：provider 与 kind 匹配 + 外部校验器复核）。
+		// 类型目录从注册表加载：自定义类型与内置类型走同一套校验。
+		cat, err := s.kindCatalog(ctx, q)
+		if err != nil {
+			return err
+		}
 		before := readySet(li.Inst) // 推进前快照：用于 node.ready 事件 diff
 		inRefs := make([]workitem.ArtifactRef, 0, len(artifacts))
 		snapshots := make([]json.RawMessage, 0, len(artifacts))
 		for _, a := range artifacts {
-			ref, err := a.toRef(nodeID, actor.UserID)
+			ref, err := a.toRef(nodeID, actor.UserID, cat)
 			if err != nil {
 				return err
 			}
@@ -432,29 +449,13 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 		}
 
 		// 不变量 22：材料来源必须与迭代绑定的 provider 一致（未配置绑定的历史迭代不受影响）。
-		if err := s.checkArtifactBindings(ctx, q, wtype, workItemID, inRefs); err != nil {
+		if err := s.checkArtifactBindings(ctx, q, wtype, workItemID, inRefs, cat); err != nil {
 			return err
 		}
 
-		// 替换判定：同 kind 已有材料且内容不同 → 作废该节点既有审批（材料变更语义）。
+		// 材料集合合并：单份类型替换、台账型追加；只有单份类型被实质替换才作废审批。
 		existing := li.Inputs[nodeID].Artifacts
-		replaced := false
-		effective := make([]workitem.ArtifactRef, len(existing))
-		copy(effective, existing)
-		for _, ref := range inRefs {
-			for i, e := range effective {
-				if e.Kind == ref.Kind {
-					effective[i] = ref
-					if artifactDiffers(e, ref) {
-						replaced = true
-					}
-					break
-				}
-			}
-			if !hasKind(effective, ref.Kind) {
-				effective = append(effective, ref)
-			}
-		}
+		effective, persist, replaced := mergeNodeArtifacts(existing, inRefs, cat)
 
 		in := li.Inputs[nodeID]
 		in.Artifacts = effective
@@ -484,18 +485,26 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 			return MapError(err)
 		}
 
-		// 材料落库（每节点每 kind 一份，替换即作废审批）。外部 provider 只落摘要。
+		// 材料落库（单份类型替换即作废审批；台账型追加，不动既有条目与审批）。
 		// 同一类型落库成功即清掉本人草稿：草稿的使命到此结束，不影响他人的草稿。
-		for i, ref := range inRefs {
+		for _, i := range persist {
+			ref := inRefs[i]
 			row := store.ArtifactRow{ID: s.newID("art"), InstanceID: li.Row.ID, Ref: summarizeRef(ref),
 				Snapshot: snapshots[i], ArchiveID: s.newID("artv")}
-			if err := store.ReplaceArtifact(ctx, q, row, replaced); err != nil {
+			if cat.Multi(ref.Kind) {
+				entryNo, err := store.AppendArtifact(ctx, q, row)
+				if err != nil {
+					return err
+				}
+				row.EntryNo = entryNo
+			} else if err := store.ReplaceArtifact(ctx, q, row, replaced); err != nil {
 				return err
 			}
 			if err := store.DeleteArtifactDraft(ctx, q, li.Row.ID, nodeID, string(ref.Kind), actor.UserID); err != nil {
 				return err
 			}
-			toDistribute = append(toDistribute, artifactToDistribute{ID: row.ID, InstanceID: row.InstanceID, Ref: ref, NodeName: nodeName})
+			toDistribute = append(toDistribute, artifactToDistribute{ID: row.ID, InstanceID: row.InstanceID,
+				Ref: ref, NodeName: nodeName, EntryNo: row.EntryNo})
 		}
 
 		if err := store.SaveNodeStates(ctx, q, li.Row.ID, li.Inst); err != nil {
@@ -554,6 +563,10 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 		if err != nil {
 			return err
 		}
+		cat, err := s.kindCatalog(ctx, q)
+		if err != nil {
+			return err
+		}
 		st, err := li.Inst.State(nodeID)
 		if err != nil {
 			return MapError(err)
@@ -562,11 +575,11 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 			return MapError(workflow.ErrInvalidTransition)
 		}
 
-		ref, err := in.toRef(nodeID, actor.UserID)
+		ref, err := in.toRef(nodeID, actor.UserID, cat)
 		if err != nil {
 			return err
 		}
-		if err := s.checkArtifactBindings(ctx, q, wtype, workItemID, []workitem.ArtifactRef{ref}); err != nil {
+		if err := s.checkArtifactBindings(ctx, q, wtype, workItemID, []workitem.ArtifactRef{ref}, cat); err != nil {
 			return err
 		}
 		ref, snap, err := s.gateRef(ctx, ref)
@@ -575,26 +588,47 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 		}
 		nodeName = nodeNameOf(li.Inst, nodeID)
 		attached = ref
-		// 已进入评审的材料被替换 → 作废审批；提交前替换不涉及既有审批。
-		reset := st.Status == workitem.StatusAwaitingReview
 		existing := li.Inputs[nodeID].Artifacts
-		for _, e := range existing {
-			if e.Kind == ref.Kind && artifactDiffers(e, ref) {
-				reset = true
+		if cat.Multi(ref.Kind) && artifactListContains(existing, ref) {
+			// 台账型（如会议纪要）：完全相同的条目视为重复提交，幂等返回当前状态。
+			li, err = s.loadInstance(ctx, q, wtype, workItemID)
+			if err != nil {
+				return err
 			}
+			return s.fillNodeOpResult(ctx, q, li, nodeID, &out)
 		}
+
+		entryNo, replaced := 0, false
 		row := store.ArtifactRow{ID: s.newID("art"), InstanceID: li.Row.ID, Ref: summarizeRef(ref),
 			Snapshot: snap, ArchiveID: s.newID("artv")}
-		if err := store.ReplaceArtifact(ctx, q, row, reset); err != nil {
-			return err
+		if cat.Multi(ref.Kind) {
+			// 追加条目不改动既有条目，不作废审批。
+			entryNo, err = store.AppendArtifact(ctx, q, row)
+			if err != nil {
+				return err
+			}
+			row.EntryNo = entryNo
+		} else {
+			// 已进入评审的材料被替换 → 作废审批；提交前替换不涉及既有审批。
+			replaced = st.Status == workitem.StatusAwaitingReview
+			for _, e := range existing {
+				if e.Kind == ref.Kind && artifactDiffers(e, ref) {
+					replaced = true
+				}
+			}
+			if err := store.ReplaceArtifact(ctx, q, row, replaced); err != nil {
+				return err
+			}
 		}
+		toDistribute = append(toDistribute, artifactToDistribute{ID: row.ID, InstanceID: row.InstanceID,
+			Ref: ref, NodeName: nodeName, EntryNo: entryNo})
 		// 补挂成功即清掉本人同类型草稿（草稿是写作台，材料生效后无需保留）。
 		if err := store.DeleteArtifactDraft(ctx, q, li.Row.ID, nodeID, string(ref.Kind), actor.UserID); err != nil {
 			return err
 		}
-		toDistribute = append(toDistribute, artifactToDistribute{ID: row.ID, InstanceID: row.InstanceID, Ref: ref, NodeName: nodeName})
 		if err := audit(ctx, q, actor, "workflow.attach_artifact", string(wtype), workItemID,
-			map[string]any{"node": nodeID, "kind": in.Kind, "provider": in.Provider, "replaced": reset}); err != nil {
+			map[string]any{"node": nodeID, "kind": in.Kind, "provider": in.Provider,
+				"replaced": replaced, "entryNo": entryNo}); err != nil {
 			return err
 		}
 		// 重新加载以反映新材料。
@@ -604,7 +638,8 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 		}
 		return s.fillNodeOpResult(ctx, q, li, nodeID, &out)
 	})
-	if err == nil {
+	if err == nil && len(toDistribute) > 0 {
+		// 幂等重复提交没有新条目：不重复推送，也不重复写流程记录。
 		s.dispatchArtifacts(wtype, workItemID, toDistribute)
 		s.recordProcess(attachProcessAction(actor, wtype, workItemID, nodeID, nodeName, attached))
 	}
@@ -682,9 +717,46 @@ func emitReadyEvents(ctx context.Context, q store.Querier, wtype workitem.Scope,
 	return nil
 }
 
-func hasKind(refs []workitem.ArtifactRef, kind workitem.ArtifactKind) bool {
+// mergeNodeArtifacts 计算本次提交后的生效材料集合：
+//   - 单份类型：同 kind 覆盖（内容不同记 replaced，供作废审批）；
+//   - 台账型（Kind.Multi，如会议纪要）：追加，既有条目不动；完全相同的条目
+//     视为重复提交忽略（幂等）。
+//
+// 返回 persist 为需要落库的 incoming 下标（与快照按同一下标对应）。
+func mergeNodeArtifacts(existing, incoming []workitem.ArtifactRef, cat workitem.KindCatalog) (effective []workitem.ArtifactRef, persist []int, replaced bool) {
+	effective = append(effective, existing...)
+	for i, ref := range incoming {
+		if cat.Multi(ref.Kind) {
+			if artifactListContains(effective, ref) {
+				continue
+			}
+			effective = append(effective, ref)
+			persist = append(persist, i)
+			continue
+		}
+		overwritten := false
+		for j, e := range effective {
+			if e.Kind == ref.Kind {
+				effective[j] = ref
+				if artifactDiffers(e, ref) {
+					replaced = true
+				}
+				overwritten = true
+				break
+			}
+		}
+		if !overwritten {
+			effective = append(effective, ref)
+		}
+		persist = append(persist, i)
+	}
+	return effective, persist, replaced
+}
+
+// artifactListContains 判断列表中是否已有完全相同的条目（台账型去重依据）。
+func artifactListContains(refs []workitem.ArtifactRef, ref workitem.ArtifactRef) bool {
 	for _, r := range refs {
-		if r.Kind == kind {
+		if r.Kind == ref.Kind && !artifactDiffers(r, ref) {
 			return true
 		}
 	}

@@ -97,6 +97,12 @@ type API interface {
 	ArchiveWorkflow(ctx context.Context, actor Actor, id string) error
 	ExportWorkflow(ctx context.Context, actor Actor, id string) (WorkflowExport, error)
 	ImportWorkflow(ctx context.Context, actor Actor, yamlText string) (WorkflowView, error)
+
+	// 材料类型注册表（成员可读；admin 维护自定义类型，删除受严格引用守卫）
+	ListArtifactKinds(ctx context.Context, actor Actor, includeArchived bool) ([]ArtifactKindView, error)
+	CreateArtifactKind(ctx context.Context, actor Actor, in ArtifactKindInput) (ArtifactKindView, error)
+	UpdateArtifactKind(ctx context.Context, actor Actor, key string, in ArtifactKindUpdateInput) (ArtifactKindView, error)
+	DeleteArtifactKind(ctx context.Context, actor Actor, key string) error
 	StartStep(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID string, expectedVersion int64) (NodeOpResult, error)
 	SubmitStep(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID string, expectedVersion int64, artifacts []ArtifactInput, note string, generateSummary bool) (NodeOpResult, error)
 	ReviewStep(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID string, decision workitem.Decision, comment string, expectedVersion int64) (NodeOpResult, error)

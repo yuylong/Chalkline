@@ -226,7 +226,7 @@ func (s *Service) GetIteration(ctx context.Context, actor Actor, id string) (Ite
 	return detail, nil
 }
 
-// GetArtifact 读取某个节点当前生效的材料（每节点每 kind 一份，替换即覆盖）。
+// GetArtifact 读取某个节点当前生效的材料（单份类型每节点每 kind 一份；台账型多份时返回最新一条）。
 // workType 区分迭代与任务（两者的实例都挂在 artifacts 表上）。
 // 仅返回当前版本：历史版本不在契约内（Agent 修订场景只需要最新一版对照组）。
 func (s *Service) GetArtifact(ctx context.Context, actor Actor, wtype workitem.Scope,
@@ -247,21 +247,25 @@ func (s *Service) GetArtifact(ctx context.Context, actor Actor, wtype workitem.S
 	if err != nil {
 		return ArtifactView{}, err
 	}
-	for _, a := range all {
-		if a.Ref.NodeID != nodeID || (kind != "" && string(a.Ref.Kind) != kind) {
+	var found *store.ArtifactRow
+	for i := range all {
+		if all[i].Ref.NodeID != nodeID || (kind != "" && string(all[i].Ref.Kind) != kind) {
 			continue
 		}
-		return artifactViewOf(a), nil
+		found = &all[i] // 台账型按 entry_no 升序返回，循环覆盖即取最新一条
 	}
-	return ArtifactView{}, wrapNotFound(nil, "该节点没有指定材料")
+	if found == nil {
+		return ArtifactView{}, wrapNotFound(nil, "该节点没有指定材料")
+	}
+	return artifactViewOf(*found), nil
 }
 
 // artifactViewOf 把材料行投影为视图：inline 带正文；外部 provider 带 URL 与提交时快照。
 func artifactViewOf(a store.ArtifactRow) ArtifactView {
 	av := ArtifactView{
-		Kind: string(a.Ref.Kind), Provider: string(a.Ref.Provider),
+		ID: a.ID, Kind: string(a.Ref.Kind), Provider: string(a.Ref.Provider),
 		URL: a.Ref.URL, ExternalID: a.Ref.ExternalID, Title: a.Ref.Title,
-		Summary: a.Ref.Summary, Content: a.Ref.Content,
+		Summary: a.Ref.Summary, Content: a.Ref.Content, EntryNo: a.EntryNo,
 		NodeID: a.Ref.NodeID, SubmittedBy: a.Ref.SubmittedBy,
 		ExternalPath: a.ExternalPath,
 	}
@@ -870,6 +874,7 @@ type ArtifactVersionView struct {
 
 // ArtifactView 材料投影：引用元数据，inline 附带内容；snapshot 为提交时点固化的快照（M3）。
 type ArtifactView struct {
+	ID          string         `json:"id,omitempty"`
 	Kind        string         `json:"kind"`
 	Provider    string         `json:"provider"`
 	URL         string         `json:"url,omitempty"`
@@ -880,6 +885,8 @@ type ArtifactView struct {
 	NodeID      string         `json:"nodeId"`
 	SubmittedBy string         `json:"submittedBy"`
 	Snapshot    map[string]any `json:"snapshot,omitempty"`
+	// EntryNo 是台账型材料（如会议纪要）在同 (节点, 类型) 内的序号；单份类型恒为 1。
+	EntryNo int `json:"entryNo,omitempty"`
 	// ExternalPath 是材料在外部系统里的可读路径（面包屑），控制台直接展示：
 	//   outline → "CHK-IT1 / 竞品调研 / 报告 v2 · research_report · v2"
 	//   git/svn → "chalkline/CHK-IT1/竞品调研/research_report.md"

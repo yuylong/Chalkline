@@ -29,7 +29,7 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_get_product` | 产品详情：模块树、产品文档、默认工作流 |
 | `chalkline_list_iterations` | 迭代列表，可按产品与状态过滤 |
 | `chalkline_get_iteration` | 迭代详情：当前节点、provider 绑定、**材料清单（inline 含正文）与审批时间线（含驳回理由）** |
-| `chalkline_get_artifact` | 读取某节点当前生效的材料：inline 返回正文，外部 provider 返回 URL 与提交时快照；均含 `summary`（纯文本摘要，≤300 字） |
+| `chalkline_get_artifact` | 读取某节点当前生效的材料：inline 返回正文，外部 provider 返回 URL 与提交时快照；均含 `summary`（纯文本摘要，≤300 字）。台账型材料（如 `meeting_minutes`）有多份时返回最新一条，全量清单见 `get_task` / `get_iteration` 的 `artifacts`（带 `entryNo`） |
 | `chalkline_list_tasks` | 任务列表，可按迭代、模块、负责人、状态过滤 |
 | `chalkline_get_task` | 任务详情：子树、关联模块、工作流节点状态、材料、审批、流程记录票（`ticket`） |
 | `chalkline_get_next_action` | **当前工作项下一步与阻塞原因** |
@@ -130,7 +130,7 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `TASK_NOT_DELETABLE` | 409 | 正式任务不可删除；终止走中止流程（`request_task_cancel` → 审批） |
 | `CANCEL_REQUEST_PENDING` | 409 | 该任务已有待审批的中止请求 |
 | `ARTIFACT_MISSING` | 422 | 提交时缺必需材料 |
-| `INVALID_ARTIFACT_REF` | 422 | 材料引用格式非法，或 provider 与 kind 不匹配 |
+| `INVALID_ARTIFACT_REF` | 422 | 材料引用格式非法、类型未在注册表内，或 provider 与 kind 不匹配 |
 | `LLM_NOT_CONFIGURED` | 503 | 平台 BYOK 大模型未配置（AI 摘要 / AI 预评审不可用），需管理员先配置 |
 | `LLM_CALL_FAILED` | 502 | 大模型调用失败（上游错误，`message` 含原因） |
 | `INTEGRATION_UNAVAILABLE` | 503 | 模板要求外部校验，但对应适配器未连通 |
@@ -165,6 +165,6 @@ Agent: chalkline_get_next_action(taskId=tsk_7f3a)
 - 写接口幂等：`submit_step` 重复提交同一节点返回当前状态而非报错。
 - **材料摘要**：`submit_step` / `attach_artifact` 的 `summary` 由调用方（本地 Agent）自行生成后直接上传；若传 `generateSummary=true`，平台会为**未带 summary 的 inline 材料**调用 BYOK 模型生成摘要（已有摘要不被覆盖，模型不可用时降级为无摘要、不阻断提交）。
 - **AI 预评审**：`chalkline_generate_pre_review` 由平台模型生成 `pre_review` 报告并挂为 inline 材料；它是材料不是审批（不计入 approvals、不改变节点状态）。模型未配置时返回 `503 LLM_NOT_CONFIGURED`。
-- `awaiting_review` 期间可补挂材料；替换已进入评审的材料会重置该节点的审批收集，语义见 [workflow.md](workflow.md)「材料变更」。
+- `awaiting_review` 期间可补挂材料；替换已进入评审的材料会重置该节点的审批收集，语义见 [workflow.md](workflow.md)「材料变更」。**台账型材料**（`meeting_minutes` 等 `ArtifactKind.Multi()` 类型）同一节点可追加多份：`submit_step` / `attach_artifact` 只追加、不覆盖，也不作废审批；完全相同条目重复提交幂等忽略。
 - 时间字段 ISO 8601 UTC。
 - 工具名与参数一旦发布不得重命名，破坏性变更通过新工具名提供。

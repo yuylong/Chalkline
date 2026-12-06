@@ -6,8 +6,9 @@ import LdapConfig from '../ldap/Config'
 import LlmConfig from '../llm/Config'
 import SmtpConfig from '../smtp/Config'
 import WebhookList from '../webhooks/List'
+import ArtifactKindList from '../kinds/List'
 
-const TAB_KEYS = ['smtp', 'ldap', 'llm', 'webhooks'] as const
+const TAB_KEYS = ['smtp', 'ldap', 'llm', 'webhooks', 'kinds'] as const
 
 export default function SystemConfig() {
   const navigate = useNavigate()
@@ -28,6 +29,7 @@ export default function SystemConfig() {
           { key: 'ldap', label: 'LDAP 认证', children: <LdapConfig /> },
           { key: 'llm', label: '大模型配置', children: <LlmConfig /> },
           { key: 'webhooks', label: 'Webhook 订阅', children: <WebhookList /> },
+          { key: 'kinds', label: '材料类型', children: <ArtifactKindList /> },
         ]}
       />
     </div>
