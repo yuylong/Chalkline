@@ -178,6 +178,7 @@ export default function ProviderConfigs() {
         <Table<ProviderEndpointView>
           rowKey="id"
           loading={epPending}
+          scroll={{ x: 'max-content' }}
           dataSource={filtered}
           pagination={false}
           locale={{ emptyText: '暂无服务器（添加后，选择 provider 的地方会出现下拉建议）' }}

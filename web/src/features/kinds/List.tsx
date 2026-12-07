@@ -170,6 +170,7 @@ export default function ArtifactKindList() {
         </Space>
         <Table<ArtifactKindView>
           rowKey="key"
+          scroll={{ x: 'max-content' }}
           size="small"
           loading={query.isPending}
           dataSource={items}

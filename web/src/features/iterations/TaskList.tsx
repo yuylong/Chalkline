@@ -2,6 +2,7 @@
 // 归组规则（taskLanes.ts）。只展示有任务的阶段，避免空泳道占满整页。
 import { Empty, List, Skeleton, Space, Tag, Typography } from 'antd'
 import { useNavigate } from 'react-router'
+import { useIsMobile } from '../../shared/responsive'
 import { memberNameOf, priorityMeta, taskKindMeta } from '../../shared/status'
 import type { InstanceView, TaskView } from '../../shared/types'
 import { groupTasksByLane, orderedLanes } from './taskLanes'
@@ -16,6 +17,8 @@ interface TaskListProps {
 
 export default function TaskList({ tasks, workflows, memberNames, loading }: TaskListProps) {
   const navigate = useNavigate()
+  // 窄屏不展示负责人（固定 132px 会把标题挤成省略号），标题优先可读。
+  const isMobile = useIsMobile()
 
   if (loading) return <Skeleton active paragraph={{ rows: 6 }} />
   if (tasks.length === 0) {
@@ -75,12 +78,14 @@ export default function TaskList({ tasks, workflows, memberNames, loading }: Tas
                     >
                       {priorityMeta[t.priority]?.label ?? t.priority}
                     </Tag>
-                    <Typography.Text
-                      type="secondary"
-                      style={{ fontSize: 12, flex: '0 0 auto', width: 132, textAlign: 'right' }}
-                    >
-                      {t.assigneeId ? memberNameOf(memberNames, t.assigneeId) : '未指派'}
-                    </Typography.Text>
+                    {!isMobile && (
+                      <Typography.Text
+                        type="secondary"
+                        style={{ fontSize: 12, flex: '0 0 auto', width: 132, textAlign: 'right' }}
+                      >
+                        {t.assigneeId ? memberNameOf(memberNames, t.assigneeId) : '未指派'}
+                      </Typography.Text>
+                    )}
                   </div>
                 </List.Item>
               )}

@@ -1,9 +1,10 @@
 // 审计留痕检索（M3）：admin 全局检索；产品内检索走 /products/{id}/audit-logs
 //（本页提供 productId 过滤，后端按产品归属过滤行）。
 import { useQuery } from '@tanstack/react-query'
-import { Button, Card, DatePicker, Form, Input, Select, Space, Table, Tag, Typography } from 'antd'
+import { Button, Card, DatePicker, Form, Input, Select, Table, Tag, Typography } from 'antd'
 import { useState } from 'react'
 import { apiGet } from '../../shared/api'
+import { useIsMobile } from '../../shared/responsive'
 import { fmtTime } from '../../shared/status'
 import { ApiErrorBanner } from '../../shared/ui'
 import type { AuditListResult, AuditLogView } from '../../shared/types'
@@ -25,6 +26,9 @@ export default function AuditList() {
   const [query, setQuery] = useState<Record<string, string>>({})
   const [range, setRange] = useState<[string, string] | undefined>(undefined)
   const [page, setPage] = useState(1)
+  // 窄屏筛选控件逐行铺满：固定宽度会撑破卡片并让整页横向滚动。
+  const isMobile = useIsMobile()
+  const rowStyle = isMobile ? { width: '100%', marginInlineEnd: 0 } : undefined
 
   const { data, isPending, isError, error } = useQuery({
     queryKey: ['audit', query, range, page],
@@ -61,36 +65,34 @@ export default function AuditList() {
           setPage(1)
         }}
       >
-        <Space wrap>
-          <Form.Item name="actorId">
-            <Input placeholder="操作者 ID（如 usr_x / system）" style={{ width: 200 }} allowClear />
-          </Form.Item>
-          <Form.Item name="action">
-            <Input placeholder="动作（如 gate.review）" style={{ width: 170 }} allowClear />
-          </Form.Item>
-          <Form.Item name="subjectType">
-            <Select
-              placeholder="主体类型"
-              style={{ width: 130 }}
-              allowClear
-              options={SUBJECT_TYPES.map((t) => ({ value: t, label: t }))}
-            />
-          </Form.Item>
-          <Form.Item name="subjectId">
-            <Input placeholder="主体 ID" style={{ width: 180 }} allowClear />
-          </Form.Item>
-          <Form.Item name="productId">
-            <Input placeholder="产品 ID（按产品过滤）" style={{ width: 200 }} allowClear />
-          </Form.Item>
-          <Form.Item name="range">
-            <DatePicker.RangePicker showTime style={{ width: 340 }} />
-          </Form.Item>
-          <Form.Item>
-            <Button type="primary" htmlType="submit">
-              检索
-            </Button>
-          </Form.Item>
-        </Space>
+        <Form.Item name="actorId" style={rowStyle}>
+          <Input placeholder="操作者 ID（如 usr_x / system）" style={{ width: isMobile ? '100%' : 200 }} allowClear />
+        </Form.Item>
+        <Form.Item name="action" style={rowStyle}>
+          <Input placeholder="动作（如 gate.review）" style={{ width: isMobile ? '100%' : 170 }} allowClear />
+        </Form.Item>
+        <Form.Item name="subjectType" style={rowStyle}>
+          <Select
+            placeholder="主体类型"
+            style={{ width: isMobile ? '100%' : 130 }}
+            allowClear
+            options={SUBJECT_TYPES.map((t) => ({ value: t, label: t }))}
+          />
+        </Form.Item>
+        <Form.Item name="subjectId" style={rowStyle}>
+          <Input placeholder="主体 ID" style={{ width: isMobile ? '100%' : 180 }} allowClear />
+        </Form.Item>
+        <Form.Item name="productId" style={rowStyle}>
+          <Input placeholder="产品 ID（按产品过滤）" style={{ width: isMobile ? '100%' : 200 }} allowClear />
+        </Form.Item>
+        <Form.Item name="range" style={rowStyle}>
+          <DatePicker.RangePicker showTime style={{ width: isMobile ? '100%' : 340 }} />
+        </Form.Item>
+        <Form.Item style={rowStyle}>
+          <Button type="primary" htmlType="submit">
+            检索
+          </Button>
+        </Form.Item>
       </Form>
 
       {isError ? (
@@ -99,6 +101,7 @@ export default function AuditList() {
         <Table<AuditLogView>
           rowKey="id"
           loading={isPending}
+          scroll={{ x: 'max-content' }}
           dataSource={data?.items ?? []}
           pagination={{
             current: page,

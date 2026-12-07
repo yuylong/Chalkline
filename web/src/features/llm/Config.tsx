@@ -270,7 +270,7 @@ export default function LlmConfig() {
               {(fields, { add, remove }) => (
                 <Space direction="vertical" size={6} style={{ width: '100%' }}>
                   {fields.map((field) => (
-                    <Space key={field.key} size={6} align="baseline">
+                    <Space key={field.key} size={6} align="baseline" wrap>
                       <Form.Item {...field} name={[field.name, 'name']} style={{ marginBottom: 0 }}>
                         <Input placeholder="X-Org-Id" style={{ width: 180 }} />
                       </Form.Item>

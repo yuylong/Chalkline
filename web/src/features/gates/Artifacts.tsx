@@ -100,7 +100,7 @@ function ArtifactDetailModal({
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
           <Descriptions
             size="small"
-            column={2}
+            column={{ xs: 1, sm: 1, md: 2 }}
             items={[
               {
                 key: 'kind',

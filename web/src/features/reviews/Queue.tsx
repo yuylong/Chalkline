@@ -33,6 +33,7 @@ export default function ReviewQueue() {
         <Table<PendingReviewView>
           rowKey={(r) => `${r.workItemType}-${r.workItemId}-${r.nodeId}`}
           loading={isPending}
+          scroll={{ x: 'max-content' }}
           dataSource={data?.items ?? []}
           pagination={false}
           locale={{ emptyText: '暂无待审批事项' }}

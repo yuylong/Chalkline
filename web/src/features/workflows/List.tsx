@@ -140,6 +140,7 @@ export default function WorkflowList() {
         <Table<WorkflowView>
           rowKey="id"
           loading={isPending}
+          scroll={{ x: 'max-content' }}
           dataSource={data?.items ?? []}
           pagination={false}
           columns={[

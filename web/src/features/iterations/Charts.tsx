@@ -112,7 +112,7 @@ export default function IterationCharts({ tasks, workflows, members, startsOn, e
   const burndown = buildBurndown(tasks, workflows, startsOn, endsOn)
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
       <div style={{ background: '#fff', padding: 12, border: '1px solid #f0f0f0', borderRadius: 8 }}>
         <h4 style={{ margin: '4px 0 12px' }}>燃尽图（剩余任务数 · 理想线）</h4>
         {burndown.length === 0 ? (

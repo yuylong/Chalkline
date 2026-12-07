@@ -334,7 +334,7 @@ export default function ProductDetail() {
         </Typography.Title>
         <Descriptions
           size="small"
-          column={2}
+          column={{ xs: 1, sm: 1, md: 2 }}
           items={[
             { key: 'status', label: '状态', children: p.status === 'active' ? '活跃' : '已归档' },
             { key: 'desc', label: '描述', children: p.description || '—' },
@@ -365,6 +365,7 @@ export default function ProductDetail() {
         ) : (
           <Table<IterationView>
             rowKey="id"
+            scroll={{ x: 'max-content' }}
             size="small"
             loading={iterations.isPending}
             pagination={false}
@@ -432,6 +433,7 @@ export default function ProductDetail() {
       >
         <Table<MemberView>
           rowKey="userId"
+          scroll={{ x: 'max-content' }}
           size="small"
           pagination={false}
           dataSource={p.members}

@@ -1,0 +1,67 @@
+/* 全局基线（Ant Design 5 不注入 CSS reset）。
+   1. 去掉浏览器默认的 body 外边距与滚动条白边；
+   2. 移动端（≤767.98px，与 antd `md` 对齐）修正几个组件内部类：
+      卡片头换行、抽屉宽度上限、固定宽控件收窄、横向 Space 换行。 */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  /* height:100% 供抽屉等按百分比取高度的浮层使用（与 antd 官方 reset 对齐） */
+  height: 100%;
+  min-height: 100%;
+}
+
+body {
+  background: #f6f7f9;
+  /* iOS 横竖屏切换时阻止字号自动放大 */
+  -webkit-text-size-adjust: 100%;
+}
+
+/* 长串（URL、ID、JSON 载荷）不把容器撑宽 */
+.chalkline-md {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767.98px) {
+  /* 卡片头：长标题与右侧操作（切换器 / 按钮）并排会互相挤压。
+     标题占满一行、操作换到下一行；标题允许折行，不再以省略号截断。 */
+  .ant-card .ant-card-head .ant-card-head-wrapper {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: 8px;
+  }
+
+  .ant-card .ant-card-head .ant-card-head-title {
+    flex: 1 1 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+
+  .ant-card > .ant-card-body {
+    padding: 16px 12px;
+  }
+
+  /* 抽屉在组件里按 PC 宽度设置（如 480），窄屏以视口为上限 */
+  .ant-drawer .ant-drawer-content-wrapper {
+    max-width: 100vw;
+  }
+
+  /* 日期区间等固定宽控件收窄到容器宽度 */
+  .ant-picker-range {
+    max-width: 100%;
+  }
+
+  /* 横向 Space 放不下时换行（工具条、按钮组、标签行）；
+     max-width 让 shrink-to-fit 的 inline-flex 不撑破容器（如内联表单里的筛选条）。 */
+  .ant-space:not(.ant-space-vertical) {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}

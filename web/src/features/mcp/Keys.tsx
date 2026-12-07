@@ -114,6 +114,7 @@ export default function McpKeys() {
           <Table<PATView>
             rowKey="id"
             loading={isPending}
+            scroll={{ x: 'max-content' }}
             dataSource={data?.items ?? []}
             pagination={false}
             columns={[

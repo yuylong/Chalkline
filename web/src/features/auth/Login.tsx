@@ -36,9 +36,10 @@ export default function Login() {
         alignItems: 'center',
         justifyContent: 'center',
         background: '#f6f7f9',
+        padding: 16,
       }}
     >
-      <Card style={{ width: 380 }}>
+      <Card style={{ width: '100%', maxWidth: 380 }}>
         <Typography.Title level={3} style={{ marginBottom: 4 }}>
           Chalk<span style={{ color: '#c2410c' }}>line</span> 墨线
         </Typography.Title>

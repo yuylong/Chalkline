@@ -1,13 +1,15 @@
 // 登录后布局：侧边导航（当前迭代/审批 ｜ 产品/审计/MCP 接入 ｜ 流程配置 ｜ 系统与集成）
 // + 用户名下拉（个人属性 / 修改密码 / 登出）。配置类按角色分组可见。
+// 窄屏（<768px）侧边栏收进抽屉，由头部菜单按钮打开，避免 200px 固定侧栏挤占手机屏宽。
 // M3：订阅 SSE 事件流，事件到达即失效相关缓存（轮询仍兜底）。
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Avatar, Badge, Dropdown, Layout as AntLayout, Menu, Typography } from 'antd'
+import { Avatar, Badge, Button, Drawer, Dropdown, Layout as AntLayout, Menu, Typography } from 'antd'
 import type { MenuProps } from 'antd'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { apiGet, apiLogout, refreshSession } from '../shared/api'
 import { openEventStream } from '../shared/events'
+import { useIsMobile } from '../shared/responsive'
 import { userLabel } from '../shared/status'
 import type { ListEnvelope, PendingReviewView, WhoamiView } from '../shared/types'
 
@@ -17,6 +19,8 @@ export default function Layout() {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
+  const isMobile = useIsMobile()
+  const [navOpen, setNavOpen] = useState(false)
 
   const { data: whoami } = useQuery({
     queryKey: ['whoami'],
@@ -157,50 +161,109 @@ export default function Layout() {
     },
   }
 
+  // 路由变化后收起窄屏抽屉（菜单点击已处理，这里兜住浏览器前进/后退）。
+  useEffect(() => {
+    setNavOpen(false)
+  }, [location.pathname])
+
+  const brand = (
+    <div style={{ padding: '20px 16px 12px' }}>
+      <Typography.Title level={4} style={{ margin: 0 }}>
+        Chalk<span style={{ color: '#c2410c' }}>line</span>
+      </Typography.Title>
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        墨线 · 规格驱动协作
+      </Typography.Text>
+    </div>
+  )
+
   return (
     <AntLayout style={{ minHeight: '100vh' }}>
-      <AntLayout.Sider theme="light" width={200}>
-        <div style={{ padding: '20px 16px 12px' }}>
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            Chalk<span style={{ color: '#c2410c' }}>line</span>
-          </Typography.Title>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            墨线 · 规格驱动协作
-          </Typography.Text>
-        </div>
-        <Menu
-          mode="inline"
-          selectedKeys={[selected]}
-          items={menuItems}
-          onClick={({ key }) => navigate(key)}
-        />
-      </AntLayout.Sider>
+      {!isMobile && (
+        <AntLayout.Sider theme="light" width={200}>
+          {brand}
+          <Menu
+            mode="inline"
+            selectedKeys={[selected]}
+            items={menuItems}
+            onClick={({ key }) => navigate(key)}
+          />
+        </AntLayout.Sider>
+      )}
       <AntLayout>
         <AntLayout.Header
           style={{
             background: '#fff',
             display: 'flex',
-            justifyContent: 'flex-end',
             alignItems: 'center',
-            paddingInline: 24,
+            gap: 8,
+            paddingInline: isMobile ? 12 : 24,
             borderBottom: '1px solid #f0f0f0',
           }}
         >
+          {isMobile && (
+            <>
+              <Button
+                type="text"
+                aria-label="打开导航菜单"
+                onClick={() => setNavOpen(true)}
+                style={{ fontSize: 18, paddingInline: 6 }}
+              >
+                ☰
+              </Button>
+              <Typography.Text strong>Chalk<span style={{ color: '#c2410c' }}>line</span></Typography.Text>
+            </>
+          )}
+          <div style={{ flex: 1 }} />
           <Dropdown menu={accountMenu} trigger={['click']}>
             <span style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
               <Avatar style={{ background: '#c2410c' }}>
                 {(whoami?.user.displayName || whoami?.user.username || '?').slice(0, 1)}
               </Avatar>
-              <Typography.Text>
-                {whoami ? userLabel(whoami.user) : '…'}
-              </Typography.Text>
+              {!isMobile && (
+                <Typography.Text>
+                  {whoami ? userLabel(whoami.user) : '…'}
+                </Typography.Text>
+              )}
             </span>
           </Dropdown>
         </AntLayout.Header>
-        <AntLayout.Content style={{ padding: 16, background: '#f6f7f9' }}>
+        <AntLayout.Content style={{ padding: isMobile ? 12 : 16, background: '#f6f7f9' }}>
           <Outlet />
         </AntLayout.Content>
       </AntLayout>
+      {isMobile && (
+        <Drawer
+          open={navOpen}
+          onClose={() => setNavOpen(false)}
+          placement="left"
+          width={248}
+          closable={false}
+          styles={{ body: { padding: 0 } }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>{brand}</div>
+            <Button
+              type="text"
+              aria-label="关闭导航菜单"
+              onClick={() => setNavOpen(false)}
+              style={{ margin: '12px 8px 0 0' }}
+            >
+              ✕
+            </Button>
+          </div>
+          <Menu
+            mode="inline"
+            selectedKeys={[selected]}
+            items={menuItems}
+            onClick={({ key }) => {
+              setNavOpen(false)
+              navigate(key)
+            }}
+            style={{ borderInlineEnd: 'none' }}
+          />
+        </Drawer>
+      )}
     </AntLayout>
   )
 }

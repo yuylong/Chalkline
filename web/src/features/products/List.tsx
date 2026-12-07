@@ -92,7 +92,7 @@ export default function ProductList() {
       </div>
 
       {overview && (
-        <Space size="large" style={{ marginBottom: 16, background: '#fff', padding: '12px 24px', borderRadius: 8 }}>
+        <Space wrap size={[32, 12]} style={{ marginBottom: 16, background: '#fff', padding: '12px 16px', borderRadius: 8 }}>
           <Statistic title="可见产品" value={overview.products} />
           <Statistic title="进行中迭代" value={overview.activeIterations} />
           <Statistic title="未完结任务" value={overview.openTasks} />
@@ -134,6 +134,7 @@ export default function ProductList() {
       <Table<ProductView>
         rowKey="id"
         loading={isPending}
+        scroll={{ x: 'max-content' }}
         dataSource={data?.items ?? []}
         pagination={{
           current: page,

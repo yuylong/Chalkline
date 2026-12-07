@@ -158,6 +158,7 @@ export default function MyCredentials() {
         <Table<UserCredentialView>
           rowKey={(r) => `${r.provider}|${r.baseUrl ?? ''}`}
           loading={isPending}
+          scroll={{ x: 'max-content' }}
           dataSource={data?.items ?? []}
           pagination={false}
           locale={{ emptyText: '暂无个人凭据（外部提交将以公共凭据出站）' }}

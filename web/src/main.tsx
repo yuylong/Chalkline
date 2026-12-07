@@ -8,6 +8,7 @@ import 'dayjs/locale/zh-cn'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import AppRoutes from './app/routes'
+import './index.css'
 
 dayjs.locale('zh-cn')
 

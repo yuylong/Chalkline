@@ -123,6 +123,7 @@ export default function UserList() {
         <Table<UserView>
           rowKey="id"
           loading={isPending}
+          scroll={{ x: 'max-content' }}
           dataSource={data?.items ?? []}
           pagination={false}
           columns={[

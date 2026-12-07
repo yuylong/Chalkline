@@ -87,6 +87,7 @@ export default function WebhookList() {
       ) : (
         <Table<WebhookView>
           rowKey="id"
+          scroll={{ x: 'max-content' }}
           loading={isPending}
           dataSource={data?.items ?? []}
           pagination={false}

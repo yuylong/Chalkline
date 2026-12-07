@@ -276,7 +276,7 @@ export default function TaskDetailPage() {
           </Space>
           <Descriptions
             size="small"
-            column={3}
+            column={{ xs: 1, sm: 1, md: 2, lg: 3 }}
             items={[
               {
                 key: 'kind',
