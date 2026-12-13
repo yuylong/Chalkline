@@ -871,11 +871,9 @@ export function ArtifactSubmitForm({
                     >
                       暂存
                     </Button>
-                    {fields.length > 1 && (
-                      <Button size="small" type="text" danger onClick={() => remove(field.name)}>
-                        移除
-                      </Button>
-                    )}
+                    <Button size="small" type="text" danger onClick={() => remove(field.name)}>
+                      移除
+                    </Button>
                   </Space>
                 }
                 style={{ marginBottom: 8 }}
@@ -887,6 +885,14 @@ export function ArtifactSubmitForm({
                 />
               </Card>
             ))}
+            {fields.length === 0 && (
+              <Typography.Text
+                type="secondary"
+                style={{ display: 'block', marginBottom: 8, fontSize: 12 }}
+              >
+                未附加材料：门禁未要求材料的节点可直接提交；要求材料的节点请先添加。
+              </Typography.Text>
+            )}
             <Button type="dashed" onClick={() => add({ provider: 'inline' })} block>
               + 添加材料
             </Button>
