@@ -26,6 +26,8 @@ func (h *handlers) getPreferences(w http.ResponseWriter, r *http.Request) {
 type updatePreferencesReq struct {
 	IterationNodeView *string `json:"iterationNodeView"`
 	IterationTaskView *string `json:"iterationTaskView"`
+	TaskNodeView      *string `json:"taskNodeView"`
+	TaskSubtaskView   *string `json:"taskSubtaskView"`
 }
 
 func (h *handlers) patchPreferences(w http.ResponseWriter, r *http.Request) {
@@ -42,6 +44,8 @@ func (h *handlers) patchPreferences(w http.ResponseWriter, r *http.Request) {
 	view, err := h.svc().UpdateUserPreferences(r.Context(), actor, app.UserPreferencesInput{
 		IterationNodeView: req.IterationNodeView,
 		IterationTaskView: req.IterationTaskView,
+		TaskNodeView:      req.TaskNodeView,
+		TaskSubtaskView:   req.TaskSubtaskView,
 	})
 	if err != nil {
 		writeAppError(w, err)

@@ -9,6 +9,8 @@ import type { DisplayMode, UserPreferencesPatch, UserPreferencesView } from './t
 export const DEFAULT_PREFERENCES: UserPreferencesView = {
   iterationNodeView: 'card',
   iterationTaskView: 'list',
+  taskNodeView: 'card',
+  taskSubtaskView: 'list',
 }
 
 /** Segmented 选项：卡片 / 纵向列表。 */

@@ -443,11 +443,13 @@ func TestCurrentIterationEndpoints(t *testing.T) {
 	}
 }
 
-// TestPreferencesEndpoints 验证个人界面偏好端点：未保存读默认值（阶段卡片 / 任务列表）、PATCH 只改传入字段。
+// TestPreferencesEndpoints 验证个人界面偏好端点：未保存读默认值（阶段/节点卡片、任务/子任务列表）、PATCH 只改传入字段。
 func TestPreferencesEndpoints(t *testing.T) {
 	prefs := app.UserPreferencesView{
 		IterationNodeView: app.DisplayCard,
 		IterationTaskView: app.DisplayList,
+		TaskNodeView:      app.DisplayCard,
+		TaskSubtaskView:   app.DisplayList,
 	}
 	var lastInput app.UserPreferencesInput
 
@@ -463,6 +465,12 @@ func TestPreferencesEndpoints(t *testing.T) {
 				if in.IterationTaskView != nil {
 					prefs.IterationTaskView = *in.IterationTaskView
 				}
+				if in.TaskNodeView != nil {
+					prefs.TaskNodeView = *in.TaskNodeView
+				}
+				if in.TaskSubtaskView != nil {
+					prefs.TaskSubtaskView = *in.TaskSubtaskView
+				}
 				return prefs, nil
 			},
 		}
@@ -477,19 +485,27 @@ func TestPreferencesEndpoints(t *testing.T) {
 	}
 
 	rec := call(http.MethodGet, "/api/v1/preferences", "")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"iterationNodeView":"card"`) {
-		t.Fatalf("默认偏好应为卡片节点 + 列表任务，实际 %d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"iterationNodeView":"card"`) ||
+		!strings.Contains(rec.Body.String(), `"taskSubtaskView":"list"`) {
+		t.Fatalf("默认偏好应为卡片节点 + 列表任务/子任务，实际 %d %s", rec.Code, rec.Body.String())
 	}
 
-	rec = call(http.MethodPatch, "/api/v1/preferences", `{"iterationNodeView":"list"}`)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"iterationNodeView":"list"`) {
+	rec = call(http.MethodPatch, "/api/v1/preferences", `{"iterationNodeView":"list","taskNodeView":"list"}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"iterationNodeView":"list"`) ||
+		!strings.Contains(rec.Body.String(), `"taskNodeView":"list"`) {
 		t.Fatalf("PATCH 应返回更新后的偏好，实际 %d %s", rec.Code, rec.Body.String())
 	}
 	if lastInput.IterationTaskView != nil {
 		t.Fatalf("未传入的字段应保持 nil，实际 %v", *lastInput.IterationTaskView)
 	}
+	if lastInput.TaskSubtaskView != nil {
+		t.Fatalf("未传入的字段应保持 nil，实际 %v", *lastInput.TaskSubtaskView)
+	}
 	if lastInput.IterationNodeView == nil || *lastInput.IterationNodeView != app.DisplayList {
 		t.Fatalf("iterationNodeView 应透传 list")
+	}
+	if lastInput.TaskNodeView == nil || *lastInput.TaskNodeView != app.DisplayList {
+		t.Fatalf("taskNodeView 应透传 list")
 	}
 }
 

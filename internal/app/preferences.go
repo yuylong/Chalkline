@@ -20,12 +20,16 @@ const (
 type UserPreferencesView struct {
 	IterationNodeView string `json:"iterationNodeView"`
 	IterationTaskView string `json:"iterationTaskView"`
+	TaskNodeView      string `json:"taskNodeView"`
+	TaskSubtaskView   string `json:"taskSubtaskView"`
 }
 
 // UserPreferencesInput 是增量更新入参：nil 表示该字段保持不变。
 type UserPreferencesInput struct {
 	IterationNodeView *string
 	IterationTaskView *string
+	TaskNodeView      *string
+	TaskSubtaskView   *string
 }
 
 func validDisplayMode(mode string) bool {
@@ -43,7 +47,8 @@ func (s *Service) GetUserPreferences(ctx context.Context, actor Actor) (UserPref
 
 // UpdateUserPreferences 增量更新个人界面偏好；未传字段保持库内现值。
 func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in UserPreferencesInput) (UserPreferencesView, error) {
-	if in.IterationNodeView == nil && in.IterationTaskView == nil {
+	if in.IterationNodeView == nil && in.IterationTaskView == nil &&
+		in.TaskNodeView == nil && in.TaskSubtaskView == nil {
 		return s.GetUserPreferences(ctx, actor)
 	}
 	var out UserPreferencesView
@@ -58,11 +63,23 @@ func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in Use
 		if in.IterationTaskView != nil {
 			prefs.IterationTaskView = *in.IterationTaskView
 		}
+		if in.TaskNodeView != nil {
+			prefs.TaskNodeView = *in.TaskNodeView
+		}
+		if in.TaskSubtaskView != nil {
+			prefs.TaskSubtaskView = *in.TaskSubtaskView
+		}
 		if !validDisplayMode(prefs.IterationNodeView) {
 			return Invalid("iterationNodeView 展示形式 %q 非法（支持 card / list）", prefs.IterationNodeView)
 		}
 		if !validDisplayMode(prefs.IterationTaskView) {
 			return Invalid("iterationTaskView 展示形式 %q 非法（支持 card / list）", prefs.IterationTaskView)
+		}
+		if !validDisplayMode(prefs.TaskNodeView) {
+			return Invalid("taskNodeView 展示形式 %q 非法（支持 card / list）", prefs.TaskNodeView)
+		}
+		if !validDisplayMode(prefs.TaskSubtaskView) {
+			return Invalid("taskSubtaskView 展示形式 %q 非法（支持 card / list）", prefs.TaskSubtaskView)
 		}
 		if err := store.UpsertUserPreferences(ctx, q, actor.UserID, prefs); err != nil {
 			return err
@@ -71,6 +88,8 @@ func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in Use
 			map[string]any{
 				"iterationNodeView": prefs.IterationNodeView,
 				"iterationTaskView": prefs.IterationTaskView,
+				"taskNodeView":      prefs.TaskNodeView,
+				"taskSubtaskView":   prefs.TaskSubtaskView,
 			}); err != nil {
 			return err
 		}
@@ -84,5 +103,7 @@ func toUserPreferencesView(prefs store.UserPreferences) UserPreferencesView {
 	return UserPreferencesView{
 		IterationNodeView: prefs.IterationNodeView,
 		IterationTaskView: prefs.IterationTaskView,
+		TaskNodeView:      prefs.TaskNodeView,
+		TaskSubtaskView:   prefs.TaskSubtaskView,
 	}
 }

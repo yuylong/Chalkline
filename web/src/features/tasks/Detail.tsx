@@ -1,5 +1,5 @@
-// 任务详情：基本信息、节点状态与操作（start/submit/review/attach）、材料、
-// 审批时间线、子任务树 + 拆解表单。所有写操作以响应为准，失败即提示。
+// 任务详情：基本信息、流程节点（卡片 / 列表）、当前节点操作（材料提交与补挂
+// 走弹窗）、成果物列表、子任务（树形列表 / 卡片）。所有写操作以响应为准，失败即提示。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
@@ -7,11 +7,15 @@ import {
   Button,
   Card,
   Descriptions,
+  Empty,
   Form,
   Input,
+  List,
   Modal,
   Popconfirm,
+  Segmented,
   Select,
+  Skeleton,
   Space,
   Tag,
   Timeline,
@@ -21,6 +25,7 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../../shared/api'
 import { Markdown } from '../../shared/markdown'
+import { DISPLAY_MODE_OPTIONS, useUserPreferences } from '../../shared/preferences'
 import {
   ACTIONABLE_STATUSES,
   fmtTime,
@@ -40,6 +45,7 @@ import type {
   Blocker,
   CancelRequestView,
   CreateTaskInput,
+  DisplayMode,
   ListEnvelope,
   MemberView,
   NextActionReport,
@@ -56,6 +62,9 @@ export default function TaskDetailPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { message } = App.useApp()
+  const { prefs, loading: prefsLoading, update } = useUserPreferences()
+  // 材料弹窗：同一时刻只开一个（submit：录入并提交；attach：补挂 / 追加）。
+  const [material, setMaterial] = useState<{ nodeId: string; mode: 'submit' | 'attach' } | null>(null)
 
   const taskQuery = useQuery({
     queryKey: ['task', id],
@@ -201,9 +210,16 @@ export default function TaskDetailPage() {
   const t = taskQuery.data
 
   const nodes = t.workflow?.nodes ?? []
+  const actionable = nodes.filter((n) => ACTIONABLE_STATUSES.has(n.status))
   const blockersOf = (nodeId: string): Blocker[] | undefined =>
     nextQuery.data?.nextActions.find((a) => a.nodeId === nodeId)?.blockers
   const approvals = t.workflow?.approvals
+  const nodeName = (nodeId: string) => nodes.find((n) => n.id === nodeId)?.name ?? nodeId
+  const materialNode = material ? nodes.find((n) => n.id === material.nodeId) : undefined
+  const closeMaterial = () => {
+    setMaterial(null)
+    invalidate()
+  }
   const assignee = t.assigneeId ? memberNameOf(memberNames, t.assigneeId) : '未指派'
   const cancelReq = t.cancelRequest
   const terminal = t.status === 'done' || t.status === 'cancelled'
@@ -382,86 +398,189 @@ export default function TaskDetailPage() {
         </Space>
       </Card>
 
-      <Card title="节点状态与操作">
+      <Card
+        title={
+          prefs.taskNodeView === 'list'
+            ? '流程节点（任务流 · 按模板顺序纵向排列）'
+            : '流程节点（任务流 · 并行节点并列展示）'
+        }
+        extra={
+          <Segmented
+            size="small"
+            disabled={prefsLoading}
+            value={prefs.taskNodeView}
+            onChange={(v) => update({ taskNodeView: v as DisplayMode })}
+            options={DISPLAY_MODE_OPTIONS}
+          />
+        }
+      >
+        {t.draft ? (
+          <Typography.Text type="secondary">
+            草稿未实例化任务流；转正后此处显示流程节点。
+          </Typography.Text>
+        ) : prefsLoading ? (
+          <Skeleton active paragraph={{ rows: 2 }} />
+        ) : nodes.length === 0 ? (
+          <Typography.Text type="secondary">未加载到任务流实例。</Typography.Text>
+        ) : prefs.taskNodeView === 'list' ? (
+          <List
+            size="small"
+            bordered
+            dataSource={nodes}
+            renderItem={(n) => {
+              const meta = nodeStatusMeta[n.status] ?? { label: n.status, color: 'default' }
+              const active = ACTIONABLE_STATUSES.has(n.status)
+              return (
+                <List.Item>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%' }}>
+                    <span style={{ flex: '1 1 auto', minWidth: 0, fontSize: 13, fontWeight: active ? 600 : 400 }}>
+                      {n.name}
+                    </span>
+                    <Tag color={meta.color} style={{ marginInlineEnd: 0 }}>
+                      {meta.label}
+                    </Tag>
+                    <Space size={16} style={{ flex: '0 0 auto', fontSize: 12, color: '#999' }}>
+                      {n.enteredAt && <span>进入 {fmtTime(n.enteredAt)}</span>}
+                      {n.completedAt && <span>完成 {fmtTime(n.completedAt)}</span>}
+                    </Space>
+                  </div>
+                </List.Item>
+              )
+            }}
+          />
+        ) : (
+          <div style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>
+            {nodes.map((n) => {
+              const meta = nodeStatusMeta[n.status] ?? { label: n.status, color: 'default' }
+              const active = ACTIONABLE_STATUSES.has(n.status)
+              return (
+                <Card
+                  key={n.id}
+                  size="small"
+                  style={{
+                    minWidth: 140,
+                    flex: '1 1 140px',
+                    borderColor: active ? '#1677ff' : undefined,
+                  }}
+                >
+                  <div style={{ fontWeight: active ? 600 : 400, fontSize: 13 }}>{n.name}</div>
+                  <Tag color={meta.color} style={{ marginTop: 6 }}>
+                    {meta.label}
+                  </Tag>
+                  <div style={{ fontSize: 11, color: '#999', marginTop: 4 }}>
+                    {n.enteredAt && <div>进入 {fmtTime(n.enteredAt)}</div>}
+                    {n.completedAt && <div>完成 {fmtTime(n.completedAt)}</div>}
+                  </div>
+                </Card>
+              )
+            })}
+          </div>
+        )}
+      </Card>
+
+      <Card title="当前任务的操作">
         {t.draft ? (
           <Typography.Text type="secondary">
             草稿未实例化任务流；转正后此处显示节点推进与门禁操作。
           </Typography.Text>
-        ) : nodes.length === 0 ? (
-          <Typography.Text type="secondary">未加载到任务流实例。</Typography.Text>
+        ) : actionable.length === 0 ? (
+          <Typography.Text type="secondary">
+            {terminal ? '任务已终结，无可操作节点。' : '当前无可推进节点。'}
+          </Typography.Text>
         ) : (
-          nodes.map((n) => {
-            const meta = nodeStatusMeta[n.status] ?? { label: n.status, color: 'default' }
-            const active = ACTIONABLE_STATUSES.has(n.status)
-            return (
-              <div
-                key={n.id}
-                style={{
-                  borderTop: n === nodes[0] ? undefined : '1px dashed #f0f0f0',
-                  paddingTop: 12,
-                  marginTop: 12,
-                }}
-              >
-                <Space wrap>
-                  <Typography.Text strong={active}>{n.name}</Typography.Text>
-                  <Tag color={meta.color}>{meta.label}</Tag>
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {n.enteredAt ? `进入 ${fmtTime(n.enteredAt)}` : ''}
-                    {n.completedAt ? ` · 完成 ${fmtTime(n.completedAt)}` : ''}
-                  </Typography.Text>
-                </Space>
-                {active && <BlockerList blockers={blockersOf(n.id)} />}
-                {n.status === 'ready' && (
+          <Space direction="vertical" size={14} style={{ width: '100%' }}>
+            {actionable.map((n) => {
+              const meta = nodeStatusMeta[n.status] ?? { label: n.status, color: 'default' }
+              return (
+                <div
+                  key={n.id}
+                  style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: '10px 12px' }}
+                >
+                  <Space wrap>
+                    <Typography.Text strong>{n.name}</Typography.Text>
+                    <Tag color={meta.color}>{meta.label}</Tag>
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {n.enteredAt ? `进入 ${fmtTime(n.enteredAt)}` : ''}
+                      {n.completedAt ? ` · 完成 ${fmtTime(n.completedAt)}` : ''}
+                    </Typography.Text>
+                  </Space>
+                  <BlockerList blockers={blockersOf(n.id)} />
                   <div style={{ marginTop: 8 }}>
-                    <Button
-                      type="primary"
-                      size="small"
-                      loading={startMut.isPending}
-                      onClick={() => startMut.mutate(n.id)}
-                    >
-                      开始节点
-                    </Button>
+                    {n.status === 'ready' && (
+                      <Button
+                        type="primary"
+                        size="small"
+                        loading={startMut.isPending}
+                        onClick={() => startMut.mutate(n.id)}
+                      >
+                        开始节点
+                      </Button>
+                    )}
+                    {(n.status === 'in_progress' || n.status === 'rejected') && (
+                      <Space size={8} wrap>
+                        <Button
+                          type="primary"
+                          size="small"
+                          onClick={() => setMaterial({ nodeId: n.id, mode: 'submit' })}
+                        >
+                          录入并提交成果物
+                        </Button>
+                        <Button
+                          size="small"
+                          onClick={() => setMaterial({ nodeId: n.id, mode: 'attach' })}
+                        >
+                          补挂材料
+                        </Button>
+                      </Space>
+                    )}
+                    {n.status === 'awaiting_review' && (
+                      <Space direction="vertical" size={10} style={{ width: '100%' }}>
+                        <ReviewActions scope="task" workItemId={id} nodeId={n.id} onDone={invalidate} />
+                        <Button
+                          size="small"
+                          onClick={() => setMaterial({ nodeId: n.id, mode: 'attach' })}
+                        >
+                          补挂材料
+                        </Button>
+                      </Space>
+                    )}
                   </div>
-                )}
-                {(n.status === 'in_progress' || n.status === 'rejected') && (
-                  <div style={{ marginTop: 8 }}>
-                    <ArtifactSubmitForm
-                      scope="task"
-                      workItemId={id}
-                      nodeId={n.id}
-                      nodeTitle={n.name}
-                      mode="submit"
-                      artifacts={t.workflow?.artifacts}
-                      memberNames={memberNames}
-                      onDone={invalidate}
-                    />
-                  </div>
-                )}
-                {n.status === 'awaiting_review' && (
-                  <div style={{ marginTop: 8 }}>
-                    <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                      <ReviewActions scope="task" workItemId={id} nodeId={n.id} onDone={invalidate} />
-                      <ArtifactSubmitForm
-                        scope="task"
-                        workItemId={id}
-                        nodeId={n.id}
-                        nodeTitle={n.name}
-                        mode="attach"
-                        artifacts={t.workflow?.artifacts}
-                        memberNames={memberNames}
-                        onDone={invalidate}
-                      />
+                </div>
+              )
+            })}
+          </Space>
+        )}
+        {!t.draft && approvals && approvals.length > 0 && (
+          <div style={{ marginTop: 16, borderTop: '1px dashed #f0f0f0', paddingTop: 12 }}>
+            <Typography.Text strong>审批记录</Typography.Text>
+            <Timeline
+              style={{ marginTop: 12 }}
+              items={approvals.map((a, i) => ({
+                key: `${a.reviewerId}-${i}`,
+                color: a.decision === 'approve' ? 'green' : 'red',
+                children: (
+                  <div>
+                    <Space wrap>
+                      <Typography.Text strong>{memberNameOf(memberNames, a.reviewerId)}</Typography.Text>
+                      <Tag color={a.decision === 'approve' ? 'green' : 'red'}>
+                        {a.decision === 'approve' ? '通过' : '驳回'}
+                      </Tag>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        {a.nodeId ? `${nodeName(a.nodeId)} · ` : ''}
+                        {fmtTime(a.createdAt)}
+                      </Typography.Text>
                     </Space>
+                    {a.comment && <div style={{ whiteSpace: 'pre-wrap' }}>{a.comment}</div>}
                   </div>
-                )}
-              </div>
-            )
-          })
+                ),
+              }))}
+            />
+          </div>
         )}
       </Card>
 
       {!t.draft && (
-        <Card title="成果物（按步骤组织）">
+        <Card title="成果物列表（按步骤组织）">
           <ArtifactBrowser
             artifacts={t.workflow?.artifacts}
             nodes={t.workflow?.nodes}
@@ -470,53 +589,109 @@ export default function TaskDetailPage() {
         </Card>
       )}
 
-      {!t.draft && (
-        <Card title="审批时间线">
-          {approvals && approvals.length > 0 ? (
-            <Timeline
-              items={approvals.map((a, i) => ({
-                key: `${a.reviewerId}-${i}`,
-                color: a.decision === 'approve' ? 'green' : 'red',
-                children: (
-                  <div>
-                    <Space>
-                      <Typography.Text strong>
-                        {memberNameOf(memberNames, a.reviewerId)}
-                      </Typography.Text>
-                      <Tag color={a.decision === 'approve' ? 'green' : 'red'}>
-                        {a.decision === 'approve' ? '通过' : '驳回'}
-                      </Tag>
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        {fmtTime(a.createdAt)}
-                      </Typography.Text>
-                    </Space>
-                    {a.comment && <div>{a.comment}</div>}
-                  </div>
-                ),
-              }))}
-            />
-          ) : (
-            <Typography.Text type="secondary">暂无审批记录。</Typography.Text>
-          )}
-        </Card>
-      )}
-
       <Card
-        title="子任务"
+        title={
+          prefs.taskSubtaskView === 'list'
+            ? '子任务（树形列表 · 逐级展开）'
+            : '子任务（卡片）'
+        }
         extra={
-          t.kind !== 'bug' ? (
-            <Button size="small" type="primary" onClick={() => setDecomposeOpen(true)}>
-              拆解子任务
-            </Button>
-          ) : undefined
+          <Space>
+            <Segmented
+              size="small"
+              disabled={prefsLoading}
+              value={prefs.taskSubtaskView}
+              onChange={(v) => update({ taskSubtaskView: v as DisplayMode })}
+              options={DISPLAY_MODE_OPTIONS}
+            />
+            {t.kind !== 'bug' && (
+              <Button size="small" type="primary" onClick={() => setDecomposeOpen(true)}>
+                拆解子任务
+              </Button>
+            )}
+          </Space>
         }
       >
-        <TaskTree
-          key={taskQuery.dataUpdatedAt}
-          roots={t.children ?? []}
-          memberNames={memberNames}
-        />
+        {prefsLoading ? (
+          <Skeleton active paragraph={{ rows: 3 }} />
+        ) : prefs.taskSubtaskView === 'list' ? (
+          <TaskTree
+            key={taskQuery.dataUpdatedAt}
+            roots={t.children ?? []}
+            memberNames={memberNames}
+          />
+        ) : (t.children ?? []).length === 0 ? (
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无子任务" />
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+                gap: 12,
+              }}
+            >
+              {(t.children ?? []).map((c) => (
+                <Card
+                  key={c.id}
+                  size="small"
+                  hoverable
+                  onClick={() => navigate(`/tasks/${c.id}`)}
+                  style={{ cursor: 'pointer' }}
+                >
+                  <Space size={6} wrap style={{ marginBottom: 4 }}>
+                    <Typography.Text strong style={{ fontSize: 12 }}>
+                      {c.draft ? '草稿' : c.number}
+                    </Typography.Text>
+                    <Tag color={taskStatusMeta[c.status]?.color} style={{ marginInlineEnd: 0 }}>
+                      {taskStatusMeta[c.status]?.label ?? c.status}
+                    </Tag>
+                    <Tag color={taskKindMeta[c.kind]?.color} style={{ marginInlineEnd: 0 }}>
+                      {taskKindMeta[c.kind]?.label ?? c.kind}
+                    </Tag>
+                    <Tag color={priorityMeta[c.priority]?.color} style={{ marginInlineEnd: 0 }}>
+                      {priorityMeta[c.priority]?.label ?? c.priority}
+                    </Tag>
+                  </Space>
+                  <div style={{ fontSize: 13 }}>{c.title}</div>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {c.assigneeId ? memberNameOf(memberNames, c.assigneeId) : '未指派'}
+                  </Typography.Text>
+                </Card>
+              ))}
+            </div>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              卡片视图只展示直接子任务；多级子任务请切换列表视图逐级展开。
+            </Typography.Text>
+          </div>
+        )}
       </Card>
+
+      <Modal
+        title={
+          material?.mode === 'attach'
+            ? `补挂材料 · ${materialNode?.name ?? ''}`
+            : `录入并提交成果物 · ${materialNode?.name ?? ''}`
+        }
+        open={materialNode !== undefined}
+        onCancel={() => setMaterial(null)}
+        footer={null}
+        width={760}
+        destroyOnHidden
+      >
+        {material && materialNode && (
+          <ArtifactSubmitForm
+            scope="task"
+            workItemId={id}
+            nodeId={material.nodeId}
+            nodeTitle={materialNode.name}
+            mode={material.mode}
+            artifacts={t.workflow?.artifacts}
+            memberNames={memberNames}
+            onDone={closeMaterial}
+          />
+        )}
+      </Modal>
 
       <Modal
         title="拆解子任务"

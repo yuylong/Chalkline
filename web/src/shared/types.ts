@@ -252,16 +252,20 @@ export interface CurrentIterationView {
 /** 展示形式：card（卡片 / 看板）| list（纵向列表）。 */
 export type DisplayMode = 'card' | 'list'
 
-/** 个人界面偏好：迭代节点列表与任务列表的展示形式，按用户独立保存。 */
+/** 个人界面偏好：迭代节点、迭代任务、任务节点与任务子任务的展示形式，按用户独立保存。 */
 export interface UserPreferencesView {
   iterationNodeView: DisplayMode
   iterationTaskView: DisplayMode
+  taskNodeView: DisplayMode
+  taskSubtaskView: DisplayMode
 }
 
 /** 增量更新入参：未传字段保持原值。 */
 export interface UserPreferencesPatch {
   iterationNodeView?: DisplayMode
   iterationTaskView?: DisplayMode
+  taskNodeView?: DisplayMode
+  taskSubtaskView?: DisplayMode
 }
 
 export interface TaskView {
