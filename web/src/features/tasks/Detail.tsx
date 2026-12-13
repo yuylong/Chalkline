@@ -70,6 +70,9 @@ export default function TaskDetailPage() {
   const [material, setMaterial] = useState<{ nodeId: string; mode: 'submit' | 'attach' } | null>(null)
   // 历史轮次回看：归档材料的正文在弹窗里看（与节点详情页同一套组件）。
   const [viewing, setViewing] = useState<ArtifactRef | null>(null)
+  // AI 预评审：生成 pre_review 材料后弹窗回看报告正文（与节点详情页同一行为）。
+  const [aiPreview, setAiPreview] = useState<{ nodeName: string; content: string } | null>(null)
+  const [aiBusyNode, setAiBusyNode] = useState<string | null>(null)
 
   const taskQuery = useQuery({
     queryKey: ['task', id],
@@ -113,6 +116,23 @@ export default function TaskDetailPage() {
     },
     onError: (err: Error) => message.error(err.message),
   })
+
+  /** AI 预评审：调平台 BYOK 模型生成 pre_review 材料挂到节点，并弹窗回看报告。 */
+  const runPreReview = async (nodeId: string, nodeName: string) => {
+    setAiBusyNode(nodeId)
+    try {
+      const res = await apiPost<{ content: string }>(`/tasks/${id}/ai/pre-review`, { nodeId })
+      setAiPreview({ nodeName, content: res.content || '（模型返回空报告）' })
+      invalidate()
+    } catch (err) {
+      if (err instanceof Error) {
+        // 未配置大模型时后端返回 503 LLM_NOT_CONFIGURED，消息已含管理员配置引导。
+        Modal.error({ title: 'AI 预评审不可用', content: err.message })
+      }
+    } finally {
+      setAiBusyNode(null)
+    }
+  }
 
   // ---- 拆解 ----
   const [decomposeOpen, setDecomposeOpen] = useState(false)
@@ -566,12 +586,23 @@ export default function TaskDetailPage() {
                     {n.status === 'awaiting_review' && (
                       <Space direction="vertical" size={10} style={{ width: '100%' }}>
                         <ReviewActions scope="task" workItemId={id} nodeId={n.id} onDone={invalidate} />
-                        <Button
-                          size="small"
-                          onClick={() => setMaterial({ nodeId: n.id, mode: 'attach' })}
-                        >
-                          补挂材料
-                        </Button>
+                        <Space size={8} wrap>
+                          <Button
+                            size="small"
+                            onClick={() => setMaterial({ nodeId: n.id, mode: 'attach' })}
+                          >
+                            补挂材料
+                          </Button>
+                          <Popconfirm
+                            title="生成 AI 预评审？"
+                            description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为 pre_review 材料挂到本节点（材料不是审批，不改变节点状态；替换已有 pre_review 会重置该节点审批）"
+                            onConfirm={() => runPreReview(n.id, n.name)}
+                          >
+                            <Button size="small" loading={aiBusyNode === n.id}>
+                              AI 预评审
+                            </Button>
+                          </Popconfirm>
+                        </Space>
                       </Space>
                     )}
                   </div>
@@ -733,6 +764,19 @@ export default function TaskDetailPage() {
           </Space>
         </Card>
       )}
+
+      {/* AI 预评审报告预览：已同时作为 pre_review 材料挂到节点，这里只做事后回看 */}
+      <Modal
+        open={aiPreview !== null}
+        title={`AI 预评审报告 · ${aiPreview?.nodeName ?? ''}`}
+        onCancel={() => setAiPreview(null)}
+        footer={<Button onClick={() => setAiPreview(null)}>关闭</Button>}
+        width={760}
+      >
+        <div style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: '10px 14px' }}>
+          <Markdown text={aiPreview?.content ?? ''} />
+        </div>
+      </Modal>
 
       <Modal
         title={
