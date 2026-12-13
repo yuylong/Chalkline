@@ -100,7 +100,7 @@ function ArtifactDocumentBody({ artifact }: { artifact: ArtifactRef }) {
 }
 
 /** 文档查看弹窗：标题与元数据在顶部（含 provider 直链），正文在下方。 */
-function ArtifactDocumentModal({
+export function ArtifactDocumentModal({
   artifact,
   memberNames,
   onClose,
@@ -154,7 +154,7 @@ const summaryStyle: CSSProperties = {
 }
 
 /** 成果物清单行：标题与元数据，正文点「查看文档」在弹窗中看；可选三行摘要。 */
-function ArtifactRow({
+export function ArtifactRow({
   artifact,
   memberNames,
   extra,
