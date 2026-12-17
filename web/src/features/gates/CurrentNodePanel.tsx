@@ -15,6 +15,7 @@ import { Markdown } from '../../shared/markdown'
 import { ACTIONABLE_STATUSES, fmtTime, memberNameOf, nodeStatusMeta } from '../../shared/status'
 import { BlockerList } from '../../shared/ui'
 import type {
+  ApprovalHistoryView,
   ApprovalRecord,
   ArtifactRef,
   ArtifactVersionView,
@@ -232,27 +233,17 @@ function ExternalPathBar({ path, url }: { path: string; url?: string }) {
   )
 }
 
-/** 某节点的评审意见时间线（历史成果物点选后一并展示）。 */
-function NodeApprovals({
+/** 通用评审意见时间线（当前轮与历史归档轮共用）。 */
+function ApprovalTimeline({
   approvals,
-  nodeId,
   memberNames,
 }: {
-  approvals?: ApprovalRecord[]
-  nodeId: string
+  approvals: Array<Pick<ApprovalRecord, 'reviewerId' | 'decision' | 'comment' | 'createdAt'>>
   memberNames?: Record<string, string>
 }) {
-  const list = (approvals ?? []).filter((a) => a.nodeId === nodeId)
-  if (list.length === 0) {
-    return (
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        该阶段暂无评审意见。
-      </Typography.Text>
-    )
-  }
   return (
     <Timeline
-      items={list.map((a, i) => ({
+      items={approvals.map((a, i) => ({
         key: `${a.reviewerId}-${i}`,
         color: a.decision === 'approve' ? 'green' : 'red',
         children: (
@@ -272,6 +263,27 @@ function NodeApprovals({
       }))}
     />
   )
+}
+
+/** 某节点的评审意见时间线（历史成果物点选后一并展示）。 */
+function NodeApprovals({
+  approvals,
+  nodeId,
+  memberNames,
+}: {
+  approvals?: ApprovalRecord[]
+  nodeId: string
+  memberNames?: Record<string, string>
+}) {
+  const list = (approvals ?? []).filter((a) => a.nodeId === nodeId)
+  if (list.length === 0) {
+    return (
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        该阶段暂无评审意见。
+      </Typography.Text>
+    )
+  }
+  return <ApprovalTimeline approvals={list} memberNames={memberNames} />
 }
 
 export interface CurrentNodeSummaryProps {
@@ -340,6 +352,158 @@ export function CurrentNodeSummary({
   )
 }
 
+// ---- 历史轮次：按提交轮次分组容器 ----
+
+export interface ArtifactHistoryRound {
+  key: string
+  /** 轮次序号（从 1 起）；旧数据为 0。 */
+  roundNo: number
+  artifacts: ArtifactVersionView[]
+  approvals: ApprovalHistoryView[]
+  replacedAt?: string
+  replacedBy?: string
+  latestAt: number
+}
+
+/**
+ * 把某节点的归档材料与归档审批按轮次分组：
+ * - 新数据按 roundNo（缺失时回退 submissionId）稳定归组；
+ * - 旧数据（roundNo=0 且无 submissionId）回退按 replaced_at / archived_at 粗分组
+ *   （同一提交事务内 now() 一致）；
+ * - 组按轮次倒序（最新轮在前），组内材料按替换时间倒序、审批按评审时间升序。
+ */
+export function buildArtifactHistoryRounds(
+  nodeId: string,
+  artifactHistory?: ArtifactVersionView[],
+  approvalHistory?: ApprovalHistoryView[],
+): ArtifactHistoryRound[] {
+  const map = new Map<string, ArtifactHistoryRound>()
+  const ensure = (key: string) => {
+    let g = map.get(key)
+    if (!g) {
+      g = { key, roundNo: 0, artifacts: [], approvals: [], latestAt: 0 }
+      map.set(key, g)
+    }
+    return g
+  }
+  const timeOf = (s?: string) => (s ? Date.parse(s) || 0 : 0)
+  for (const h of artifactHistory ?? []) {
+    if (h.nodeId !== nodeId) continue
+    const key =
+      h.roundNo && h.roundNo > 0
+        ? `round:${h.roundNo}`
+        : h.submissionId
+          ? `sub:${h.submissionId}`
+          : `legacy:${h.replacedAt ?? h.createdAt ?? ''}`
+    const g = ensure(key)
+    if (h.roundNo && h.roundNo > 0) g.roundNo = Math.max(g.roundNo, h.roundNo)
+    g.artifacts.push(h)
+    const t = timeOf(h.replacedAt ?? h.createdAt)
+    if (t >= g.latestAt) {
+      g.latestAt = t
+      g.replacedAt = h.replacedAt
+      g.replacedBy = h.replacedBy
+    }
+  }
+  for (const a of approvalHistory ?? []) {
+    if (a.nodeId !== nodeId) continue
+    const key =
+      a.roundNo && a.roundNo > 0
+        ? `round:${a.roundNo}`
+        : a.submissionId
+          ? `sub:${a.submissionId}`
+          : `legacy:${a.archivedAt ?? a.createdAt ?? ''}`
+    const g = ensure(key)
+    if (a.roundNo && a.roundNo > 0) g.roundNo = Math.max(g.roundNo, a.roundNo)
+    g.approvals.push(a)
+    const t = timeOf(a.archivedAt ?? a.createdAt)
+    if (t > g.latestAt) g.latestAt = t
+  }
+  for (const g of map.values()) {
+    g.artifacts.sort(
+      (a, b) => timeOf(b.replacedAt ?? b.createdAt) - timeOf(a.replacedAt ?? a.createdAt),
+    )
+    g.approvals.sort((a, b) => timeOf(a.createdAt) - timeOf(b.createdAt))
+  }
+  return [...map.values()].sort((a, b) => {
+    if (a.roundNo > 0 && b.roundNo > 0 && a.roundNo !== b.roundNo) return b.roundNo - a.roundNo
+    if (a.roundNo > 0 && b.roundNo === 0) return -1
+    if (a.roundNo === 0 && b.roundNo > 0) return 1
+    if (a.latestAt !== b.latestAt) return b.latestAt - a.latestAt
+    return a.key.localeCompare(b.key)
+  })
+}
+
+/** 历史轮次容器列表（迭代节点详情页与任务详情页共用）。 */
+export function ArtifactHistoryRounds({
+  nodeId,
+  artifactHistory,
+  approvalHistory,
+  memberNames,
+  onView,
+}: {
+  nodeId: string
+  artifactHistory?: ArtifactVersionView[]
+  approvalHistory?: ApprovalHistoryView[]
+  memberNames?: Record<string, string>
+  onView: (artifact: ArtifactRef) => void
+}) {
+  const rounds = useMemo(
+    () => buildArtifactHistoryRounds(nodeId, artifactHistory, approvalHistory),
+    [nodeId, artifactHistory, approvalHistory],
+  )
+  if (rounds.length === 0) return null
+  return (
+    <Space direction="vertical" size={10} style={{ width: '100%' }}>
+      {rounds.map((round) => (
+        <div
+          key={round.key}
+          style={{ border: '1px solid #f0f0f0', borderRadius: 8, padding: '10px 12px' }}
+        >
+          <Space wrap size={[8, 4]} style={{ marginBottom: round.artifacts.length > 0 ? 8 : 0 }}>
+            <Typography.Text strong>
+              {round.roundNo > 0 ? `第 ${round.roundNo} 轮` : '更早轮次'}
+            </Typography.Text>
+            {round.replacedAt && (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                · 于 {fmtTime(round.replacedAt)} 被替换
+              </Typography.Text>
+            )}
+            {round.replacedBy && (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                · 替换人 {memberNameOf(memberNames ?? {}, round.replacedBy)}
+              </Typography.Text>
+            )}
+            {round.approvals.length > 0 && <Tag color="blue">评审 {round.approvals.length}</Tag>}
+          </Space>
+          {round.artifacts.length > 0 && (
+            <Space direction="vertical" size={8} style={{ width: '100%' }}>
+              {round.artifacts.map((h, i) => (
+                <ArtifactRow
+                  key={`${h.artifactId}-${i}`}
+                  artifact={h}
+                  memberNames={memberNames}
+                  onView={() => onView(h)}
+                />
+              ))}
+            </Space>
+          )}
+          {round.approvals.length > 0 && (
+            <div style={{ marginTop: round.artifacts.length > 0 ? 10 : 0 }}>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                本轮评审意见
+              </Typography.Text>
+              <div style={{ marginTop: 6 }}>
+                <ApprovalTimeline approvals={round.approvals} memberNames={memberNames} />
+              </div>
+            </div>
+          )}
+        </div>
+      ))}
+    </Space>
+  )
+}
+
 export interface CurrentNodeDetailProps {
   scope: 'task' | 'iteration'
   workItemId: string
@@ -349,6 +513,8 @@ export interface CurrentNodeDetailProps {
   approvals?: ApprovalRecord[]
   /** 本实例被替换下来的历史材料（组件内按 nodeId 过滤）。 */
   artifactHistory?: ArtifactVersionView[]
+  /** 本实例被换版作废归档的评审意见（与 artifactHistory 同轮配对）。 */
+  approvalHistory?: ApprovalHistoryView[]
   blockers?: Blocker[]
   /** userId → 展示名（评审人与提交人显示用）。 */
   memberNames?: Record<string, string>
@@ -361,7 +527,8 @@ export interface CurrentNodeDetailProps {
 /**
  * 节点详情（节点详情页主体）：
  * 自上而下：阻塞提示 → 节点操作（开始/提交/评审）→ 节点内成果物清单
- * （标题、元数据与三行摘要）+ 评审意见 → 历史轮次（单行，无摘要）。
+ * （标题、元数据与三行摘要）+ 评审意见 → 历史轮次（按提交轮次分组的容器，
+ * 组内列出该轮材料与当轮评审意见）。
  * 文档正文与编辑表单都在弹窗里，详情页不就地渲染正文。
  */
 export function CurrentNodeDetail({
@@ -371,6 +538,7 @@ export function CurrentNodeDetail({
   artifacts,
   approvals,
   artifactHistory,
+  approvalHistory,
   blockers,
   memberNames,
   onStart,
@@ -390,10 +558,12 @@ export function CurrentNodeDetail({
     [artifacts, node.id],
   )
 
-  // 历史轮次：被替换下来的旧版材料（按 kind 分组后按替换时间倒序展示）。
-  const history = useMemo(
-    () => (artifactHistory ?? []).filter((a) => a.nodeId === node.id),
-    [artifactHistory, node.id],
+  // 历史轮次：按提交轮次分组（材料 + 该轮评审意见）是否为空。
+  const hasHistory = useMemo(
+    () =>
+      (artifactHistory ?? []).some((a) => a.nodeId === node.id) ||
+      (approvalHistory ?? []).some((a) => a.nodeId === node.id),
+    [artifactHistory, approvalHistory, node.id],
   )
 
   const formMode = node.status === 'awaiting_review' ? 'attach' : 'submit'
@@ -511,34 +681,25 @@ export function CurrentNodeDetail({
         </div>
       </div>
 
-      {/* 历史轮次：被替换下来的旧版材料，正文同样在弹窗里回看。 */}
+      {/* 历史轮次：按提交轮次分组容器，每轮同时列出该轮材料与评审意见。 */}
       <div>
         <Typography.Text strong>历史轮次</Typography.Text>
         <Typography.Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>
-          （材料被替换后自动归档，供回看上一版）
+          （按提交轮次分组；材料被替换后自动归档，供回看上一版与当轮评审）
         </Typography.Text>
         <div style={{ marginTop: 8 }}>
-          {history.length === 0 ? (
+          {!hasHistory ? (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               该阶段暂无历史轮次（材料首次提交或尚未被替换）。
             </Typography.Text>
           ) : (
-            <Space direction="vertical" size={8} style={{ width: '100%' }}>
-              {history.map((h, i) => (
-                <ArtifactRow
-                  key={`${h.artifactId}-${i}`}
-                  artifact={h}
-                  memberNames={memberNames}
-                  extra={
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {h.replacedAt ? `· 于 ${fmtTime(h.replacedAt)} 被替换` : ''}
-                      {h.replacedBy ? ` · 替换人 ${memberNameOf(memberNames ?? {}, h.replacedBy)}` : ''}
-                    </Typography.Text>
-                  }
-                  onView={() => setViewing(h)}
-                />
-              ))}
-            </Space>
+            <ArtifactHistoryRounds
+              nodeId={node.id}
+              artifactHistory={artifactHistory}
+              approvalHistory={approvalHistory}
+              memberNames={memberNames}
+              onView={setViewing}
+            />
           )}
         </div>
       </div>

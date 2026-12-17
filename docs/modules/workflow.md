@@ -73,9 +73,10 @@ MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `re
 - M1 新建迁移：
   - `workflow_instances`：`id` / `workflow_id` / `workflow_version`（实例化时固定）/ `work_item_type` / `work_item_id` / `terminal_node_id` / `created_at`。
   - `node_states`：`instance_id` + `node_id` 联合主键 / `status` / `version`（乐观锁）/ `entered_at` / `completed_at`。
-  - `gate_approvals`：`instance_id` / `node_id` / `reviewer_id` / `decision` / `comment` / `created_at`；同评审人 upsert 最近决策。
-  - `artifacts`：`instance_id` / `node_id` / `kind` / `provider` / `url` / `external_id` / `external_path` / `snapshot` / `content`（inline）/ `submitted_by` / `created_at` / `entry_no`（台账型材料的条目序号，单份类型恒为 1；唯一键 `(instance_id, node_id, kind, entry_no)`）。
-  - `artifact_versions`（`0020_artifact_versions.sql`）：被替换材料的归档——`artifact_id` / 同 `artifacts` 的全部字段 + `replaced_at` / `replaced_by`；只增不删。
+  - `gate_approvals`：`instance_id` / `node_id` / `reviewer_id` / `decision` / `comment` / `created_at` / `submission_id` / `round_no`（被评审的材料轮次）；同评审人 upsert 最近决策。
+  - `artifacts`：`instance_id` / `node_id` / `kind` / `provider` / `url` / `external_id` / `external_path` / `snapshot` / `content`（inline）/ `submitted_by` / `created_at` / `entry_no`（台账型材料的条目序号，单份类型恒为 1；唯一键 `(instance_id, node_id, kind, entry_no)`）/ `submission_id` / `round_no`（本次提交轮次）。
+  - `artifact_versions`（`0020_artifact_versions.sql`）：被替换材料的归档——`artifact_id` / 同 `artifacts` 的全部字段（含归档时复制的 `submission_id` / `round_no`）+ `replaced_at` / `replaced_by`；只增不删。
+  - `approval_history`（`0033_artifact_rounds.sql`）：换版作废的审批归档——`id` / `instance_id` / `node_id` / `reviewer_id` / `decision` / `comment` / `roles` / `created_at`（原评审时间）/ `submission_id` / `round_no`（被评审轮次）/ `archived_at` / `archived_by`；换版时先归档再删 `gate_approvals`，不再直接丢弃历史评审意见。
   - `artifact_drafts`（`0022_artifact_drafts.sql`）：材料暂存（草稿）——`instance_id` / `node_id` / `kind` / `provider` / `url` / `external_id` / `title` / `summary`（`0024_artifact_summary.sql` 追加）/ `content` / `created_by` / `created_at` / `updated_at`；唯一键 `(instance_id, node_id, kind, created_by)`。**按人私有、不是材料**：不参与门禁判定；正式提交成功后本人同类型草稿随提交事务删除（[workflow.md](../domain/workflow.md)「材料暂存」）。
   - `artifact_kinds`（`0031_artifact_kinds.sql`）：材料类型注册表——`key`（不可变，snake_case）/ `label` / `description` / `providers`（允许来源）/ `multi`（台账型）/ `builtin` / `archived`；内置类型由迁移 seed，自定义类型由 `pm` / `admin` 维护、删除仅 `admin`（`internal/app/artifactkind.go`）。删除守卫：内置不可删；被任何模板或存量材料 / 历史版本 / 草稿引用时不可删；只能归档。
 
@@ -86,7 +87,7 @@ MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `re
 - 乐观锁冲突返回 `STATE_CONFLICT`（409），客户端刷新重试（不变量：并发安全）。
 - 模板修改升版本，运行中实例固定原版本（[workflow.md](../domain/workflow.md)「版本与迁移」）。
 - 模板归档前必须没有产品仍把它当默认模板（迭代默认 / 任务默认 / 按类型默认）：模板没有产品维度，归档会让这些产品新建工作项直接失败，故返回 `409 WORKFLOW_IN_USE`。
-- 材料替换重置审批；驳回重提保留累计审批（不变量语义，引擎已实现）。
+- 材料替换重置审批（先归档到 `approval_history` 再删除）；驳回重提保留累计审批（不变量语义，引擎已实现）。
 - 所有写操作事务内带 `actor_id` 写审计（不变量 13）。
 
 ## 验收标准
@@ -144,6 +145,8 @@ MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `re
 **材料摘要**：`ArtifactInput.summary`（纯文本，≤300 字，`app.ArtifactSummaryMaxRunes`）随材料落库到 `artifacts.summary`，并由实例视图的 `ArtifactView.summary` 透出。摘要只用于控制台列表三行预览（为空回退正文前三行），不参与门禁与换版判定；替换归档时一并复制到 `artifact_versions.summary`。
 
 **成果物提交时间**：`InstanceView.artifacts[].createdAt`（RFC3339）随实例视图返回，控制台据此把节点成果物按时间倒序，判定「最新成果物」并组织历史列表。**单份类型**在 `artifacts` 表对同 `(instance, node, kind)` 只保留一份：`ReplaceArtifact` 先把旧行整条归档到 `artifact_versions`，再删后插——因此**同类型材料的历史版本可回看**（`InstanceView.artifactHistory`，按 `replaced_at` 倒序，含原提交时间与替换人）；首次挂接没有旧行，不产生历史记录。**台账型材料**（`meeting_minutes`，`ArtifactKind.Multi()`）走 `AppendArtifact`：不归档、不删除，`entry_no` 递增，实例视图按 `(node, kind, entry_no)` 升序返回，`ArtifactView.entryNo` 透出条目序号。
+
+**材料轮次与分轮审批**：`submit_step` / `attach_artifact` 落库材料时分配提交轮次（`submission_id` + 同 `(instance, node)` 内递增的 `round_no`）并写入 `artifacts`；被替换归档时 `artifact_versions` 复制原轮次字段。单份类型替换或首次写入开启新轮次，台账型仅追加且已有轮次时归属当前轮次。评审通过 `gate_approvals.submission_id` / `round_no` 记录被评审轮次；换版作废审批时 `ResetNodeApprovals` 先整条归档到 `approval_history`（保留被评审轮次与 `archived_at` / `archived_by`）再删除，实例视图以 `approvalHistory` 透出。控制台按 `roundNo`（旧数据回退 `submissionId` / `replaced_at`）把历史材料与当轮评审意见放进同一个「第 N 轮」容器回看。
 
 **提交合并**：`mergeNodeArtifacts` 统一决定本次提交后生效的材料——单份类型覆盖（内容不同才作废审批），台账型追加并去重（完全相同条目幂等忽略）。`persist` 返回需要落库的入参下标，快照按同一下标对应。
 

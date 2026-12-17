@@ -43,7 +43,6 @@ import {
 import { BlockerList, DetailError, PageLoading } from '../../shared/ui'
 import type {
   ArtifactRef,
-  ArtifactVersionView,
   Blocker,
   CancelRequestView,
   CreateTaskInput,
@@ -56,7 +55,7 @@ import type {
   TaskView,
 } from '../../shared/types'
 import { ArtifactBrowser, ArtifactSubmitForm } from '../gates/Artifacts'
-import { ArtifactDocumentModal, ArtifactRow } from '../gates/CurrentNodePanel'
+import { ArtifactDocumentModal, ArtifactHistoryRounds } from '../gates/CurrentNodePanel'
 import { ReviewActions } from '../gates/ReviewAction'
 import TaskTree from './components/TaskTree'
 
@@ -241,29 +240,16 @@ export default function TaskDetailPage() {
   const approvals = t.workflow?.approvals
   const nodeName = (nodeId: string) => nodes.find((n) => n.id === nodeId)?.name ?? nodeId
 
-  // 历史轮次：被替换下来的旧版材料，按节点分组（阶段顺序同任务流），组内按替换时间倒序。
-  const historyGroups = (() => {
-    const byNode = new Map<string, ArtifactVersionView[]>()
-    for (const h of t.workflow?.artifactHistory ?? []) {
-      const list = byNode.get(h.nodeId) ?? []
-      list.push(h)
-      byNode.set(h.nodeId, list)
-    }
+  // 历史轮次：按流程节点分组（阶段顺序同任务流），组内按提交轮次容器展示材料与评审意见。
+  const historyNodeIds = (() => {
+    const withHistory = new Set<string>()
+    for (const h of t.workflow?.artifactHistory ?? []) withHistory.add(h.nodeId)
+    for (const a of t.workflow?.approvalHistory ?? []) withHistory.add(a.nodeId)
     const order = [
       ...nodes.map((n) => n.id),
-      ...[...byNode.keys()].filter((id) => !nodes.some((n) => n.id === id)),
+      ...[...withHistory].filter((id) => !nodes.some((n) => n.id === id)),
     ]
-    return order
-      .filter((id) => byNode.has(id))
-      .map((nodeId) => ({
-        nodeId,
-        name: nodeName(nodeId),
-        items: [...(byNode.get(nodeId) ?? [])].sort((a, b) => {
-          const ta = a.replacedAt ? Date.parse(a.replacedAt) : 0
-          const tb = b.replacedAt ? Date.parse(b.replacedAt) : 0
-          return tb - ta
-        }),
-      }))
+    return order.filter((id) => withHistory.has(id))
   })()
   const materialNode = material ? nodes.find((n) => n.id === material.nodeId) : undefined
   const closeMaterial = () => {
@@ -728,37 +714,30 @@ export default function TaskDetailPage() {
         )}
       </Card>
 
-      {historyGroups.length > 0 && (
+      {historyNodeIds.length > 0 && (
         <Card
           title="历史轮次（已归档材料）"
           extra={
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              材料被替换后自动归档，仅供回看
+              按提交轮次分组，材料被替换后自动归档，仅供回看
             </Typography.Text>
           }
         >
           <Space direction="vertical" size={16} style={{ width: '100%' }}>
-            {historyGroups.map((g) => (
-              <div key={g.nodeId}>
+            {historyNodeIds.map((nodeId) => (
+              <div key={nodeId}>
                 <Typography.Text strong style={{ fontSize: 13 }}>
-                  {g.name}
+                  {nodeName(nodeId)}
                 </Typography.Text>
-                <Space direction="vertical" size={8} style={{ width: '100%', marginTop: 8 }}>
-                  {g.items.map((h, i) => (
-                    <ArtifactRow
-                      key={`${h.artifactId}-${i}`}
-                      artifact={h}
-                      memberNames={memberNames}
-                      extra={
-                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                          {h.replacedAt ? `· 于 ${fmtTime(h.replacedAt)} 被替换` : ''}
-                          {h.replacedBy ? ` · 替换人 ${memberNameOf(memberNames, h.replacedBy)}` : ''}
-                        </Typography.Text>
-                      }
-                      onView={() => setViewing(h)}
-                    />
-                  ))}
-                </Space>
+                <div style={{ marginTop: 8 }}>
+                  <ArtifactHistoryRounds
+                    nodeId={nodeId}
+                    artifactHistory={t.workflow?.artifactHistory}
+                    approvalHistory={t.workflow?.approvalHistory}
+                    memberNames={memberNames}
+                    onView={setViewing}
+                  />
+                </div>
               </div>
             ))}
           </Space>

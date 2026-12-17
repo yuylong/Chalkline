@@ -241,6 +241,64 @@ func ListApprovals(ctx context.Context, q Querier, instanceID string) ([]workite
 		}, instanceID)
 }
 
+// ApprovalHistoryRow 是被换版作废归档的审批（approval_history 行）。
+type ApprovalHistoryRow struct {
+	ID           string
+	InstanceID   string
+	NodeID       string
+	ReviewerID   string
+	Decision     workitem.Decision
+	Comment      string
+	Roles        []string
+	CreatedAt    time.Time // 原评审时间
+	SubmissionID string    // 被评审的材料轮次
+	RoundNo      int
+	ArchivedAt   time.Time // 被换版作废时间
+	ArchivedBy   string    // 触发换版的提交人
+}
+
+// ListApprovalHistory 取实例内被换版归档的审批记录（按轮次倒序、轮内时间升序）。
+func ListApprovalHistory(ctx context.Context, q Querier, instanceID string) ([]ApprovalHistoryRow, error) {
+	return scanAll(ctx, q,
+		`SELECT id, instance_id, node_id, reviewer_id, decision, comment, roles, created_at,
+		     submission_id, round_no, archived_at, archived_by
+		 FROM approval_history WHERE instance_id = $1 ORDER BY round_no DESC, created_at ASC, id`,
+		func(row rowScanner) (ApprovalHistoryRow, error) {
+			var h ApprovalHistoryRow
+			if err := row.Scan(&h.ID, &h.InstanceID, &h.NodeID, &h.ReviewerID, &h.Decision,
+				&h.Comment, &h.Roles, &h.CreatedAt, &h.SubmissionID, &h.RoundNo,
+				&h.ArchivedAt, &h.ArchivedBy); err != nil {
+				return h, err
+			}
+			return h, nil
+		}, instanceID)
+}
+
+// CurrentMaterialRound 返回节点当前生效材料所属的轮次与提交 id（无材料时 0 / 空）。
+func CurrentMaterialRound(ctx context.Context, q Querier, instanceID, nodeID string) (int, string, error) {
+	var roundNo int
+	var submissionID string
+	err := q.QueryRow(ctx,
+		`SELECT round_no, submission_id FROM artifacts
+		 WHERE instance_id = $1 AND node_id = $2
+		 ORDER BY round_no DESC, created_at DESC LIMIT 1`, instanceID, nodeID).Scan(&roundNo, &submissionID)
+	if err == ErrNotFound {
+		return 0, "", nil
+	}
+	return roundNo, submissionID, err
+}
+
+// NextMaterialRound 返回节点下一次材料写入的轮次号（当前最大轮次 + 1）。
+func NextMaterialRound(ctx context.Context, q Querier, instanceID, nodeID string) (int, error) {
+	var n int
+	err := q.QueryRow(ctx,
+		`SELECT GREATEST(
+		     COALESCE((SELECT MAX(round_no) FROM artifacts WHERE instance_id = $1 AND node_id = $2), 0),
+		     COALESCE((SELECT MAX(round_no) FROM artifact_versions WHERE instance_id = $1 AND node_id = $2), 0)
+		   ) + 1`, instanceID, nodeID).Scan(&n)
+	return n, err
+}
+
 // ArtifactRow 是材料行（含 DB id 便于管理）。
 type ArtifactRow struct {
 	ID         string
@@ -256,6 +314,9 @@ type ArtifactRow struct {
 	// ArchiveID 是替换时给被覆盖旧行分配的归档 id（artv_ 前缀，由 app 层生成）；
 	// 为空表示不归档（如首次挂接没有旧行）。
 	ArchiveID string
+	// SubmissionID / RoundNo 是写入该材料的提交轮次（sub_ 前缀 / 同节点内从 1 起的轮次号）。
+	SubmissionID string
+	RoundNo      int
 }
 
 // ArtifactVersionRow 是被替换下来的历史材料（artifact_versions 行）。
@@ -269,20 +330,24 @@ type ArtifactVersionRow struct {
 	ReplacedAt   time.Time // 被替换时间
 	ReplacedBy   string    // 触发替换的提交人
 	ExternalPath string
+	// SubmissionID / RoundNo 是该旧版材料所属的提交轮次（归档时从原 artifacts 行复制）。
+	SubmissionID string
+	RoundNo      int
 }
 
 // ListArtifactVersions 取实例内被替换过的材料版本（按替换时间倒序）。
 func ListArtifactVersions(ctx context.Context, q Querier, instanceID string) ([]ArtifactVersionRow, error) {
 	return scanAll(ctx, q,
 		`SELECT id, artifact_id, instance_id, node_id, kind, provider, url, external_id,
-		     external_path, title, summary, content, snapshot, submitted_by, created_at, replaced_at, replaced_by
+		     external_path, title, summary, content, snapshot, submitted_by, created_at, replaced_at, replaced_by,
+		     submission_id, round_no
 		 FROM artifact_versions WHERE instance_id = $1 ORDER BY replaced_at DESC`,
 		func(row rowScanner) (ArtifactVersionRow, error) {
 			var v ArtifactVersionRow
 			if err := row.Scan(&v.ID, &v.ArtifactID, &v.InstanceID, &v.Ref.NodeID, &v.Ref.Kind,
 				&v.Ref.Provider, &v.Ref.URL, &v.Ref.ExternalID, &v.ExternalPath, &v.Ref.Title,
 				&v.Ref.Summary, &v.Ref.Content, &v.Snapshot, &v.Ref.SubmittedBy, &v.CreatedAt,
-				&v.ReplacedAt, &v.ReplacedBy); err != nil {
+				&v.ReplacedAt, &v.ReplacedBy, &v.SubmissionID, &v.RoundNo); err != nil {
 				return v, err
 			}
 			return v, nil
@@ -303,13 +368,14 @@ func ArtifactVersionCount(ctx context.Context, q Querier, instanceID, nodeID, ki
 // ListArtifacts 取实例全部材料（台账型按 entry_no 升序，即提交顺序）。
 func ListArtifacts(ctx context.Context, q Querier, instanceID string) ([]ArtifactRow, error) {
 	return scanAll(ctx, q,
-		`SELECT id, instance_id, node_id, kind, provider, url, external_id, external_path, title, summary, content, submitted_by, snapshot, created_at, entry_no
+		`SELECT id, instance_id, node_id, kind, provider, url, external_id, external_path, title, summary, content, submitted_by, snapshot, created_at, entry_no, submission_id, round_no
 		 FROM artifacts WHERE instance_id = $1 ORDER BY node_id, kind, entry_no`,
 		func(row rowScanner) (ArtifactRow, error) {
 			var a ArtifactRow
 			if err := row.Scan(&a.ID, &a.InstanceID, &a.Ref.NodeID, &a.Ref.Kind, &a.Ref.Provider,
 				&a.Ref.URL, &a.Ref.ExternalID, &a.ExternalPath, &a.Ref.Title, &a.Ref.Summary,
-				&a.Ref.Content, &a.Ref.SubmittedBy, &a.Snapshot, &a.CreatedAt, &a.EntryNo); err != nil {
+				&a.Ref.Content, &a.Ref.SubmittedBy, &a.Snapshot, &a.CreatedAt, &a.EntryNo,
+				&a.SubmissionID, &a.RoundNo); err != nil {
 				return a, err
 			}
 			return a, nil
@@ -346,19 +412,34 @@ func SaveNodeStates(ctx context.Context, q Querier, instanceID string, inst *wor
 }
 
 // UpsertApproval upsert 评审决策（同评审人最近决策为准）。
-func UpsertApproval(ctx context.Context, q Querier, instanceID string, d workitem.ReviewDecision) error {
+// submissionID / roundNo 记录该评审所处的材料轮次，换版归档时随审批一并保留。
+func UpsertApproval(ctx context.Context, q Querier, instanceID string, d workitem.ReviewDecision, submissionID string, roundNo int) error {
 	_, err := q.Exec(ctx,
-		`INSERT INTO gate_approvals (instance_id, node_id, reviewer_id, decision, comment, roles, created_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7)
+		`INSERT INTO gate_approvals (instance_id, node_id, reviewer_id, decision, comment, roles, created_at, submission_id, round_no)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		 ON CONFLICT (instance_id, node_id, reviewer_id) DO UPDATE SET
 		   decision = EXCLUDED.decision, comment = EXCLUDED.comment,
-		   roles = EXCLUDED.roles, created_at = EXCLUDED.created_at`,
-		instanceID, d.NodeID, d.ReviewerID, string(d.Decision), d.Comment, FromRoles(d.Roles), d.CreatedAt)
+		   roles = EXCLUDED.roles, created_at = EXCLUDED.created_at,
+		   submission_id = EXCLUDED.submission_id, round_no = EXCLUDED.round_no`,
+		instanceID, d.NodeID, d.ReviewerID, string(d.Decision), d.Comment, FromRoles(d.Roles), d.CreatedAt,
+		submissionID, roundNo)
 	return err
 }
 
-// ResetNodeApprovals 材料替换后作废该节点既有审批（历史经审计保留，不变量见 workflow.md「材料变更」）。
-func ResetNodeApprovals(ctx context.Context, q Querier, instanceID, nodeID string) error {
+// ResetNodeApprovals 材料替换后作废该节点既有审批：先整条归档到 approval_history 再删除
+// （历史不再随 DELETE 丢失，不变量见 workflow.md「材料变更」）。
+func ResetNodeApprovals(ctx context.Context, q Querier, instanceID, nodeID, archivedBy string) error {
+	if _, err := q.Exec(ctx,
+		`INSERT INTO approval_history (id, instance_id, node_id, reviewer_id, decision, comment, roles,
+		     created_at, submission_id, round_no, archived_by)
+		 SELECT 'apvh_' || substr(md5(random()::text || clock_timestamp()::text || g.reviewer_id || g.created_at::text), 1, 24),
+		     g.instance_id, g.node_id, g.reviewer_id, g.decision, g.comment, g.roles,
+		     g.created_at, g.submission_id, g.round_no, $3
+		 FROM gate_approvals g
+		 WHERE g.instance_id = $1 AND g.node_id = $2`,
+		instanceID, nodeID, archivedBy); err != nil {
+		return err
+	}
 	_, err := q.Exec(ctx, `DELETE FROM gate_approvals WHERE instance_id = $1 AND node_id = $2`, instanceID, nodeID)
 	return err
 }
@@ -373,9 +454,11 @@ func ReplaceArtifact(ctx context.Context, q Querier, art ArtifactRow, resetAppro
 	if art.ArchiveID != "" {
 		if _, err := q.Exec(ctx,
 			`INSERT INTO artifact_versions (id, artifact_id, instance_id, node_id, kind, provider,
-			     url, external_id, external_path, title, summary, content, snapshot, submitted_by, created_at, replaced_by)
+			     url, external_id, external_path, title, summary, content, snapshot, submitted_by, created_at, replaced_by,
+			     submission_id, round_no)
 			 SELECT $1::text, id, instance_id, node_id, kind, provider,
-			     url, external_id, external_path, title, summary, content, snapshot, submitted_by, created_at, $2::text
+			     url, external_id, external_path, title, summary, content, snapshot, submitted_by, created_at, $2::text,
+			     submission_id, round_no
 			 FROM artifacts WHERE instance_id = $3::text AND node_id = $4::text AND kind = $5::text`,
 			art.ArchiveID, art.Ref.SubmittedBy, art.InstanceID, art.Ref.NodeID,
 			string(art.Ref.Kind)); err != nil {
@@ -390,16 +473,16 @@ func ReplaceArtifact(ctx context.Context, q Querier, art ArtifactRow, resetAppro
 		return err
 	}
 	_, err := q.Exec(ctx,
-		`INSERT INTO artifacts (id, instance_id, node_id, kind, provider, url, external_id, external_path, title, summary, content, snapshot, submitted_by)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+		`INSERT INTO artifacts (id, instance_id, node_id, kind, provider, url, external_id, external_path, title, summary, content, snapshot, submitted_by, submission_id, round_no)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
 		art.ID, art.InstanceID, art.Ref.NodeID, string(art.Ref.Kind), string(art.Ref.Provider),
 		art.Ref.URL, art.Ref.ExternalID, art.ExternalPath, art.Ref.Title, art.Ref.Summary,
-		art.Ref.Content, art.Snapshot, art.Ref.SubmittedBy)
+		art.Ref.Content, art.Snapshot, art.Ref.SubmittedBy, art.SubmissionID, art.RoundNo)
 	if err != nil {
 		return err
 	}
 	if resetApprovals {
-		return ResetNodeApprovals(ctx, q, art.InstanceID, art.Ref.NodeID)
+		return ResetNodeApprovals(ctx, q, art.InstanceID, art.Ref.NodeID, art.Ref.SubmittedBy)
 	}
 	return nil
 }
@@ -418,14 +501,15 @@ func AppendArtifact(ctx context.Context, q Querier, art ArtifactRow) (int, error
 	var entryNo int
 	err := q.QueryRow(ctx,
 		`INSERT INTO artifacts (id, instance_id, node_id, kind, provider, url, external_id,
-		     external_path, title, summary, content, snapshot, submitted_by, entry_no)
+		     external_path, title, summary, content, snapshot, submitted_by, entry_no, submission_id, round_no)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
 		   COALESCE((SELECT MAX(entry_no) FROM artifacts
-		             WHERE instance_id = $2 AND node_id = $3 AND kind = $4), 0) + 1)
+		             WHERE instance_id = $2 AND node_id = $3 AND kind = $4), 0) + 1,
+		   $14, $15)
 		 RETURNING entry_no`,
 		art.ID, art.InstanceID, art.Ref.NodeID, string(art.Ref.Kind), string(art.Ref.Provider),
 		art.Ref.URL, art.Ref.ExternalID, art.ExternalPath, art.Ref.Title, art.Ref.Summary,
-		art.Ref.Content, art.Snapshot, art.Ref.SubmittedBy).Scan(&entryNo)
+		art.Ref.Content, art.Snapshot, art.Ref.SubmittedBy, art.SubmissionID, art.RoundNo).Scan(&entryNo)
 	return entryNo, err
 }
 

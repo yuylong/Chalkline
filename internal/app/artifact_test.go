@@ -111,6 +111,57 @@ func TestArtifactVersionViewsEmpty(t *testing.T) {
 	}
 }
 
+func TestArtifactVersionViewsKeepsRoundFields(t *testing.T) {
+	got := artifactVersionViews([]store.ArtifactVersionRow{{
+		ID: "artv_2", ArtifactID: "art_old", InstanceID: "win_1",
+		Ref: workitem.ArtifactRef{
+			Kind: workitem.KindSpec, Provider: workitem.ProviderInline,
+			NodeID: "spec", Content: "v1",
+		},
+		SubmissionID: "sub_1", RoundNo: 2,
+	}})
+	if len(got) != 1 {
+		t.Fatalf("应投影出 1 条历史版本，得到 %d", len(got))
+	}
+	if got[0].SubmissionID != "sub_1" || got[0].RoundNo != 2 {
+		t.Errorf("提交轮次应随历史版本透出: %+v", got[0])
+	}
+}
+
+func TestApprovalHistoryViewsPreservesRoundAndArchive(t *testing.T) {
+	reviewed := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	archived := time.Date(2026, 12, 2, 10, 30, 0, 0, time.UTC)
+	got := approvalHistoryViews([]store.ApprovalHistoryRow{{
+		ID: "apvh_1", InstanceID: "win_1", NodeID: "spec", ReviewerID: "usr_rev",
+		Decision: workitem.DecisionReject, Comment: "补充边界用例",
+		Roles: []string{"reviewer"}, CreatedAt: reviewed,
+		SubmissionID: "sub_1", RoundNo: 2,
+		ArchivedAt: archived, ArchivedBy: "usr_dev",
+	}})
+	if len(got) != 1 {
+		t.Fatalf("应投影出 1 条归档审批，得到 %d", len(got))
+	}
+	v := got[0]
+	if v.NodeID != "spec" || v.Reviewer != "usr_rev" || v.Decision != "reject" || v.Comment != "补充边界用例" {
+		t.Errorf("审批内容应保留: %+v", v)
+	}
+	if v.SubmissionID != "sub_1" || v.RoundNo != 2 {
+		t.Errorf("归档审批应保留被评审轮次: %+v", v)
+	}
+	if v.CreatedAt != reviewed.Format(time.RFC3339) || v.ArchivedAt != archived.Format(time.RFC3339) {
+		t.Errorf("评审时间与归档时间应为 RFC3339: %+v", v)
+	}
+	if v.ArchivedBy != "usr_dev" {
+		t.Errorf("归档人应透出: %+v", v)
+	}
+}
+
+func TestApprovalHistoryViewsEmpty(t *testing.T) {
+	if got := approvalHistoryViews(nil); len(got) != 0 {
+		t.Errorf("无归档审批应返回空切片: %+v", got)
+	}
+}
+
 func TestArtifactViewKeepsSummary(t *testing.T) {
 	v := artifactViewOf(store.ArtifactRow{Ref: workitem.ArtifactRef{
 		Kind: workitem.KindSpec, Provider: workitem.ProviderOutline,

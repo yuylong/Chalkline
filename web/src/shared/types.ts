@@ -384,6 +384,18 @@ export interface ApprovalRecord {
   createdAt: string
 }
 
+/** 换版归档的评审意见投影：与 ApprovalRecord 同形，另带轮次与归档信息。 */
+export interface ApprovalHistoryView extends ApprovalRecord {
+  /** 被评审的材料提交轮次 id。 */
+  submissionId?: string
+  /** 同 (实例, 节点) 内轮次序号（从 1 起）；旧数据为 0。 */
+  roundNo?: number
+  /** 被换版作废归档时间（RFC3339）。 */
+  archivedAt?: string
+  /** 触发换版的提交人。 */
+  archivedBy?: string
+}
+
 export interface InstanceView {
   workflowId: string
   scope: string
@@ -396,6 +408,8 @@ export interface InstanceView {
   approvals?: ApprovalRecord[]
   /** 被替换下来的历史轮次材料（按替换时间倒序）；节点详情页「历史轮次」用。 */
   artifactHistory?: ArtifactVersionView[]
+  /** 材料换版时作废归档的评审意见（与 artifactHistory 同轮配对）。 */
+  approvalHistory?: ApprovalHistoryView[]
 }
 
 /** 历史材料版本：与 ArtifactRef 同形，另带替换时间与替换人。 */
@@ -403,6 +417,10 @@ export interface ArtifactVersionView extends ArtifactRef {
   artifactId: string
   replacedAt?: string
   replacedBy?: string
+  /** 该旧版材料所属提交轮次 id。 */
+  submissionId?: string
+  /** 同 (实例, 节点) 内轮次序号（从 1 起）；旧数据缺失时按 replacedAt 回退分组。 */
+  roundNo?: number
 }
 
 /**

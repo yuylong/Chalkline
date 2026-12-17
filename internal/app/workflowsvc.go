@@ -436,6 +436,26 @@ func (in ArtifactInput) toRef(nodeID, submittedBy string, cat workitem.KindCatal
 	return ref, nil
 }
 
+// materialRoundFor 解析本次材料写入的提交轮次：
+//   - 单份类型落库或该节点尚无材料 → 开启新轮次（新 submission_id + 递增 round_no）；
+//   - 台账型仅追加且已有轮次 → 归属当前轮次（追加不作废旧审批，不新开轮）。
+func (s *Service) materialRoundFor(ctx context.Context, q store.Querier, instanceID, nodeID string, newRound bool) (string, int, error) {
+	if !newRound {
+		roundNo, subID, err := store.CurrentMaterialRound(ctx, q, instanceID, nodeID)
+		if err != nil {
+			return "", 0, err
+		}
+		if roundNo > 0 {
+			return subID, roundNo, nil
+		}
+	}
+	roundNo, err := store.NextMaterialRound(ctx, q, instanceID, nodeID)
+	if err != nil {
+		return "", 0, err
+	}
+	return s.newID("sub"), roundNo, nil
+}
+
 // SubmitStep 提交节点，携带材料与说明；重复提交同节点返回当前状态（幂等，mcp.md 约定）。
 // generateSummary 为 true 时，对未带摘要的 inline 材料用平台 BYOK 模型生成摘要
 // （模型未配置或生成失败不阻断提交，降级为无摘要——AI 不可用不该让人提交不了材料）。
@@ -525,11 +545,28 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 		}
 
 		// 材料落库（单份类型替换即作废审批；台账型追加，不动既有条目与审批）。
+		// 同一提交事务内落库的材料共享 submission_id / round_no（同轮归档稳定分组）。
 		// 同一类型落库成功即清掉本人草稿：草稿的使命到此结束，不影响他人的草稿。
+		var submissionID string
+		var roundNo int
+		if len(persist) > 0 {
+			newRound := false
+			for _, i := range persist {
+				if !cat.Multi(inRefs[i].Kind) {
+					newRound = true
+					break
+				}
+			}
+			submissionID, roundNo, err = s.materialRoundFor(ctx, q, li.Row.ID, nodeID, newRound)
+			if err != nil {
+				return err
+			}
+		}
 		for _, i := range persist {
 			ref := inRefs[i]
 			row := store.ArtifactRow{ID: s.newID("art"), InstanceID: li.Row.ID, Ref: summarizeRef(ref),
-				Snapshot: snapshots[i], ArchiveID: s.newID("artv")}
+				Snapshot: snapshots[i], ArchiveID: s.newID("artv"),
+				SubmissionID: submissionID, RoundNo: roundNo}
 			if cat.Multi(ref.Kind) {
 				entryNo, err := store.AppendArtifact(ctx, q, row)
 				if err != nil {
@@ -637,9 +674,13 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 			return s.fillNodeOpResult(ctx, q, li, nodeID, &out)
 		}
 
+		submissionID, roundNo, err := s.materialRoundFor(ctx, q, li.Row.ID, nodeID, !cat.Multi(ref.Kind))
+		if err != nil {
+			return err
+		}
 		entryNo, replaced := 0, false
 		row := store.ArtifactRow{ID: s.newID("art"), InstanceID: li.Row.ID, Ref: summarizeRef(ref),
-			Snapshot: snap, ArchiveID: s.newID("artv")}
+			Snapshot: snap, ArchiveID: s.newID("artv"), SubmissionID: submissionID, RoundNo: roundNo}
 		if cat.Multi(ref.Kind) {
 			// 追加条目不改动既有条目，不作废审批。
 			entryNo, err = store.AppendArtifact(ctx, q, row)
@@ -857,7 +898,11 @@ func (s *Service) ReviewStep(ctx context.Context, actor Actor, wtype workitem.Sc
 			return MapError(err)
 		}
 
-		if err := store.UpsertApproval(ctx, q, li.Row.ID, d); err != nil {
+		roundNo, submissionID, err := store.CurrentMaterialRound(ctx, q, li.Row.ID, nodeID)
+		if err != nil {
+			return err
+		}
+		if err := store.UpsertApproval(ctx, q, li.Row.ID, d, submissionID, roundNo); err != nil {
 			return err
 		}
 		if err := store.SaveNodeStates(ctx, q, li.Row.ID, li.Inst); err != nil {

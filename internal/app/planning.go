@@ -862,6 +862,8 @@ type InstanceView struct {
 	// ArtifactHistory 是被替换下来的历史轮次材料（按替换时间倒序）。
 	// 节点详情页用它展示「历史轮次」，默认折叠——只在需要回看时展开。
 	ArtifactHistory []ArtifactVersionView `json:"artifactHistory,omitempty"`
+	// ApprovalHistory 是材料换版时作废归档的评审意见（含轮次字段，与 ArtifactHistory 同轮配对）。
+	ApprovalHistory []ApprovalHistoryView `json:"approvalHistory,omitempty"`
 }
 
 // ArtifactVersionView 是历史材料版本：与 ArtifactView 同形，另带替换时间与替换人。
@@ -870,6 +872,23 @@ type ArtifactVersionView struct {
 	ArtifactID string `json:"artifactId"`
 	ReplacedAt string `json:"replacedAt,omitempty"`
 	ReplacedBy string `json:"replacedBy,omitempty"`
+	// SubmissionID / RoundNo 是该旧版材料所属提交轮次（控制台按轮分组容器）。
+	SubmissionID string `json:"submissionId,omitempty"`
+	RoundNo      int    `json:"roundNo,omitempty"`
+}
+
+// ApprovalHistoryView 是换版归档的评审意见投影：与 ApprovalView 同形，另带轮次与归档信息。
+type ApprovalHistoryView struct {
+	NodeID       string   `json:"nodeId"`
+	Reviewer     string   `json:"reviewerId"`
+	Decision     string   `json:"decision"`
+	Comment      string   `json:"comment,omitempty"`
+	Roles        []string `json:"roles,omitempty"`
+	CreatedAt    string   `json:"createdAt"`
+	SubmissionID string   `json:"submissionId,omitempty"`
+	RoundNo      int      `json:"roundNo,omitempty"`
+	ArchivedAt   string   `json:"archivedAt,omitempty"`
+	ArchivedBy   string   `json:"archivedBy,omitempty"`
 }
 
 // ArtifactView 材料投影：引用元数据，inline 附带内容；snapshot 为提交时点固化的快照（M3）。
@@ -1029,7 +1048,32 @@ func (s *Service) instanceView(ctx context.Context, q store.Querier, instRow sto
 		return InstanceView{}, err
 	}
 	view.ArtifactHistory = artifactVersionViews(versions)
+	approvalHistory, err := store.ListApprovalHistory(ctx, q, instRow.ID)
+	if err != nil {
+		return InstanceView{}, err
+	}
+	view.ApprovalHistory = approvalHistoryViews(approvalHistory)
 	return view, nil
+}
+
+// approvalHistoryViews 把归档审批行投影为视图（纯函数，可单测）。
+func approvalHistoryViews(rows []store.ApprovalHistoryRow) []ApprovalHistoryView {
+	out := make([]ApprovalHistoryView, 0, len(rows))
+	for _, h := range rows {
+		v := ApprovalHistoryView{
+			NodeID: h.NodeID, Reviewer: h.ReviewerID, Decision: string(h.Decision),
+			Comment: h.Comment, Roles: h.Roles, SubmissionID: h.SubmissionID, RoundNo: h.RoundNo,
+			ArchivedBy: h.ArchivedBy,
+		}
+		if !h.CreatedAt.IsZero() {
+			v.CreatedAt = h.CreatedAt.UTC().Format(time.RFC3339)
+		}
+		if !h.ArchivedAt.IsZero() {
+			v.ArchivedAt = h.ArchivedAt.UTC().Format(time.RFC3339)
+		}
+		out = append(out, v)
+	}
+	return out
 }
 
 // artifactVersionViews 把历史材料行投影为视图（纯函数，可单测）。
@@ -1043,6 +1087,9 @@ func artifactVersionViews(rows []store.ArtifactVersionRow) []ArtifactVersionView
 			}),
 			ArtifactID: v.ArtifactID,
 			ReplacedBy: v.ReplacedBy,
+			// 轮次字段随历史版本透出：同轮归档材料稳定分组。
+			SubmissionID: v.SubmissionID,
+			RoundNo:      v.RoundNo,
 		}
 		if !v.ReplacedAt.IsZero() {
 			vv.ReplacedAt = v.ReplacedAt.UTC().Format(time.RFC3339)

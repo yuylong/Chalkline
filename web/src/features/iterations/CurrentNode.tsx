@@ -120,6 +120,7 @@ export default function IterationCurrentNodePage() {
           artifacts={wfQuery.data.artifacts}
           approvals={wfQuery.data.approvals}
           artifactHistory={wfQuery.data.artifactHistory}
+          approvalHistory={wfQuery.data.approvalHistory}
           blockers={blockers}
           memberNames={memberNames}
           onStart={node.status === 'ready' ? () => startMut.mutate() : undefined}
