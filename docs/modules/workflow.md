@@ -21,7 +21,7 @@
 | DAG 校验（环/可达性/终态/边引用/多终态 outcome） | `validate.go` | ✅ 已测 |
 | 状态机与门禁裁决（Start/Submit/Review/Cancel/Evaluate） | `engine.go` | ✅ 已测 |
 | 并行 fork/AND 汇合、单支驳回不连坐 | `engine.go` | ✅ 已测 |
-| 驳回重提保留累计审批、同评审人最近决策为准 | `engine.go` | ✅ 已测 |
+| 驳回重提保留累计审批、同评审人最近决策为准 | `engine.go` | ✅ 已测（应用层另按评审轮次在驳回时归档并重新评审） |
 | 乐观锁版本控制、`STATE_CONFLICT` | `engine.go` | ✅ 已测 |
 | `next_action` 投影（blockers 逐条） | `next_action.go` | ✅ 已测 |
 | 5 个内置模板 + 种子 | `builtins.go` + `builtins/*.yaml`、`store.SeedBuiltinWorkflows` | ✅ |
@@ -87,7 +87,7 @@ MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `re
 - 乐观锁冲突返回 `STATE_CONFLICT`（409），客户端刷新重试（不变量：并发安全）。
 - 模板修改升版本，运行中实例固定原版本（[workflow.md](../domain/workflow.md)「版本与迁移」）。
 - 模板归档前必须没有产品仍把它当默认模板（迭代默认 / 任务默认 / 按类型默认）：模板没有产品维度，归档会让这些产品新建工作项直接失败，故返回 `409 WORKFLOW_IN_USE`。
-- 材料替换重置审批（先归档到 `approval_history` 再删除）；驳回重提保留累计审批（不变量语义，引擎已实现）。
+- 材料替换重置审批（先归档到 `approval_history` 再删除）；驳回关闭当前评审轮次（本轮全部材料归档到 `artifact_versions`、审批归档到 `approval_history`），下一轮重新提交材料后重新评审（审批不跨轮累计）。
 - 所有写操作事务内带 `actor_id` 写审计（不变量 13）。
 
 ## 验收标准
@@ -95,7 +95,7 @@ MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `re
 - [ ] 模板 CRUD：新建校验通过、改模板升版本不影响运行中实例、archive 软删。
 - [ ] 端到端：创建实例 → start → submit（缺材料 422 / 门禁不足 409）→ review → 级联到下一节点，全程状态正确。
 - [ ] 并发：两请求同版本提交，一个成功一个 `STATE_CONFLICT`。
-- [ ] 驳回重提：approve 保留累计，pending reject 持续阻塞。
+- [ ] 驳回重提：引擎层 approve 保留累计；应用层驳回关闭当前轮次、下轮重新评审。
 - [ ] 材料替换：评审中材料被替换后既有审批作废。
 - [ ] 引擎纯函数测试与 M0 一致（不回退），新增持久化与集成测试全绿。
 
@@ -146,7 +146,7 @@ MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `re
 
 **成果物提交时间**：`InstanceView.artifacts[].createdAt`（RFC3339）随实例视图返回，控制台据此把节点成果物按时间倒序，判定「最新成果物」并组织历史列表。**单份类型**在 `artifacts` 表对同 `(instance, node, kind)` 只保留一份：`ReplaceArtifact` 先把旧行整条归档到 `artifact_versions`，再删后插——因此**同类型材料的历史版本可回看**（`InstanceView.artifactHistory`，按 `replaced_at` 倒序，含原提交时间与替换人）；首次挂接没有旧行，不产生历史记录。**台账型材料**（`meeting_minutes`，`ArtifactKind.Multi()`）走 `AppendArtifact`：不归档、不删除，`entry_no` 递增，实例视图按 `(node, kind, entry_no)` 升序返回，`ArtifactView.entryNo` 透出条目序号。
 
-**材料轮次与分轮审批**：`submit_step` / `attach_artifact` 落库材料时分配提交轮次（`submission_id` + 同 `(instance, node)` 内递增的 `round_no`）并写入 `artifacts`；被替换归档时 `artifact_versions` 复制原轮次字段。单份类型替换或首次写入开启新轮次，台账型仅追加且已有轮次时归属当前轮次。评审通过 `gate_approvals.submission_id` / `round_no` 记录被评审轮次；换版作废审批时 `ResetNodeApprovals` 先整条归档到 `approval_history`（保留被评审轮次与 `archived_at` / `archived_by`）再删除，实例视图以 `approvalHistory` 透出。控制台按 `roundNo`（旧数据回退 `submissionId` / `replaced_at`）把历史材料与当轮评审意见放进同一个「第 N 轮」容器回看。
+**材料轮次与分轮审批**：轮次按**评审周期**划分，每个轮次包含该轮提交的全部文档与该轮评审记录。`resolveNodeRound` 在节点有未关闭轮次（当前材料或正在评审的审批）时复用同一 `submission_id` / `round_no`，同一轮内多次 `submit_step` / `attach_artifact` 提交或补挂的文档共享该轮；无开放轮次（新节点或上一轮已归档）时开启下一轮。评审通过 `gate_approvals.submission_id` / `round_no` 记录被评审轮次；评审不通过（`awaiting_review → rejected`）时 `ArchiveNodeArtifacts` 把当前全部文档归档到 `artifact_versions`、`ResetNodeApprovals` 把本轮全部审批归档到 `approval_history` 并清空当前材料与审批，下一轮重新提交后重新评审。换版作废审批同样先归档再删除。实例视图以 `artifactHistory` / `approvalHistory` 透出；控制台按 `roundNo`（旧数据回退 `submissionId` / `replaced_at`）把每轮全部文档与该轮评审记录放进同一个「第 N 轮」容器回看。
 
 **提交合并**：`mergeNodeArtifacts` 统一决定本次提交后生效的材料——单份类型覆盖（内容不同才作废审批），台账型追加并去重（完全相同条目幂等忽略）。`persist` 返回需要落库的入参下标，快照按同一下标对应。
 

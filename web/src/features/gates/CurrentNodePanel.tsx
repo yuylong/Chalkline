@@ -464,17 +464,29 @@ export function ArtifactHistoryRounds({
             <Typography.Text strong>
               {round.roundNo > 0 ? `第 ${round.roundNo} 轮` : '更早轮次'}
             </Typography.Text>
-            {round.replacedAt && (
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                · 于 {fmtTime(round.replacedAt)} 被替换
-              </Typography.Text>
+            {round.approvals.length > 0 ? (
+              <>
+                {round.replacedAt && (
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    · 归档于 {fmtTime(round.replacedAt)}
+                  </Typography.Text>
+                )}
+                <Tag color="blue">评审 {round.approvals.length}</Tag>
+              </>
+            ) : (
+              <>
+                {round.replacedAt && (
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    · 于 {fmtTime(round.replacedAt)} 被替换
+                  </Typography.Text>
+                )}
+                {round.replacedBy && (
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    · 替换人 {memberNameOf(memberNames ?? {}, round.replacedBy)}
+                  </Typography.Text>
+                )}
+              </>
             )}
-            {round.replacedBy && (
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                · 替换人 {memberNameOf(memberNames ?? {}, round.replacedBy)}
-              </Typography.Text>
-            )}
-            {round.approvals.length > 0 && <Tag color="blue">评审 {round.approvals.length}</Tag>}
           </Space>
           {round.artifacts.length > 0 && (
             <Space direction="vertical" size={8} style={{ width: '100%' }}>
@@ -491,7 +503,7 @@ export function ArtifactHistoryRounds({
           {round.approvals.length > 0 && (
             <div style={{ marginTop: round.artifacts.length > 0 ? 10 : 0 }}>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                本轮评审意见
+                本轮评审记录
               </Typography.Text>
               <div style={{ marginTop: 6 }}>
                 <ApprovalTimeline approvals={round.approvals} memberNames={memberNames} />

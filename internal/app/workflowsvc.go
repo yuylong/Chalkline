@@ -436,20 +436,18 @@ func (in ArtifactInput) toRef(nodeID, submittedBy string, cat workitem.KindCatal
 	return ref, nil
 }
 
-// materialRoundFor 解析本次材料写入的提交轮次：
-//   - 单份类型落库或该节点尚无材料 → 开启新轮次（新 submission_id + 递增 round_no）；
-//   - 台账型仅追加且已有轮次 → 归属当前轮次（追加不作废旧审批，不新开轮）。
-func (s *Service) materialRoundFor(ctx context.Context, q store.Querier, instanceID, nodeID string, newRound bool) (string, int, error) {
-	if !newRound {
-		roundNo, subID, err := store.CurrentMaterialRound(ctx, q, instanceID, nodeID)
-		if err != nil {
-			return "", 0, err
-		}
-		if roundNo > 0 {
-			return subID, roundNo, nil
-		}
+// resolveNodeRound 解析节点当前的评审轮次：
+//   - 当前轮次未关闭（有当前材料或无材料门禁正在评审）→ 复用该轮（同一轮内多次提交/补挂共享轮次）；
+//   - 无开放轮次（新节点或上一轮已归档）→ 开启下一轮（新 submission_id + 递增 round_no）。
+func (s *Service) resolveNodeRound(ctx context.Context, q store.Querier, instanceID, nodeID string) (string, int, error) {
+	roundNo, subID, err := store.ActiveNodeRound(ctx, q, instanceID, nodeID)
+	if err != nil {
+		return "", 0, err
 	}
-	roundNo, err := store.NextMaterialRound(ctx, q, instanceID, nodeID)
+	if roundNo > 0 {
+		return subID, roundNo, nil
+	}
+	roundNo, err = store.NextMaterialRound(ctx, q, instanceID, nodeID)
 	if err != nil {
 		return "", 0, err
 	}
@@ -545,19 +543,13 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 		}
 
 		// 材料落库（单份类型替换即作废审批；台账型追加，不动既有条目与审批）。
-		// 同一提交事务内落库的材料共享 submission_id / round_no（同轮归档稳定分组）。
+		// 轮次按评审周期划分：同一轮内多次提交/补挂共享 submission_id / round_no；
+		// 只有上一轮已关闭（驳回归档）后才会开启下一轮。
 		// 同一类型落库成功即清掉本人草稿：草稿的使命到此结束，不影响他人的草稿。
 		var submissionID string
 		var roundNo int
 		if len(persist) > 0 {
-			newRound := false
-			for _, i := range persist {
-				if !cat.Multi(inRefs[i].Kind) {
-					newRound = true
-					break
-				}
-			}
-			submissionID, roundNo, err = s.materialRoundFor(ctx, q, li.Row.ID, nodeID, newRound)
+			submissionID, roundNo, err = s.resolveNodeRound(ctx, q, li.Row.ID, nodeID)
 			if err != nil {
 				return err
 			}
@@ -674,7 +666,7 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 			return s.fillNodeOpResult(ctx, q, li, nodeID, &out)
 		}
 
-		submissionID, roundNo, err := s.materialRoundFor(ctx, q, li.Row.ID, nodeID, !cat.Multi(ref.Kind))
+		submissionID, roundNo, err := s.resolveNodeRound(ctx, q, li.Row.ID, nodeID)
 		if err != nil {
 			return err
 		}
@@ -870,6 +862,14 @@ func (s *Service) ReviewStep(ctx context.Context, actor Actor, wtype workitem.Sc
 		if node.Gate == nil {
 			return MapError(workflow.ErrInvalidTransition)
 		}
+		stBefore, err := li.Inst.State(nodeID)
+		if err != nil {
+			return MapError(err)
+		}
+		// 轮次按评审周期划分：驳回即关闭本轮、清空当前材料与审批；下一轮须重新提交后再评审。
+		if stBefore.Status == workitem.StatusRejected {
+			return MapError(workflow.ErrInvalidTransition)
+		}
 		nodeName = nodeNameOf(li.Inst, nodeID)
 		// 资格判定（服务端，AGENT 红线 2）：全局角色 + 产品非 guest 成员。
 		if !actor.Roles.HasAny(node.Gate.Roles...) {
@@ -898,12 +898,23 @@ func (s *Service) ReviewStep(ctx context.Context, actor Actor, wtype workitem.Sc
 			return MapError(err)
 		}
 
-		roundNo, submissionID, err := store.CurrentMaterialRound(ctx, q, li.Row.ID, nodeID)
+		submissionID, roundNo, err := s.resolveNodeRound(ctx, q, li.Row.ID, nodeID)
 		if err != nil {
 			return err
 		}
 		if err := store.UpsertApproval(ctx, q, li.Row.ID, d, submissionID, roundNo); err != nil {
 			return err
+		}
+		stAfter, _ := li.Inst.State(nodeID)
+		if stBefore.Status == workitem.StatusAwaitingReview && stAfter.Status == workitem.StatusRejected {
+			// 评审不通过：本轮全部文档与该轮评审记录一并归档为一个历史轮次，
+			// 并清空当前材料与审批；下一轮重新提交材料后重新评审。
+			if err := store.ArchiveNodeArtifacts(ctx, q, li.Row.ID, nodeID, actor.UserID); err != nil {
+				return err
+			}
+			if err := store.ResetNodeApprovals(ctx, q, li.Row.ID, nodeID, actor.UserID); err != nil {
+				return err
+			}
 		}
 		if err := store.SaveNodeStates(ctx, q, li.Row.ID, li.Inst); err != nil {
 			return err

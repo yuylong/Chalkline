@@ -274,13 +274,24 @@ func ListApprovalHistory(ctx context.Context, q Querier, instanceID string) ([]A
 		}, instanceID)
 }
 
-// CurrentMaterialRound 返回节点当前生效材料所属的轮次与提交 id（无材料时 0 / 空）。
-func CurrentMaterialRound(ctx context.Context, q Querier, instanceID, nodeID string) (int, string, error) {
+// ActiveNodeRound 返回节点当前未关闭的评审轮次：有当前材料时取材料所属轮次；
+// 无材料门禁在评审中时取当前审批所属轮次。无开放轮次（新节点或上一轮已归档）返回 0 / 空。
+func ActiveNodeRound(ctx context.Context, q Querier, instanceID, nodeID string) (int, string, error) {
 	var roundNo int
 	var submissionID string
 	err := q.QueryRow(ctx,
 		`SELECT round_no, submission_id FROM artifacts
-		 WHERE instance_id = $1 AND node_id = $2
+		 WHERE instance_id = $1 AND node_id = $2 AND round_no > 0
+		 ORDER BY round_no DESC, created_at DESC LIMIT 1`, instanceID, nodeID).Scan(&roundNo, &submissionID)
+	if err == nil {
+		return roundNo, submissionID, nil
+	}
+	if err != ErrNotFound {
+		return 0, "", err
+	}
+	err = q.QueryRow(ctx,
+		`SELECT round_no, submission_id FROM gate_approvals
+		 WHERE instance_id = $1 AND node_id = $2 AND round_no > 0
 		 ORDER BY round_no DESC, created_at DESC LIMIT 1`, instanceID, nodeID).Scan(&roundNo, &submissionID)
 	if err == ErrNotFound {
 		return 0, "", nil
@@ -288,15 +299,37 @@ func CurrentMaterialRound(ctx context.Context, q Querier, instanceID, nodeID str
 	return roundNo, submissionID, err
 }
 
-// NextMaterialRound 返回节点下一次材料写入的轮次号（当前最大轮次 + 1）。
+// NextMaterialRound 返回节点下一次材料写入 / 新一轮评审的轮次号
+// （当前全部表内最大轮次 + 1，轮次按评审周期递增）。
 func NextMaterialRound(ctx context.Context, q Querier, instanceID, nodeID string) (int, error) {
 	var n int
 	err := q.QueryRow(ctx,
 		`SELECT GREATEST(
 		     COALESCE((SELECT MAX(round_no) FROM artifacts WHERE instance_id = $1 AND node_id = $2), 0),
-		     COALESCE((SELECT MAX(round_no) FROM artifact_versions WHERE instance_id = $1 AND node_id = $2), 0)
+		     COALESCE((SELECT MAX(round_no) FROM artifact_versions WHERE instance_id = $1 AND node_id = $2), 0),
+		     COALESCE((SELECT MAX(round_no) FROM gate_approvals WHERE instance_id = $1 AND node_id = $2), 0),
+		     COALESCE((SELECT MAX(round_no) FROM approval_history WHERE instance_id = $1 AND node_id = $2), 0)
 		   ) + 1`, instanceID, nodeID).Scan(&n)
 	return n, err
+}
+
+// ArchiveNodeArtifacts 把节点当前全部生效材料归档到 artifact_versions 并清空当前材料。
+// 用于评审驳回关闭当前轮次：本轮全部文档进入该轮历史，下一轮重新提交。
+func ArchiveNodeArtifacts(ctx context.Context, q Querier, instanceID, nodeID, archivedBy string) error {
+	if _, err := q.Exec(ctx,
+		`INSERT INTO artifact_versions (id, artifact_id, instance_id, node_id, kind, provider,
+		     url, external_id, external_path, title, summary, content, snapshot, submitted_by, created_at, replaced_by,
+		     submission_id, round_no)
+		 SELECT 'artv_' || substr(md5(random()::text || clock_timestamp()::text || id), 1, 24),
+		     id, instance_id, node_id, kind, provider,
+		     url, external_id, external_path, title, summary, content, snapshot, submitted_by, created_at, $3::text,
+		     submission_id, round_no
+		 FROM artifacts WHERE instance_id = $1 AND node_id = $2`,
+		instanceID, nodeID, archivedBy); err != nil {
+		return err
+	}
+	_, err := q.Exec(ctx, `DELETE FROM artifacts WHERE instance_id = $1 AND node_id = $2`, instanceID, nodeID)
+	return err
 }
 
 // ArtifactRow 是材料行（含 DB id 便于管理）。
