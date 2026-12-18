@@ -21,6 +21,7 @@ type fakeSvc struct {
 	app.API
 	whoamiFn       func(ctx context.Context, actor app.Actor) (app.WhoamiView, error)
 	updateModuleFn func(ctx context.Context, actor app.Actor, productID, moduleID string, in app.UpdateModuleInput) (app.ModuleView, error)
+	createModuleFn func(ctx context.Context, actor app.Actor, productID, parentID, name string, sortOrder int, info app.ModuleInfoInput) (app.ModuleView, error)
 }
 
 func (f fakeSvc) Whoami(ctx context.Context, actor app.Actor) (app.WhoamiView, error) {
@@ -29,6 +30,10 @@ func (f fakeSvc) Whoami(ctx context.Context, actor app.Actor) (app.WhoamiView, e
 
 func (f fakeSvc) UpdateModule(ctx context.Context, actor app.Actor, productID, moduleID string, in app.UpdateModuleInput) (app.ModuleView, error) {
 	return f.updateModuleFn(ctx, actor, productID, moduleID, in)
+}
+
+func (f fakeSvc) CreateModule(ctx context.Context, actor app.Actor, productID, parentID, name string, sortOrder int, info app.ModuleInfoInput) (app.ModuleView, error) {
+	return f.createModuleFn(ctx, actor, productID, parentID, name, sortOrder, info)
 }
 
 func newTestHandler(whoamiFn func(context.Context, app.Actor) (app.WhoamiView, error)) http.Handler {
@@ -45,11 +50,25 @@ func newTestHandler(whoamiFn func(context.Context, app.Actor) (app.WhoamiView, e
 	}(NewHandler(d))
 }
 
-// newModuleTestHandler 注入可观测的 UpdateModule 实现。
+// newModuleTestHandler 注入可观测的 UpdateModule / CreateModule 实现。
 func newModuleTestHandler(fn func(context.Context, app.Actor, string, string, app.UpdateModuleInput) (app.ModuleView, error)) http.Handler {
 	d := Deps{
 		Logger: platform.NewLogger("error"),
 		Svc:    func() app.API { return fakeSvc{updateModuleFn: fn} },
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(auth.WithActor(r.Context(),
+				app.Actor{UserID: "usr_1", Username: "agent", Roles: identity.Roles{identity.RolePM}, ViaPAT: true})))
+		})
+	}(NewHandler(d))
+}
+
+// newCreateModuleTestHandler 注入可观测的 CreateModule 实现。
+func newCreateModuleTestHandler(fn func(context.Context, app.Actor, string, string, string, int, app.ModuleInfoInput) (app.ModuleView, error)) http.Handler {
+	d := Deps{
+		Logger: platform.NewLogger("error"),
+		Svc:    func() app.API { return fakeSvc{createModuleFn: fn} },
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -118,11 +137,12 @@ func TestToolsListContract(t *testing.T) {
 		"chalkline_get_next_action": false, "chalkline_get_workflow": false,
 		"chalkline_list_workflows": false, "chalkline_get_pending_reviews": false,
 		"chalkline_list_product_members": false, "chalkline_get_iteration_providers": false,
-		// 写（17）
+		// 写（18）
 		"chalkline_create_iteration": false, "chalkline_create_task": false,
 		"chalkline_decompose_task": false, "chalkline_assign_task": false,
 		"chalkline_promote_task": false, "chalkline_request_task_cancel": false,
 		"chalkline_review_task_cancel": false,
+		"chalkline_create_module": false,
 		"chalkline_link_module": false, "chalkline_update_module": false,
 		"chalkline_start_step":  false,
 		"chalkline_submit_step": false, "chalkline_attach_artifact": false,
@@ -237,6 +257,61 @@ func TestUpdateModuleToolCall(t *testing.T) {
 	}
 	if body := rawJSON(result); !strings.Contains(body, "产品与模块树") {
 		t.Fatalf("结果应含更新后的模块视图: %s", body)
+	}
+}
+
+// TestCreateModuleToolCall 覆盖建模块：入参透传（含父模块/排序/基本信息）+ 结果回包。
+func TestCreateModuleToolCall(t *testing.T) {
+	var gotProductID, gotParentID, gotName string
+	var gotSortOrder int
+	var gotInfo app.ModuleInfoInput
+	h := newCreateModuleTestHandler(func(_ context.Context, _ app.Actor, productID, parentID, name string, sortOrder int, info app.ModuleInfoInput) (app.ModuleView, error) {
+		gotProductID, gotParentID, gotName, gotSortOrder, gotInfo = productID, parentID, name, sortOrder, info
+		return app.ModuleView{ID: "mod_new", ProductID: productID, ParentID: parentID, Name: name,
+			Description: info.Description, TechStack: info.TechStack}, nil
+	})
+	code, out := callMCP(t, h, "tools/call", map[string]any{
+		"name": "chalkline_create_module",
+		"arguments": map[string]any{
+			"productId":   "prd_1",
+			"parentId":    "mod_1",
+			"name":        "gateway",
+			"sortOrder":   2,
+			"description": "MCP 网关",
+			"techStack":   []string{"Go"},
+		},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("tools/call 应 200，实际 %d: %v", code, out)
+	}
+	result := unwrapResult(t, out)
+	if result["isError"] == true {
+		t.Fatalf("create_module 不应报错: %v", out)
+	}
+	if gotProductID != "prd_1" || gotParentID != "mod_1" || gotName != "gateway" || gotSortOrder != 2 {
+		t.Fatalf("建模块参数未透传: %s / %s / %s / %d", gotProductID, gotParentID, gotName, gotSortOrder)
+	}
+	if gotInfo.Description != "MCP 网关" || len(gotInfo.TechStack) != 1 {
+		t.Fatalf("基本信息未透传: %+v", gotInfo)
+	}
+	if body := rawJSON(result); !strings.Contains(body, "mod_new") {
+		t.Fatalf("结果应含新建模块视图: %s", body)
+	}
+}
+
+// TestCreateModuleErrorEnvelope 校验权限/校验错误按统一包络返回。
+func TestCreateModuleErrorEnvelope(t *testing.T) {
+	h := newCreateModuleTestHandler(func(context.Context, app.Actor, string, string, string, int, app.ModuleInfoInput) (app.ModuleView, error) {
+		return app.ModuleView{}, app.Invalid("同级已存在模块名 %q", "gateway")
+	})
+	_, out := callMCP(t, h, "tools/call", map[string]any{
+		"name":      "chalkline_create_module",
+		"arguments": map[string]any{"productId": "prd_1", "name": "gateway", "description": "x"},
+	})
+	result := unwrapResult(t, out)
+	body := rawJSON(result)
+	if result["isError"] != true || !strings.Contains(body, "INVALID_PARAMETER") {
+		t.Fatalf("同级重名应为 INVALID_PARAMETER 包络: %s", body)
 	}
 }
 

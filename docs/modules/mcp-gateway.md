@@ -21,7 +21,7 @@
 
   读：`whoami` / `list_products` / `get_product` / `list_iterations` / `list_tasks` / `get_task` / `get_next_action` / `get_workflow` / `list_workflows` / `get_pending_reviews` / `list_product_members` / `get_iteration_providers`（+ `list` 系分页工具）。
 
-  写：`create_iteration` / `create_task` / `decompose_task` / `promote_task` / `request_task_cancel` / `review_task_cancel` / `assign_task` / `link_module` / `update_module` / `start_step` / `submit_step` / `attach_artifact` / `review_step` / `set_iteration_providers` / `set_iteration_provider_credential` / `upsert_product_member` / `remove_product_member`。
+  写：`create_iteration` / `create_task` / `decompose_task` / `promote_task` / `request_task_cancel` / `review_task_cancel` / `assign_task` / `create_module` / `link_module` / `update_module` / `start_step` / `submit_step` / `attach_artifact` / `review_step` / `set_iteration_providers` / `set_iteration_provider_credential` / `upsert_product_member` / `remove_product_member`。
 
 - **返回契约**：`get_next_action` 的 `workItem` / `currentNodes` / `status` / `nextActions[].blockers` / `allowedActions` 结构与 mcp.md 示例一致；并行分支返回多条目。
 - **M3 参数扩展**（只加可选参数，不改名，不破坏既有调用）：`list_products` 支持 `q` / `status` / `limit` / `offset`；`get_pending_reviews` 条目新增 `awaitingSince` / `overdue`。
@@ -75,7 +75,7 @@ Agent 请求 POST /mcp
 3. 工具注册表骨架 + 错误映射器（app 错误 → mcp 错误码 + HTTP 状态）。
 4. 逐工具实现（协议转换 + 调 app），建议按依赖顺序：
    - 读工具：`whoami` / `list_products` / `get_product` / `list_iterations` / `list_tasks` / `get_task` / `get_workflow` / `list_workflows` / `get_next_action` / `get_pending_reviews` / `list_product_members` / `get_iteration_providers`。
-   - 写工具：`create_iteration` / `create_task` / `decompose_task` / `assign_task` / `link_module` / `update_module` / `start_step` / `submit_step` / `attach_artifact` / `review_step` / `set_iteration_providers` / `set_iteration_provider_credential` / `upsert_product_member` / `remove_product_member`。
+   - 写工具：`create_iteration` / `create_task` / `decompose_task` / `assign_task` / `create_module` / `link_module` / `update_module` / `start_step` / `submit_step` / `attach_artifact` / `review_step` / `set_iteration_providers` / `set_iteration_provider_credential` / `upsert_product_member` / `remove_product_member`。
 5. 与 app 各模块约定用例接口（每个工具对应一个 app 函数）。
 6. 测试：handler 层参数与错误映射测试；端到端集成测试（真实 PG + 起 MCP server 发请求）。
 7. CI：加工具名一致性校验脚本（mcp.md ↔ agent skill ↔ 注册表）。

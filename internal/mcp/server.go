@@ -687,6 +687,45 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 
 	mcp.AddTool[struct {
 		ProductID   string   `json:"productId"`
+		ParentID    string   `json:"parentId,omitempty"`
+		Name        string   `json:"name"`
+		SortOrder   int      `json:"sortOrder,omitempty"`
+		Description string   `json:"description"`
+		TechStack   []string `json:"techStack,omitempty"`
+		OwnerID     string   `json:"ownerId,omitempty"`
+		Developers  []string `json:"developers,omitempty"`
+		Testers     []string `json:"testers,omitempty"`
+	}, any](s, &mcp.Tool{
+		Name: "chalkline_create_module",
+		Description: "在产品下新建模块（可指定父模块形成子树）。需产品成员身份并持 pm，或产品 owner / admin；" +
+			"同级模块名唯一，超过最大深度报错。基本信息（简介/技术栈/责任人）可随后用 update_module 调整。",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		ProductID   string   `json:"productId"`
+		ParentID    string   `json:"parentId,omitempty"`
+		Name        string   `json:"name"`
+		SortOrder   int      `json:"sortOrder,omitempty"`
+		Description string   `json:"description"`
+		TechStack   []string `json:"techStack,omitempty"`
+		OwnerID     string   `json:"ownerId,omitempty"`
+		Developers  []string `json:"developers,omitempty"`
+		Testers     []string `json:"testers,omitempty"`
+	}) (*mcp.CallToolResult, any, error) {
+		svc, actor, err := d.svc(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		out, err := svc.CreateModule(ctx, actor, in.ProductID, in.ParentID, in.Name, in.SortOrder, app.ModuleInfoInput{
+			Description: in.Description, TechStack: in.TechStack, OwnerID: in.OwnerID,
+			Developers: in.Developers, Testers: in.Testers,
+		})
+		if err != nil {
+			return fail(err)
+		}
+		return nil, out, nil
+	})
+
+	mcp.AddTool[struct {
+		ProductID   string   `json:"productId"`
 		ModuleID    string   `json:"moduleId"`
 		Description string   `json:"description"`
 		TechStack   []string `json:"techStack,omitempty"`

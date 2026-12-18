@@ -52,6 +52,7 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_assign_task` | 指派负责人 | pm / 任务负责人 |
 | `chalkline_request_task_cancel` | 发起任务中止请求（理由必填；正式任务不可删除，中止是唯一终止出口；同一任务同时至多一条待审批，`409 CANCEL_REQUEST_PENDING`） | 任务负责人 / pm |
 | `chalkline_review_task_cancel` | 审批中止请求：approve 经引擎置位实例级中止（任务转 `cancelled` 终态）；reject 必填理由 | 产品 owner / pm / admin |
+| `chalkline_create_module` | 在产品下新建模块（可指定父模块形成子树）；同级名唯一，超深报错 | 产品成员持 pm / 产品 owner / admin |
 | `chalkline_link_module` | 增删任务与模块的关联 | pm / 任务负责人 |
 | `chalkline_update_module` | 更新模块基本信息：功能简介、技术栈、责任人、开发者、测试者（整组替换语义，不改名/不移动） | pm 产品成员 / 产品 owner / admin |
 | `chalkline_start_step` | 开始当前可执行节点 | 任务负责人 |
