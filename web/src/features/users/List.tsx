@@ -208,7 +208,7 @@ export default function UserList() {
             label="用户名"
             rules={[
               { required: true, message: '请输入用户名' },
-              { pattern: /^[a-z0-9][a-z0-9_-]{1,31}$/, message: '2–32 位小写字母/数字/下划线/短横线' },
+              { pattern: /^[a-z0-9][a-z0-9_.-]{1,31}$/, message: '2–32 位小写字母/数字/下划线/短横线/点' },
             ]}
           >
             <Input placeholder="如 zhangsan" autoComplete="off" />

@@ -12,7 +12,21 @@ func TestUserValidate(t *testing.T) {
 	if err := validUser().Validate(); err != nil {
 		t.Fatalf("合法用户被拒: %v", err)
 	}
+	// 用户名支持英文句号（如 LDAP 域账号 zhang.san）。
+	for _, name := range []string{"zhang.san", "a.b", "x.y-z_w.9"} {
+		u := validUser()
+		u.Username = name
+		if err := u.Validate(); err != nil {
+			t.Errorf("含句号 username %q 应通过: %v", name, err)
+		}
+	}
+	// 句号不能出现在开头。
 	u := validUser()
+	u.Username = ".zhang"
+	if err := u.Validate(); err == nil {
+		t.Error("句号开头的 username 应拒绝")
+	}
+	u = validUser()
 	u.Username = "于文"
 	if err := u.Validate(); err == nil {
 		t.Error("中文 username 应拒绝")

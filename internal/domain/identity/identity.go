@@ -107,7 +107,7 @@ type User struct {
 	AuthSource   AuthSource // 空值按 local 处理（历史行默认 local）
 }
 
-var usernameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,31}$`)
+var usernameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{1,31}$`)
 
 // ErrValidation 表示实体违反不变量，message 可直接展示。
 var ErrValidation = errors.New("identity: 实体校验失败")
@@ -132,7 +132,7 @@ func (u User) Validate() error {
 		return fmt.Errorf("%w: id 为空", ErrValidation)
 	}
 	if !usernameRe.MatchString(u.Username) {
-		return fmt.Errorf("%w: username %q 需为 2-32 位小写字母数字及 -_，且以字母数字开头", ErrValidation, u.Username)
+		return fmt.Errorf("%w: username %q 需为 2-32 位小写字母数字及 .-_，且以字母数字开头", ErrValidation, u.Username)
 	}
 	if strings.TrimSpace(u.DisplayName) == "" {
 		return fmt.Errorf("%w: display_name 为空", ErrValidation)
