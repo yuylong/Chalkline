@@ -438,6 +438,23 @@ type ModuleInfoInput struct {
 	Testers     []string
 }
 
+// normalizeModuleInfo 把 nil 切片归一为空切片。pgx v5 将 nil 切片编码为 SQL NULL：
+// 显式写 NULL 会触发 tech_stack/developers/testers（TEXT[] NOT NULL）的 23502
+// not_null_violation（列 DEFAULT 只在省略列时生效），且 UpdateModuleInfo 的
+// COALESCE 会把 NULL 误判为「不清空」，破坏整组替换语义（与 CreateWebhook
+// 对 EventTypes 的防御一致）。
+func normalizeModuleInfo(in *ModuleInfoInput) {
+	if in.TechStack == nil {
+		in.TechStack = []string{}
+	}
+	if in.Developers == nil {
+		in.Developers = []string{}
+	}
+	if in.Testers == nil {
+		in.Testers = []string{}
+	}
+}
+
 // validateModuleInfo 校验基本信息并核对人员存在性（成员候选由前端下拉保证，
 // 此处只查存在性，与任务指派校验一致）。
 func validateModuleInfo(ctx context.Context, q store.Querier, in ModuleInfoInput) error {
@@ -459,6 +476,7 @@ func validateModuleInfo(ctx context.Context, q store.Querier, in ModuleInfoInput
 
 // CreateModule 建模块：产品 owner/member 且持 pm，或 admin；同级名唯一（不变量 1）。
 func (s *Service) CreateModule(ctx context.Context, actor Actor, productID, parentID, name string, sortOrder int, info ModuleInfoInput) (ModuleView, error) {
+	normalizeModuleInfo(&info)
 	var out ModuleView
 	err := s.DB.WithTx(ctx, func(q store.Querier) error {
 		mc, err := s.mustView(ctx, q, actor, productID)
@@ -542,6 +560,7 @@ func (s *Service) UpdateModule(ctx context.Context, actor Actor, productID, modu
 			return err
 		}
 		if in.Info != nil {
+			normalizeModuleInfo(in.Info)
 			if err := validateModuleInfo(ctx, q, *in.Info); err != nil {
 				return err
 			}

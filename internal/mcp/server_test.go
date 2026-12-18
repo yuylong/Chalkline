@@ -299,6 +299,39 @@ func TestCreateModuleToolCall(t *testing.T) {
 	}
 }
 
+// TestCreateModuleOmittedOptionals 契约：MCP 层只做协议转换，省略的可选字段
+// 以 Go 零值（nil 切片）原样透传给 svc；nil → 空切片的归一化是 app 层职责
+// （pgx 将 nil 编码为 SQL NULL，NOT NULL 列会 23502，见 app.normalizeModuleInfo）。
+func TestCreateModuleOmittedOptionals(t *testing.T) {
+	var gotInfo app.ModuleInfoInput
+	h := newCreateModuleTestHandler(func(_ context.Context, _ app.Actor, _ string, _ string, _ string, _ int, info app.ModuleInfoInput) (app.ModuleView, error) {
+		gotInfo = info
+		return app.ModuleView{ID: "mod_new", ProductID: "prd_1", Name: "gateway"}, nil
+	})
+	code, out := callMCP(t, h, "tools/call", map[string]any{
+		"name": "chalkline_create_module",
+		"arguments": map[string]any{
+			"productId":   "prd_1",
+			"name":        "gateway",
+			"description": "网关模块",
+		},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("tools/call 应 200，实际 %d: %v", code, out)
+	}
+	result := unwrapResult(t, out)
+	if result["isError"] == true {
+		t.Fatalf("仅必填字段不应报错: %v", out)
+	}
+	if gotInfo.Description != "网关模块" || gotInfo.TechStack != nil ||
+		gotInfo.OwnerID != "" || gotInfo.Developers != nil || gotInfo.Testers != nil {
+		t.Fatalf("省略字段应按零值透传给 svc: %+v", gotInfo)
+	}
+	if body := rawJSON(result); !strings.Contains(body, "mod_new") {
+		t.Fatalf("结果应含新建模块视图: %s", body)
+	}
+}
+
 // TestCreateModuleErrorEnvelope 校验权限/校验错误按统一包络返回。
 func TestCreateModuleErrorEnvelope(t *testing.T) {
 	h := newCreateModuleTestHandler(func(context.Context, app.Actor, string, string, string, int, app.ModuleInfoInput) (app.ModuleView, error) {
