@@ -26,6 +26,7 @@ type fakeAPI struct {
 	refreshFn    func(ctx context.Context, actor app.Actor) (app.SessionRefresh, error)
 	currentFn    func(ctx context.Context, actor app.Actor) (app.CurrentIterationView, error)
 	setCurFn     func(ctx context.Context, actor app.Actor, iterationID string) (app.IterationDetail, error)
+	updateIterFn func(ctx context.Context, actor app.Actor, id string, in app.IterationUpdateInput) (app.IterationView, error)
 	clearFn      func(ctx context.Context, actor app.Actor) error
 	delTaskFn    func(ctx context.Context, actor app.Actor, id string) error
 	updateUserFn func(ctx context.Context, actor app.Actor, id string, in app.UpdateUserInput) (app.UserView, error)
@@ -51,6 +52,10 @@ func (f fakeAPI) GetCurrentIteration(ctx context.Context, actor app.Actor) (app.
 
 func (f fakeAPI) SetCurrentIteration(ctx context.Context, actor app.Actor, iterationID string) (app.IterationDetail, error) {
 	return f.setCurFn(ctx, actor, iterationID)
+}
+
+func (f fakeAPI) UpdateIteration(ctx context.Context, actor app.Actor, id string, in app.IterationUpdateInput) (app.IterationView, error) {
+	return f.updateIterFn(ctx, actor, id, in)
 }
 
 func (f fakeAPI) ClearCurrentIteration(ctx context.Context, actor app.Actor) error {
@@ -376,6 +381,53 @@ func TestRealAuthChain(t *testing.T) {
 	r.ServeHTTP(rec, req)
 	if rec.Code == http.StatusUnauthorized {
 		t.Fatalf("合法 JWT 不应 401")
+	}
+}
+
+// TestUpdateIterationEndpoint 验证 PATCH /iterations/{id}：字段与日期透传、日期格式非法 422 且不调用用例。
+func TestUpdateIterationEndpoint(t *testing.T) {
+	var gotID string
+	var got app.IterationUpdateInput
+	calls := 0
+	d := testDeps(nil)
+	d.Svc = func() app.API {
+		return fakeAPI{
+			updateIterFn: func(_ context.Context, _ app.Actor, id string, in app.IterationUpdateInput) (app.IterationView, error) {
+				calls++
+				gotID, got = id, in
+				return app.IterationView{ID: id, Number: "CHK-IT1", Name: *in.Name}, nil
+			},
+		}
+	}
+	r := NewRouter(d)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/iterations/itr_1", bytes.NewBufferString(
+		`{"name":"新名称","goal":"新目标","startsOn":"2026-10-01","endsOn":"2026-11-01"}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "新名称") {
+		t.Fatalf("改迭代基本信息应返回 200 与新名称，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if gotID != "itr_1" || got.Name == nil || *got.Name != "新名称" || got.Goal == nil || *got.Goal != "新目标" {
+		t.Fatalf("名称/目标未正确透传: id=%s in=%+v", gotID, got)
+	}
+	if got.StartsOn == nil || got.StartsOn.Format("2006-01-02") != "2026-10-01" ||
+		got.EndsOn == nil || got.EndsOn.Format("2006-01-02") != "2026-11-01" {
+		t.Fatalf("日期未正确解析透传: %+v", got)
+	}
+
+	// 日期格式非法：422，且不进入用例。
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPatch, "/api/v1/iterations/itr_1",
+		bytes.NewBufferString(`{"startsOn":"2026/10/01"}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "INVALID_PARAMETER") {
+		t.Fatalf("非法日期应 422 INVALID_PARAMETER，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if calls != 1 {
+		t.Fatalf("非法日期不应调用用例，实际调用 %d 次", calls)
 	}
 }
 

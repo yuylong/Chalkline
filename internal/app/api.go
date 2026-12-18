@@ -58,6 +58,8 @@ type API interface {
 
 	// planning
 	CreateIteration(ctx context.Context, actor Actor, productID string, in CreateIterationInput) (IterationView, error)
+	// UpdateIteration 改迭代基本信息（名称、目标、计划日期）；编号与生命周期模板不可改。
+	UpdateIteration(ctx context.Context, actor Actor, id string, in IterationUpdateInput) (IterationView, error)
 	ListIterations(ctx context.Context, actor Actor, productID string, status *planning.IterationStatus) ([]IterationView, error)
 	GetIteration(ctx context.Context, actor Actor, id string) (IterationDetail, error)
 	// 迭代级 provider 绑定（docs/domain/integrations.md「迭代 Provider」）。

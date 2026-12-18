@@ -44,6 +44,7 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | 工具 | 说明 | 权限 |
 | --- | --- | --- |
 | `chalkline_create_iteration` | 建迭代（一条新生命周期），指定模板与 `providers`（成果物必选且唯一，流程记录可选，代码库可选可多个） | pm |
+| `chalkline_update_iteration` | 改迭代基本信息：名称、目标（简介）、计划日期（未传字段保持原值）；编号与生命周期模板不可改 | 产品成员持 pm / admin |
 | `chalkline_set_iteration_providers` | 整组替换迭代 provider 绑定（结构配置；已提交成果物后 `409 PROVIDERS_LOCKED`） | pm / 产品 owner |
 | `chalkline_set_iteration_provider_credential` | 轮换 provider 写权限凭据（token / 用户名密码；加密落库、永不回显；**不受冻结限制**） | pm / 产品 owner |
 | `chalkline_create_task` | 建任务：`kind`（`bug` 只能作为一级任务）、父任务、多个模块，返回分配的多级编号；`draft=true` 任意阶段可建草稿（不占编号、无工作流实例，转正后才取号） | pm / admin |

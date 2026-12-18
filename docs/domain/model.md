@@ -114,11 +114,12 @@ AuditLog（全量留痕）
 
 | 字段 | 说明 |
 | --- | --- |
-| `id` / `product_id` / `name` / `goal` | — |
-| `number` | `<key>-IT<n>`，产品内递增 |
-| `starts_on` / `ends_on` | 计划日期，`ends_on >= starts_on` |
+| `id` / `product_id` | 迭代标识与所属产品（创建时固化） |
+| `name` / `goal` | 名称（非空）与目标 / 简介，创建后可改 |
+| `number` | `<key>-IT<n>`，产品内递增，创建后不可变 |
+| `starts_on` / `ends_on` | 计划日期，`ends_on >= starts_on`，创建后可改 |
 | `status` | `planned` / `active` / `closed` / `cancelled` |
-| `workflow_id` | 生命周期模板，默认取产品默认值 |
+| `workflow_id` | 生命周期模板，默认取产品默认值；创建时固化，与 `number` 同属不可改的关联字段 |
 | `providers` | 迭代级 Provider 绑定（见 [integrations.md](integrations.md)「迭代 Provider」）：成果物必选且唯一、流程记录至多一个、代码库可多个；连接信息随迭代固化，首次提交成果物后冻结 |
 
 生命周期节点即「阶段」：迭代的当前节点就是它当前所处的阶段。控制台按迭代展示阶段进度，而不是另建一套阶段表。

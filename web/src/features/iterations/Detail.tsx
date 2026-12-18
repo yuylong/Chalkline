@@ -6,6 +6,7 @@ import {
   App,
   Button,
   Card,
+  DatePicker,
   Form,
   Input,
   List,
@@ -20,9 +21,10 @@ import {
   TreeSelect,
   Typography,
 } from 'antd'
+import dayjs from 'dayjs'
 import { useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { apiDelete, apiGet, apiPost, apiPut } from '../../shared/api'
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../../shared/api'
 import { DISPLAY_MODE_OPTIONS, useUserPreferences } from '../../shared/preferences'
 import {
   ACTIONABLE_STATUSES,
@@ -46,6 +48,7 @@ import type {
   DisplayMode,
   InstanceView,
   IterationDetail,
+  IterationView,
   ListEnvelope,
   MemberView,
   ModuleView,
@@ -107,6 +110,26 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
     onSuccess: () => {
       message.success('已取消当前迭代')
       queryClient.invalidateQueries({ queryKey: ['current-iteration'] })
+    },
+    onError: (err: Error) => message.error(err.message),
+  })
+
+  // 编辑迭代基本信息：仅名称、目标（简介）与计划日期；编号与生命周期模板创建时固化。
+  const [editOpen, setEditOpen] = useState(false)
+  const [editForm] = Form.useForm<{ name: string; goal?: string; range: [dayjs.Dayjs, dayjs.Dayjs] }>()
+  const updateIterationMut = useMutation({
+    mutationFn: (v: { name: string; goal?: string; range: [dayjs.Dayjs, dayjs.Dayjs] }) =>
+      apiPatch<IterationView>(`/iterations/${id}`, {
+        name: v.name,
+        goal: v.goal ?? '',
+        startsOn: v.range[0].format('YYYY-MM-DD'),
+        endsOn: v.range[1].format('YYYY-MM-DD'),
+      }),
+    onSuccess: () => {
+      message.success('迭代基本信息已更新')
+      setEditOpen(false)
+      queryClient.invalidateQueries({ queryKey: ['iteration', id] })
+      queryClient.invalidateQueries({ queryKey: ['iterations'] })
     },
     onError: (err: Error) => message.error(err.message),
   })
@@ -205,20 +228,25 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <Card
         extra={
-          it.status === 'planned' || it.status === 'active' ? (
-            isCurrent ? (
-              <Space>
-                <Tag color="orange">当前迭代</Tag>
-                <Button size="small" loading={clearCurrentMut.isPending} onClick={() => clearCurrentMut.mutate()}>
-                  取消当前迭代
+          <Space>
+            <Button size="small" onClick={() => setEditOpen(true)}>
+              编辑基本信息
+            </Button>
+            {(it.status === 'planned' || it.status === 'active') && (
+              isCurrent ? (
+                <Space>
+                  <Tag color="orange">当前迭代</Tag>
+                  <Button size="small" loading={clearCurrentMut.isPending} onClick={() => clearCurrentMut.mutate()}>
+                    取消当前迭代
+                  </Button>
+                </Space>
+              ) : (
+                <Button size="small" type="primary" loading={setCurrentMut.isPending} onClick={() => setCurrentMut.mutate()}>
+                  设为当前迭代
                 </Button>
-              </Space>
-            ) : (
-              <Button size="small" type="primary" loading={setCurrentMut.isPending} onClick={() => setCurrentMut.mutate()}>
-                设为当前迭代
-              </Button>
-            )
-          ) : undefined
+              )
+            )}
+          </Space>
         }
       >
         <Space direction="vertical" size={6} style={{ width: '100%' }}>
@@ -410,6 +438,40 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         providers={it.providers}
         onChanged={() => queryClient.invalidateQueries({ queryKey: ['iteration', id] })}
       />
+
+      <Modal
+        title="编辑迭代基本信息"
+        open={editOpen}
+        onCancel={() => setEditOpen(false)}
+        confirmLoading={updateIterationMut.isPending}
+        onOk={() => editForm.submit()}
+        destroyOnHidden
+      >
+        <Form
+          form={editForm}
+          layout="vertical"
+          initialValues={{
+            name: it.name,
+            goal: it.goal,
+            range: [dayjs(it.startsOn), dayjs(it.endsOn)],
+          }}
+          onFinish={(v) => updateIterationMut.mutate(v)}
+          style={{ marginTop: 16 }}
+        >
+          <Form.Item name="name" label="迭代名称" rules={[{ required: true, message: '请输入名称' }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="goal" label="简介 / 目标">
+            <Input.TextArea rows={2} />
+          </Form.Item>
+          <Form.Item name="range" label="起止日期" rules={[{ required: true, message: '请选择起止日期' }]}>
+            <DatePicker.RangePicker style={{ width: '100%' }} />
+          </Form.Item>
+          <Typography.Text type="secondary">
+            编号（{it.number}）与生命周期模板创建时固化，不可修改。
+          </Typography.Text>
+        </Form>
+      </Modal>
 
       <Modal
         title="新建任务"

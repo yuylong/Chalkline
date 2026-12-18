@@ -99,6 +99,7 @@ func NewRouter(d Deps) http.Handler {
 			g.Get("/products/{pid}/iterations", h.listIterations)
 			g.Post("/products/{pid}/iterations", h.createIteration)
 			g.Get("/iterations/{id}", h.getIteration)
+			g.Patch("/iterations/{id}", h.updateIteration)
 			g.Get("/iterations/{id}/providers", h.getIterationProviders)
 			g.Put("/iterations/{id}/providers", h.setIterationProviders)
 			g.Put("/iterations/{id}/providers/{providerId}/credential", h.setIterationProviderCredential)

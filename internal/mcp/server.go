@@ -213,6 +213,49 @@ func (d Deps) registerReadTools(s *mcp.Server) {
 	})
 
 	mcp.AddTool[struct {
+		IterationID string  `json:"iterationId"`
+		Name        *string `json:"name,omitempty"`
+		Goal        *string `json:"goal,omitempty"`
+		StartsOn    *string `json:"startsOn,omitempty"`
+		EndsOn      *string `json:"endsOn,omitempty"`
+	}, any](s, &mcp.Tool{
+		Name: "chalkline_update_iteration",
+		Description: "修改迭代基本信息：名称、目标（简介）、计划日期；编号与生命周期模板（工作流指定）不可改，" +
+			"未传字段保持原值。",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		IterationID string  `json:"iterationId"`
+		Name        *string `json:"name,omitempty"`
+		Goal        *string `json:"goal,omitempty"`
+		StartsOn    *string `json:"startsOn,omitempty"`
+		EndsOn      *string `json:"endsOn,omitempty"`
+	}) (*mcp.CallToolResult, any, error) {
+		svc, actor, err := d.svc(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		upd := app.IterationUpdateInput{Name: in.Name, Goal: in.Goal}
+		if in.StartsOn != nil {
+			t, err := parseDate(*in.StartsOn)
+			if err != nil {
+				return fail(err)
+			}
+			upd.StartsOn = &t
+		}
+		if in.EndsOn != nil {
+			t, err := parseDate(*in.EndsOn)
+			if err != nil {
+				return fail(err)
+			}
+			upd.EndsOn = &t
+		}
+		out, err := svc.UpdateIteration(ctx, actor, in.IterationID, upd)
+		if err != nil {
+			return fail(err)
+		}
+		return nil, out, nil
+	})
+
+	mcp.AddTool[struct {
 		workItemRef
 		NodeID string `json:"nodeId"`
 		Kind   string `json:"kind,omitempty"`

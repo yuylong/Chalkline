@@ -22,6 +22,7 @@ REST（M1）：
 | `GET /api/v1/products/{pid}/iterations` | 迭代列表，可按状态过滤 | 该产品成员 |
 | `POST /api/v1/products/{pid}/iterations` | 建迭代（实例化工作流 + 写入 provider 绑定） | `pm` / `admin` |
 | `GET /api/v1/iterations/{id}` | 迭代详情 + 当前阶段进度 + provider 绑定 | 该产品成员 |
+| `PATCH /api/v1/iterations/{id}` | 改迭代基本信息（名称、目标/简介、计划日期）；编号与生命周期模板不可改 | 产品成员持 `pm` / `admin` |
 | `GET /api/v1/iterations/{id}/providers` | 迭代 provider 绑定与冻结状态 | 该产品成员 |
 | `PUT /api/v1/iterations/{id}/providers` | 整组替换绑定（结构配置；已提交成果物后 `409 PROVIDERS_LOCKED`） | 产品成员持 `pm` / owner / `admin` |
 | `PUT /api/v1/iterations/{id}/providers/{providerId}/credential` | 轮换写权限凭据（加密落库、永不回显；不受冻结限制） | 产品成员持 `pm` / owner / `admin` |
@@ -38,11 +39,12 @@ REST（M1）：
 | `DELETE /api/v1/tasks/{id}` | 删草稿（整棵草稿子树级联）；正式任务不可删（409 `TASK_NOT_DELETABLE`，终止走中止流程） | 任务负责人 / `pm` |
 | `POST /api/v1/tasks/{id}/modules` | 增删模块关联 | 任务负责人 / `pm` |
 
-MCP：`create_iteration`（含 `providers`）/ `create_task`（含 `draft`）/ `decompose_task` / `promote_task` / `request_task_cancel` / `review_task_cancel` / `assign_task` / `link_module` / `list_iterations` / `list_tasks` / `get_task` / `get_iteration_providers` / `set_iteration_providers`（见 [mcp.md](../domain/mcp.md)，权限列与对象级权限表一致）。
+MCP：`create_iteration`（含 `providers`）/ `update_iteration` / `create_task`（含 `draft`）/ `decompose_task` / `promote_task` / `request_task_cancel` / `review_task_cancel` / `assign_task` / `link_module` / `list_iterations` / `list_tasks` / `get_task` / `get_iteration_providers` / `set_iteration_providers`（见 [mcp.md](../domain/mcp.md)，权限列与对象级权限表一致）。
 
 ## 核心流程
 
 - **建迭代**：事务内校验调用者是产品成员 + `pm`/`admin` → 分配 `CHK-IT<n>` 编号 → 写 `iterations` → 调 workflow 实例化生命周期模板（写 `workflow_instances` + 起始节点 `ready`）→ 写迭代 provider 绑定（成果物必选，见 [integrations.md](../domain/integrations.md)「迭代 Provider」）→ 审计。
+- **改迭代基本信息**：名称、目标（简介）、计划日期创建后仍可修改（`PATCH`，权限/门禁同建迭代）；编号、所属产品、生命周期模板（工作流指定）创建时固化，不在可更新字段内；校验 `ends_on >= starts_on` 与名称非空 → 更新 → 审计 `iteration.update`。
 - **建任务/拆子任务**：正式任务校验当前迭代所处节点的 `allows_task_kinds` 白名单包含该类型（不变量 5，向 workflow 查实例当前节点）→ 校验子任务与父同产品同迭代（不变量 2）→ `bug` 只能作为一级任务、不可拆解 → 按父级维度分配编号（并发不重复）→ 写 `tasks` → 继承父任务模板/模块（无继承时回退产品按类型默认 `task_workflow_defaults`，再回退产品默认）→ 实例化任务工作流 → 审计。
 - **建草稿/转正**：`draft=true` 任意非终态阶段可建：不占编号（`number` 存 `draft:<id>` 占位）、不实例化、不建票、不发指派通知；草稿父任务的子任务一律草稿。转正（`promote`）只对草稿链顶端调用：校验当前节点允许子树内每种类型 → 整棵草稿树按父先子后取号 → 逐个实例化任务流并清除草稿标记 → 建票/指派通知/审计（`task.promote`）。
 - **中止**：正式任务不可删除。`cancel-request`（负责人 / owner / pm / admin，理由必填，同一任务至多一条待审批）→ `cancel-review`（owner / pm / admin）→ 批准后加载实例调引擎 `Instance.Cancel`（红线 1）并写回 `workflow_instances.cancelled_at`，任务状态投影为 `cancelled`；驳回必填理由。请求与决策行存 `task_cancel_requests`，审计 `task.cancel_request` / `task.cancel` / `task.cancel_rejected`，outbox 发 `task.cancel_requested` / `task.cancelled` / `task.cancel_rejected`。
@@ -55,7 +57,7 @@ MCP：`create_iteration`（含 `providers`）/ `create_task`（含 `draft`）/ `
 
 M1 新建迁移：
 
-- `iterations`：`id` / `product_id` / `name` / `goal` / `number`（`CHK-IT<n>`）/ `starts_on` / `ends_on` / `status` / `workflow_instance_id` / 时间戳；`(product_id, number)` 唯一。
+- `iterations`：`id` / `product_id` / `name` / `goal` / `number`（`CHK-IT<n>`）/ `starts_on` / `ends_on` / `status` / `workflow_instance_id` / 时间戳；`(product_id, number)` 唯一；名称 / 目标 / 计划日期可改，编号与 `workflow_id`（生命周期模板）创建时固化。
 - `tasks`：`id` / `product_id` / `iteration_id` / `number`（多级）/ `parent_id` / `title` / `description` / `kind` / `assignee_id` / `priority` / `workflow_instance_id` / `is_draft`（0023）/ 时间戳；编号不可变（草稿以 `draft:<id>` 占位，转正时改写为正式编号）。
 - `task_cancel_requests`（0023）：`task_id` / `reason` / `requested_by` / `status`（`pending` / `approved` / `rejected`）/ `decided_by` / `comment` / `decided_at` / `created_at`；中止请求与审批留痕。
 - `workflow_instances.cancelled_at`（0023）：实例级中止时间（NULL = 未中止），由引擎 `Cancel` 置位、app 层写回。

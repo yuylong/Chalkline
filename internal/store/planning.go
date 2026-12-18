@@ -51,6 +51,34 @@ func IterationByID(ctx context.Context, q Querier, id string) (IterationRow, err
 	return scanIteration(q.QueryRow(ctx, `SELECT `+iterationCols+` FROM iterations WHERE id = $1`, id))
 }
 
+// IterationUpdate 是迭代基本信息可更新字段：编号、所属产品、生命周期模板与状态不可改。
+type IterationUpdate struct {
+	Name     *string
+	Goal     *string
+	StartsOn *time.Time
+	EndsOn   *time.Time
+}
+
+// UpdateIteration 更新迭代基本信息（COALESCE 保持未传字段原值）。
+func UpdateIteration(ctx context.Context, q Querier, id string, u IterationUpdate) error {
+	tag, err := q.Exec(ctx,
+		`UPDATE iterations SET
+		   name = COALESCE($2, name),
+		   goal = COALESCE($3, goal),
+		   starts_on = COALESCE($4, starts_on),
+		   ends_on = COALESCE($5, ends_on),
+		   updated_at = now()
+		 WHERE id = $1`,
+		id, u.Name, u.Goal, u.StartsOn, u.EndsOn)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // ListIterationsByProduct 列产品迭代，可按状态过滤。
 func ListIterationsByProduct(ctx context.Context, q Querier, productID string, status *planning.IterationStatus) ([]IterationRow, error) {
 	sql := `SELECT ` + iterationCols + ` FROM iterations WHERE product_id = $1`

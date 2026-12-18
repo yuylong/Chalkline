@@ -54,6 +54,9 @@ func (it Iteration) Validate() error {
 	if it.ID == "" || it.ProductID == "" {
 		return fmt.Errorf("%w: id 与 product_id 均不可为空", ErrValidation)
 	}
+	if it.Name == "" {
+		return fmt.Errorf("%w: 名称不可为空", ErrValidation)
+	}
 	if _, _, err := it.Number.Parse(); err != nil {
 		return fmt.Errorf("%w: %w", ErrValidation, err)
 	}
@@ -64,6 +67,16 @@ func (it Iteration) Validate() error {
 		return fmt.Errorf("%w: ends_on 早于 starts_on", ErrValidation)
 	}
 	return nil
+}
+
+// UpdateBasic 修改迭代基本信息（名称、目标、计划日期）。编号、所属产品与
+// 生命周期模板由创建时固化的关联关系决定，不在此方法内修改。
+func (it *Iteration) UpdateBasic(name, goal string, startsOn, endsOn time.Time) error {
+	it.Name = name
+	it.Goal = goal
+	it.StartsOn = startsOn
+	it.EndsOn = endsOn
+	return it.Validate()
 }
 
 // Activate 将 planned 迭代置为 active。同一产品可同时存在多个 active 迭代（不变量 12）。

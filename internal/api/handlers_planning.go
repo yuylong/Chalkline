@@ -113,6 +113,50 @@ func (h *handlers) getIteration(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
+type updateIterationReq struct {
+	Name     *string `json:"name"`
+	Goal     *string `json:"goal"`
+	StartsOn *string `json:"startsOn"`
+	EndsOn   *string `json:"endsOn"`
+}
+
+// updateIteration 改迭代基本信息：名称、目标（简介）、计划日期；编号与生命周期模板不可改。
+func (h *handlers) updateIteration(w http.ResponseWriter, r *http.Request) {
+	actor, err := h.actor(r)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	var req updateIterationReq
+	if err := decode(r, &req); err != nil {
+		writeAppError(w, err)
+		return
+	}
+	in := app.IterationUpdateInput{Name: req.Name, Goal: req.Goal}
+	if req.StartsOn != nil {
+		t, err := parseDate(*req.StartsOn)
+		if err != nil {
+			writeAppError(w, err)
+			return
+		}
+		in.StartsOn = &t
+	}
+	if req.EndsOn != nil {
+		t, err := parseDate(*req.EndsOn)
+		if err != nil {
+			writeAppError(w, err)
+			return
+		}
+		in.EndsOn = &t
+	}
+	view, err := h.svc().UpdateIteration(r.Context(), actor, pathParam(r, "id"), in)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
 // ---- 个人「当前迭代」（docs/modules/planning.md「当前迭代」）----
 // 控制台登录后首页直接展示该迭代看板；未设置时 iteration 为 null。
 

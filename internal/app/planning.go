@@ -141,6 +141,66 @@ func (s *Service) CreateIteration(ctx context.Context, actor Actor, productID st
 	return out, err
 }
 
+// IterationUpdateInput 迭代基本信息可更新字段：名称、目标（简介）、计划日期。
+// 编号、所属产品、生命周期模板（工作流指定）与状态不可改。
+type IterationUpdateInput struct {
+	Name     *string
+	Goal     *string
+	StartsOn *time.Time
+	EndsOn   *time.Time
+}
+
+// UpdateIteration 修改迭代基本信息：权限同建迭代（产品成员持 pm，或 admin）。
+func (s *Service) UpdateIteration(ctx context.Context, actor Actor, id string, in IterationUpdateInput) (IterationView, error) {
+	var out IterationView
+	err := s.DB.WithTx(ctx, func(q store.Querier) error {
+		it, err := store.IterationByID(ctx, q, id)
+		if err != nil {
+			return wrapNotFound(err, "迭代不存在或不可见")
+		}
+		mc, err := s.mustView(ctx, q, actor, it.ProductID)
+		if err != nil {
+			return err
+		}
+		if err := canCreateInProduct(mc, actor); err != nil {
+			return err
+		}
+		dom := iterationFromRow(it)
+		name, goal := dom.Name, dom.Goal
+		startsOn, endsOn := dom.StartsOn, dom.EndsOn
+		if in.Name != nil {
+			name = *in.Name
+		}
+		if in.Goal != nil {
+			goal = *in.Goal
+		}
+		if in.StartsOn != nil {
+			startsOn = *in.StartsOn
+		}
+		if in.EndsOn != nil {
+			endsOn = *in.EndsOn
+		}
+		if err := dom.UpdateBasic(name, goal, startsOn, endsOn); err != nil {
+			return MapError(err)
+		}
+		if err := store.UpdateIteration(ctx, q, id, store.IterationUpdate{
+			Name: in.Name, Goal: in.Goal, StartsOn: in.StartsOn, EndsOn: in.EndsOn,
+		}); err != nil {
+			return err
+		}
+		if err := audit(ctx, q, actor, "iteration.update", "iteration", id, nil); err != nil {
+			return err
+		}
+		updated, err := store.IterationByID(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		out = viewIteration(updated)
+		return nil
+	})
+	return out, err
+}
+
 // ListIterations 产品迭代列表：产品成员或 admin。
 func (s *Service) ListIterations(ctx context.Context, actor Actor, productID string, status *planning.IterationStatus) ([]IterationView, error) {
 	q := s.DB.Q()

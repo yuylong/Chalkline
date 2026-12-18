@@ -132,6 +132,29 @@ func TestIterationClose(t *testing.T) {
 	}
 }
 
+func TestIterationUpdateBasic(t *testing.T) {
+	it, err := NewIteration("it1", "p1", "2026 Q4", "交付工作流引擎",
+		"CHK-IT1", parseDate("2026-10-09"), parseDate("2026-11-20"), "wf-iteration-lifecycle")
+	if err != nil {
+		t.Fatalf("构造迭代: %v", err)
+	}
+	if err := it.UpdateBasic("2026 Q4 调整", "新目标", parseDate("2026-10-12"), parseDate("2026-11-30")); err != nil {
+		t.Fatalf("改基本信息: %v", err)
+	}
+	if it.Name != "2026 Q4 调整" || it.Goal != "新目标" || it.EndsOn.Format(time.DateOnly) != "2026-11-30" {
+		t.Fatalf("字段未更新: %+v", it)
+	}
+	if it.Number != "CHK-IT1" || it.WorkflowID != "wf-iteration-lifecycle" {
+		t.Fatalf("编号与生命周期模板不可变: %+v", it)
+	}
+	if err := it.UpdateBasic("", "g", it.StartsOn, it.EndsOn); err == nil {
+		t.Error("名称为空应被拒绝")
+	}
+	if err := it.UpdateBasic("n", "g", parseDate("2026-12-01"), parseDate("2026-11-30")); err == nil {
+		t.Error("ends_on 早于 starts_on 应被拒绝")
+	}
+}
+
 func parseDate(s string) time.Time {
 	v, err := time.Parse(time.DateOnly, s)
 	if err != nil {
