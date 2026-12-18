@@ -16,6 +16,7 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
   TreeSelect,
   Typography,
   type FormInstance,
@@ -365,20 +366,43 @@ export default function ProductDetail() {
         ) : (
           <Table<IterationView>
             rowKey="id"
-            scroll={{ x: 'max-content' }}
             size="small"
+            tableLayout="fixed"
             loading={iterations.isPending}
             pagination={false}
             dataSource={iterations.data?.items ?? []}
             onRow={(record) => ({ onClick: () => navigate(`/iterations/${record.id}`), style: { cursor: 'pointer' } })}
             columns={[
-              { title: '编号', dataIndex: 'number', width: 110 },
-              { title: '名称', dataIndex: 'name' },
-              { title: '目标', dataIndex: 'goal', ellipsis: true, render: (v: string) => v || '—' },
+              { title: '编号', dataIndex: 'number', width: '11%' },
+              { title: '名称', dataIndex: 'name', width: '18%' },
+              {
+                title: '目标',
+                dataIndex: 'goal',
+                width: '28%',
+                render: (v: string) =>
+                  v ? (
+                    <Tooltip title={v} placement="topLeft">
+                      <div
+                        style={{
+                          display: '-webkit-box',
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: 'vertical',
+                          overflow: 'hidden',
+                          wordBreak: 'break-word',
+                          lineHeight: 1.5,
+                        }}
+                      >
+                        {v}
+                      </div>
+                    </Tooltip>
+                  ) : (
+                    '—'
+                  ),
+              },
               {
                 title: '状态',
                 dataIndex: 'status',
-                width: 90,
+                width: '9%',
                 render: (v: string) => {
                   const m = iterationStatusMeta[v]
                   return m ? <Tag color={m.color}>{m.label}</Tag> : v
@@ -387,13 +411,13 @@ export default function ProductDetail() {
               {
                 title: '起止',
                 key: 'range',
-                width: 200,
+                width: '19%',
                 render: (_, r) => `${fmtDate(r.startsOn)} ~ ${fmtDate(r.endsOn)}`,
               },
               {
                 title: '当前迭代',
                 key: 'current',
-                width: 130,
+                width: '15%',
                 render: (_, r) => {
                   if (r.status !== 'planned' && r.status !== 'active') return '—'
                   if (current?.iteration?.id === r.id) return <Tag color="orange">当前迭代</Tag>
