@@ -188,36 +188,24 @@ export default function Layout() {
     </div>
   )
 
+  const accountArea = (
+    <Dropdown menu={accountMenu} trigger={['click']}>
+      <span style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+        <Avatar style={{ background: '#c2410c' }}>
+          {(whoami?.user.displayName || whoami?.user.username || '?').slice(0, 1)}
+        </Avatar>
+        {!isMobile && (
+          <Typography.Text>
+            {whoami ? userLabel(whoami.user) : '…'}
+          </Typography.Text>
+        )}
+      </span>
+    </Dropdown>
+  )
+
   return (
     <AntLayout style={{ height: '100vh', overflow: 'hidden' }}>
       {!isMobile && (
-        <AntLayout.Sider
-          theme="light"
-          width={200}
-          style={{ height: '100vh', overflowY: 'auto' }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-            {brand}
-            <Menu
-              mode="inline"
-              selectedKeys={[selected]}
-              items={menuItems}
-              onClick={({ key }) => navigate(key)}
-            />
-            <div style={{ flex: 1 }} />
-            <div style={{ padding: '12px 16px' }}>
-              {wikiLink}
-              <Typography.Text
-                type="secondary"
-                style={{ display: 'block', marginTop: 4, fontSize: 12 }}
-              >
-                © 2026 Yulong Yu
-              </Typography.Text>
-            </div>
-          </div>
-        </AntLayout.Sider>
-      )}
-      <AntLayout style={{ height: '100vh', minWidth: 0 }}>
         <AntLayout.Header
           style={{
             flexShrink: 0,
@@ -225,12 +213,57 @@ export default function Layout() {
             display: 'flex',
             alignItems: 'center',
             gap: 8,
-            paddingInline: isMobile ? 12 : 24,
+            paddingInline: 0,
             borderBottom: '1px solid #f0f0f0',
+            height: 'auto',
+            lineHeight: 'normal',
           }}
         >
+          {brand}
+          <div style={{ flex: 1 }} />
+          <div style={{ paddingInline: 24 }}>{accountArea}</div>
+        </AntLayout.Header>
+      )}
+      <AntLayout style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
+        {!isMobile && (
+          <AntLayout.Sider
+            theme="light"
+            width={200}
+            style={{ height: '100%', overflowY: 'auto' }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100%' }}>
+              <Menu
+                mode="inline"
+                selectedKeys={[selected]}
+                items={menuItems}
+                onClick={({ key }) => navigate(key)}
+              />
+              <div style={{ flex: 1 }} />
+              <div style={{ padding: '12px 16px' }}>
+                {wikiLink}
+                <Typography.Text
+                  type="secondary"
+                  style={{ display: 'block', marginTop: 4, fontSize: 12 }}
+                >
+                  © 2026 Yulong Yu
+                </Typography.Text>
+              </div>
+            </div>
+          </AntLayout.Sider>
+        )}
+        <AntLayout style={{ minWidth: 0, minHeight: 0 }}>
           {isMobile && (
-            <>
+            <AntLayout.Header
+              style={{
+                flexShrink: 0,
+                background: '#fff',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                paddingInline: 12,
+                borderBottom: '1px solid #f0f0f0',
+              }}
+            >
               <Button
                 type="text"
                 aria-label="打开导航菜单"
@@ -241,32 +274,21 @@ export default function Layout() {
               </Button>
               <img src="/favicon.svg" alt="" width={22} height={22} style={{ flexShrink: 0 }} />
               <Typography.Text strong>Chalk<span style={{ color: '#c2410c' }}>line</span></Typography.Text>
-            </>
+              <div style={{ flex: 1 }} />
+              {accountArea}
+            </AntLayout.Header>
           )}
-          <div style={{ flex: 1 }} />
-          <Dropdown menu={accountMenu} trigger={['click']}>
-            <span style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <Avatar style={{ background: '#c2410c' }}>
-                {(whoami?.user.displayName || whoami?.user.username || '?').slice(0, 1)}
-              </Avatar>
-              {!isMobile && (
-                <Typography.Text>
-                  {whoami ? userLabel(whoami.user) : '…'}
-                </Typography.Text>
-              )}
-            </span>
-          </Dropdown>
-        </AntLayout.Header>
-        <AntLayout.Content
-          style={{
-            padding: isMobile ? 12 : 16,
-            background: '#f6f7f9',
-            overflowY: 'auto',
-            minHeight: 0,
-          }}
-        >
-          <Outlet />
-        </AntLayout.Content>
+          <AntLayout.Content
+            style={{
+              padding: isMobile ? 12 : 16,
+              background: '#f6f7f9',
+              overflowY: 'auto',
+              minHeight: 0,
+            }}
+          >
+            <Outlet />
+          </AntLayout.Content>
+        </AntLayout>
       </AntLayout>
       {isMobile && (
         <Drawer
