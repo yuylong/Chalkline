@@ -18,6 +18,7 @@ interface SmtpForm {
   from: string
   tlsMode: string
   tlsSkipVerify: boolean
+  authMethod: string
   consoleUrl: string
   password?: string
 }
@@ -42,6 +43,7 @@ export default function SmtpConfig() {
         from: data.from,
         tlsMode: data.tlsMode,
         tlsSkipVerify: data.tlsSkipVerify,
+        authMethod: data.authMethod,
         consoleUrl: data.consoleUrl,
         password: '',
       })
@@ -60,6 +62,7 @@ export default function SmtpConfig() {
         from: v.from.trim(),
         tlsMode: v.tlsMode ?? '', // 清除选择 = 清除库内设置，回退环境变量
         tlsSkipVerify: v.tlsSkipVerify,
+        authMethod: v.authMethod ?? '', // 清除选择 = 清除库内设置，回退环境变量
         consoleUrl: (v.consoleUrl ?? '').trim(), // 留空 = 清除库内设置，回退环境变量
       }
       if (v.password && v.password.trim() !== '') body.password = v.password
@@ -192,7 +195,28 @@ export default function SmtpConfig() {
           >
             <Switch />
           </Form.Item>
-          <Form.Item name="username" label="账号（可选）">
+          <Form.Item
+            name="authMethod"
+            label="认证方式"
+            extra={
+              data?.envAuthMethod
+                ? `留空沿用环境变量默认值：${data.envAuthMethod}（CHALKLINE_SMTP_AUTH_METHOD）`
+                : 'CHALKLINE_SMTP_AUTH_METHOD 未设置时默认 auto（按服务器声明自动选择）'
+            }
+          >
+            <Select
+              allowClear
+              style={{ width: 280 }}
+              placeholder="沿用环境变量默认值"
+              options={[
+                { value: 'auto', label: 'auto（按服务器声明自动选择）' },
+                { value: 'plain', label: 'PLAIN（简单密码）' },
+                { value: 'login', label: 'LOGIN（简单密码，163/QQ/Exchange 常用）' },
+                { value: 'cram-md5', label: 'CRAM-MD5（质询响应）' },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item name="username" label="账号（可选，设置后按认证方式登录）">
             <Input autoComplete="off" />
           </Form.Item>
           <Form.Item

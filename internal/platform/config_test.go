@@ -50,6 +50,29 @@ func TestLoadSessionCookieSecure(t *testing.T) {
 	}
 }
 
+// SMTP 认证方式：默认 auto，可显式指定，非法值启动即报错。
+func TestLoadSMTPAuthMethod(t *testing.T) {
+	t.Setenv("CHALKLINE_DATABASE_URL", "postgres://user:pass@localhost:5432/db")
+	t.Setenv("CHALKLINE_SMTP_AUTH_METHOD", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.SMTPAuthMethod != "auto" {
+		t.Errorf("默认认证方式 = %q，期望 auto", cfg.SMTPAuthMethod)
+	}
+
+	t.Setenv("CHALKLINE_SMTP_AUTH_METHOD", "LOGIN")
+	if cfg, err = Load(); err != nil || cfg.SMTPAuthMethod != "login" {
+		t.Errorf("显式认证方式应归一化为 login，实际 %q err=%v", cfg.SMTPAuthMethod, err)
+	}
+
+	t.Setenv("CHALKLINE_SMTP_AUTH_METHOD", "bogus")
+	if _, err := Load(); err == nil {
+		t.Error("非法认证方式应报错")
+	}
+}
+
 // 控制台对外地址：去尾斜杠保存，非 http(s) 绝对地址启动即报错。
 func TestLoadConsoleURL(t *testing.T) {
 	t.Setenv("CHALKLINE_DATABASE_URL", "postgres://user:pass@localhost:5432/db")

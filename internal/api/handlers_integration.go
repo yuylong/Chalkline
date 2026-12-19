@@ -37,6 +37,8 @@ type updateSMTPConfigReq struct {
 	TLSMode *string `json:"tlsMode"`
 	// TLSSkipVerify：跳过证书校验（内网自签场景）。
 	TLSSkipVerify *bool `json:"tlsSkipVerify"`
+	// AuthMethod：auto / plain / login / cram-md5；空串 = 清除库内设置（回退环境变量）。
+	AuthMethod *string `json:"authMethod"`
 	// ConsoleURL：控制台对外地址（邮件深层链接的根）；空串 = 清除库内设置（回退环境变量）。
 	ConsoleURL *string `json:"consoleUrl"`
 }
@@ -56,6 +58,7 @@ func (h *handlers) updateSMTPConfig(w http.ResponseWriter, r *http.Request) {
 		Enabled: req.Enabled, Host: req.Host, Port: req.Port,
 		Username: req.Username, From: req.From, Password: req.Password,
 		TLSMode: req.TLSMode, TLSSkipVerify: req.TLSSkipVerify,
+		AuthMethod: req.AuthMethod,
 		ConsoleURL: req.ConsoleURL,
 	})
 	if err != nil {
@@ -66,7 +69,7 @@ func (h *handlers) updateSMTPConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 // testSMTPConfig 用当前生效配置向当前登录账号的邮箱发送一封测试邮件
-//（admin）。失败返回可展示的错误信息。
+// （admin）。失败返回可展示的错误信息。
 func (h *handlers) testSMTPConfig(w http.ResponseWriter, r *http.Request) {
 	actor, err := h.actor(r)
 	if err != nil {

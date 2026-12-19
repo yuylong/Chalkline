@@ -137,6 +137,7 @@ func Run(ctx context.Context) error {
 								Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername,
 								Password: cfg.SMTPPassword, From: cfg.SMTPFrom, Recipients: cfg.NotifyEmails,
 								TLSMode: cfg.SMTPTLSMode, TLSSkipVerify: cfg.SMTPTLSSkipVerify,
+								AuthMethod: cfg.SMTPAuthMethod,
 								ConsoleURL: cfg.ConsoleURL,
 							},
 							SecretKey: cfg.SecretKey,
@@ -176,6 +177,7 @@ func Run(ctx context.Context) error {
 									Enabled: rt.Enabled, Host: rt.Host, Port: rt.Port,
 									Username: rt.Username, Password: rt.Password, From: rt.From,
 									TLSMode: rt.TLSMode, TLSSkipVerify: rt.TLSSkipVerify,
+									AuthMethod: rt.AuthMethod,
 									ConsoleURL: rt.ConsoleURL,
 								}, recipients)
 							},
@@ -338,6 +340,7 @@ func resolveSMTP(getSvc func() app.API) func(context.Context) (notify.SMTPRuntim
 			Enabled: rt.Enabled, Host: rt.Host, Port: rt.Port,
 			Username: rt.Username, Password: rt.Password, From: rt.From,
 			TLSMode: rt.TLSMode, TLSSkipVerify: rt.TLSSkipVerify,
+			AuthMethod: rt.AuthMethod,
 			ConsoleURL: rt.ConsoleURL,
 		}, true
 	}

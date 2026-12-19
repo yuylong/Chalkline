@@ -64,6 +64,8 @@ type Config struct {
 	SMTPTLSMode string
 	// SMTPTLSSkipVerify：跳过 TLS 证书校验（仅内网自签证书场景，默认 false）。
 	SMTPTLSSkipVerify bool
+	// SMTPAuthMethod：auto（默认，按服务器声明选择）| plain | login | cram-md5。
+	SMTPAuthMethod string
 	// ConsoleURL 是控制台对外访问地址（如 https://chalkline.example.com）：邮件正文里
 	// 任务 / 迭代 / 节点等关键信息的深层链接以它为根；空 = 邮件只展示文字。
 	// 管理台「邮箱配置」保存的 console_url 优先于它。
@@ -137,6 +139,7 @@ func Load() (Config, error) {
 		SMTPFrom:          os.Getenv("CHALKLINE_SMTP_FROM"),
 		SMTPTLSMode:       strings.ToLower(envString("CHALKLINE_SMTP_TLS", "none")),
 		SMTPTLSSkipVerify: envBool("CHALKLINE_SMTP_TLS_SKIP_VERIFY", false),
+		SMTPAuthMethod:    strings.ToLower(envString("CHALKLINE_SMTP_AUTH_METHOD", "auto")),
 		ConsoleURL:        strings.TrimRight(strings.TrimSpace(os.Getenv("CHALKLINE_CONSOLE_URL")), "/"),
 		NotifyEmails:      envList("CHALKLINE_NOTIFY_EMAILS"),
 		OutboxInterval:    envDuration("CHALKLINE_OUTBOX_INTERVAL", 5*time.Second),
@@ -168,6 +171,11 @@ func Load() (Config, error) {
 	case "none", "starttls", "tls":
 	default:
 		return Config{}, fmt.Errorf("CHALKLINE_SMTP_TLS 非法: %q（应为 none / starttls / tls）", cfg.SMTPTLSMode)
+	}
+	switch cfg.SMTPAuthMethod {
+	case "auto", "plain", "login", "cram-md5":
+	default:
+		return Config{}, fmt.Errorf("CHALKLINE_SMTP_AUTH_METHOD 非法: %q（应为 auto / plain / login / cram-md5）", cfg.SMTPAuthMethod)
 	}
 	switch cfg.SessionCookieSecure {
 	case "auto", "always", "never":

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net"
 	"net/smtp"
@@ -34,6 +35,8 @@ type SMTP struct {
 	TLSMode string // CHALKLINE_SMTP_TLS
 	// TLSSkipVerify 跳过证书校验（CHALKLINE_SMTP_TLS_SKIP_VERIFY，内网自签场景）。
 	TLSSkipVerify bool
+	// AuthMethod：auto（默认，按服务器声明选择）| plain | login | cram-md5（CHALKLINE_SMTP_AUTH_METHOD）。
+	AuthMethod string
 
 	// Resolve 运行时解析生效配置（server 组装层注入 app 层合并结果）。
 	Resolve func(ctx context.Context) (SMTPRuntime, bool)
@@ -60,6 +63,7 @@ type SMTPRuntime struct {
 	From          string
 	TLSMode       string // none / starttls / tls
 	TLSSkipVerify bool
+	AuthMethod    string // auto / plain / login / cram-md5
 	// ConsoleURL 是控制台对外地址（邮件深层链接的根；空 = 不生成链接）。
 	ConsoleURL string
 }
@@ -114,6 +118,127 @@ func normalizeTLSMode(mode string) string {
 	}
 }
 
+// normalizeAuthMethod 归一化认证方式；空或未知值按 auto（按服务器声明选择）处理。
+func normalizeAuthMethod(method string) string {
+	switch m := strings.ToLower(strings.TrimSpace(method)); m {
+	case "plain", "login", "cram-md5":
+		return m
+	default:
+		return "auto"
+	}
+}
+
+// advertisedAuth 取服务器 EHLO 声明的 AUTH 机制（大写，如 PLAIN LOGIN）；未声明返回 nil。
+// 兼容旧式 `AUTH=LOGIN PLAIN` 扩展名（部分 Exchange / Coremail 服务使用）。
+func advertisedAuth(c *smtp.Client) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(mechs ...string) {
+		for _, m := range mechs {
+			m = strings.ToUpper(strings.TrimSpace(m))
+			if m != "" && !seen[m] {
+				seen[m] = true
+				out = append(out, m)
+			}
+		}
+	}
+	if ok, ext := c.Extension("AUTH"); ok {
+		add(strings.Fields(ext)...)
+	}
+	for _, mech := range []string{"PLAIN", "LOGIN", "CRAM-MD5"} {
+		if ok, _ := c.Extension("AUTH=" + mech); ok {
+			add(mech)
+		}
+	}
+	return out
+}
+
+// pickSMTPAuth 按配置选择认证机制：
+// - auto：优先 PLAIN，其次 LOGIN、CRAM-MD5（仅从服务器声明的机制里挑）；服务器未声明时回退 PLAIN（兼容旧行为）。
+// - plain / login / cram-md5：强制使用对应机制（服务器声明不完整时也能显式指定）。
+func pickSMTPAuth(method, host, username, password string, advertised []string) (smtp.Auth, string) {
+	switch normalizeAuthMethod(method) {
+	case "plain":
+		return smtp.PlainAuth("", username, password, host), "PLAIN"
+	case "login":
+		return &loginAuth{host: host, username: username, password: password}, "LOGIN"
+	case "cram-md5":
+		return smtp.CRAMMD5Auth(username, password), "CRAM-MD5"
+	default:
+		if len(advertised) == 0 {
+			return smtp.PlainAuth("", username, password, host), "PLAIN"
+		}
+		switch {
+		case hasAuthMechanism(advertised, "PLAIN"):
+			return smtp.PlainAuth("", username, password, host), "PLAIN"
+		case hasAuthMechanism(advertised, "LOGIN"):
+			return &loginAuth{host: host, username: username, password: password}, "LOGIN"
+		case hasAuthMechanism(advertised, "CRAM-MD5"):
+			return smtp.CRAMMD5Auth(username, password), "CRAM-MD5"
+		default:
+			// 服务器只声明了不支持的机制：仍尝试 PLAIN，让错误信息带出服务器响应。
+			return smtp.PlainAuth("", username, password, host), "PLAIN"
+		}
+	}
+}
+
+func hasAuthMechanism(advertised []string, mech string) bool {
+	for _, m := range advertised {
+		if strings.EqualFold(m, mech) {
+			return true
+		}
+	}
+	return false
+}
+
+func authMechanismsLabel(advertised []string) string {
+	if len(advertised) == 0 {
+		return "（未声明）"
+	}
+	return strings.Join(advertised, " ")
+}
+
+func isLocalSMTPHost(name string) bool {
+	return name == "localhost" || name == "127.0.0.1" || name == "::1"
+}
+
+// loginAuth 实现 RFC 4616 兼容之外的 AUTH LOGIN（用户名、密码分两步 base64 发送）：
+// 常见于 163/QQ/Exchange 等只支持 LOGIN 的邮件服务；TLS 保护要求与 PlainAuth 一致。
+type loginAuth struct {
+	host     string
+	username string
+	password string
+	step     int
+}
+
+func (a *loginAuth) Start(server *smtp.ServerInfo) (string, []byte, error) {
+	if !server.TLS && !isLocalSMTPHost(server.Name) {
+		return "", nil, errors.New("unencrypted connection")
+	}
+	if server.Name != a.host {
+		return "", nil, errors.New("wrong host name")
+	}
+	a.step = 0
+	return "LOGIN", nil, nil
+}
+
+func (a *loginAuth) Next(_ []byte, more bool) ([]byte, error) {
+	if !more {
+		return nil, nil
+	}
+	var resp string
+	switch a.step {
+	case 0:
+		resp = a.username
+	case 1:
+		resp = a.password
+	default:
+		return nil, errors.New("unexpected server challenge")
+	}
+	a.step++
+	return []byte(resp), nil
+}
+
 func (m *SMTP) Send(ctx context.Context, ev store.OutboxRow) error {
 	label, ok := notifyEvents[ev.EventType]
 	if !ok {
@@ -121,6 +246,7 @@ func (m *SMTP) Send(ctx context.Context, ev store.OutboxRow) error {
 	}
 	host, port, username, password, from := m.Host, m.port(), m.Username, m.Password, m.From
 	tlsMode, skipVerify := m.tlsMode(), m.TLSSkipVerify
+	authMethod := normalizeAuthMethod(m.AuthMethod)
 	consoleURL := m.ConsoleURL
 	if m.Resolve != nil {
 		cfg, ok := m.Resolve(ctx)
@@ -129,6 +255,7 @@ func (m *SMTP) Send(ctx context.Context, ev store.OutboxRow) error {
 		}
 		host, port, username, password, from = cfg.Host, cfg.Port, cfg.Username, cfg.Password, cfg.From
 		tlsMode, skipVerify = cfg.TLSMode, cfg.TLSSkipVerify
+		authMethod = normalizeAuthMethod(cfg.AuthMethod)
 		consoleURL = cfg.ConsoleURL
 		if port == 0 {
 			port = 25
@@ -153,7 +280,7 @@ func (m *SMTP) Send(ctx context.Context, ev store.OutboxRow) error {
 	}
 	msg := buildHTMLMessage(from, recipients, subject, body)
 	addr := net.JoinHostPort(host, fmt.Sprintf("%d", port))
-	return m.sendMail(ctx, addr, host, username, password, from, tlsMode, skipVerify, recipients, msg)
+	return m.sendMail(ctx, addr, host, username, password, from, tlsMode, skipVerify, authMethod, recipients, msg)
 }
 
 // emailData 解析本封邮件的动态信息：注入 Data 时按事件解析（主体已删除等
@@ -193,7 +320,7 @@ func (m *SMTP) SendTest(ctx context.Context, cfg SMTPRuntime, to []string) error
 	}
 	addr := net.JoinHostPort(cfg.Host, fmt.Sprintf("%d", port))
 	return m.sendMail(ctx, addr, cfg.Host, cfg.Username, cfg.Password, cfg.From,
-		normalizeTLSMode(cfg.TLSMode), cfg.TLSSkipVerify, to, msg)
+		normalizeTLSMode(cfg.TLSMode), cfg.TLSSkipVerify, normalizeAuthMethod(cfg.AuthMethod), to, msg)
 }
 
 // buildTestMessage 构造测试邮件（HTML 模板渲染，便于收件人一眼识别来源）。
@@ -302,7 +429,7 @@ func encodeBase64Lines(body []byte) string {
 // tlsMode：none = 明文；starttls = EHLO 后协商升级；tls = 隐式 TLS（连接即 TLS）。
 // skipVerify 仅建议内网自签证书场景使用，公网必须校验。
 func (m *SMTP) sendMail(ctx context.Context, addr, host, username, password, from string,
-	tlsMode string, skipVerify bool, to []string, msg []byte) error {
+	tlsMode string, skipVerify bool, authMethod string, to []string, msg []byte) error {
 	tlsCfg := &tls.Config{ServerName: host, InsecureSkipVerify: skipVerify} //nolint:gosec // 内网自签场景由管理台显式开启
 	var conn net.Conn
 	var err error
@@ -334,9 +461,11 @@ func (m *SMTP) sendMail(ctx context.Context, addr, host, username, password, fro
 		}
 	}
 	if username != "" {
-		auth := smtp.PlainAuth("", username, password, host)
+		advertised := advertisedAuth(c)
+		auth, mech := pickSMTPAuth(authMethod, host, username, password, advertised)
 		if err := c.Auth(auth); err != nil {
-			return fmt.Errorf("smtp 认证失败: %w", err)
+			return fmt.Errorf("smtp 认证失败（机制 %s；服务器声明支持：%s；可在管理台切换认证方式）: %w",
+				mech, authMechanismsLabel(advertised), err)
 		}
 	}
 	if err := c.Mail(from); err != nil {

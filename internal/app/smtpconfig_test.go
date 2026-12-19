@@ -142,6 +142,40 @@ func TestValidateSMTPInputTLS(t *testing.T) {
 	}
 }
 
+// TestValidateSMTPInputTLS 校验 tlsMode 与认证方式取值（空串 = 清除库内设置回退环境变量）。
+func TestValidateSMTPInputAuthMethod(t *testing.T) {
+	str := func(v string) *string { return &v }
+	for _, mode := range []string{"auto", "plain", "login", "cram-md5", "LOGIN", ""} {
+		if err := validateSMTPInput(SMTPConfigInput{AuthMethod: str(mode)}); err != nil {
+			t.Fatalf("authMethod %q 应通过: %v", mode, err)
+		}
+	}
+	if err := validateSMTPInput(SMTPConfigInput{AuthMethod: str("ntlm")}); err == nil {
+		t.Fatal("非法 authMethod 应报错")
+	}
+}
+
+// TestSMTPViewAuthMethod 认证方式：默认 auto，库内非空覆盖，空串回退环境变量。
+func TestSMTPViewAuthMethod(t *testing.T) {
+	s := smtpTestService()
+	if v := s.smtpConfigView(store.SMTPConfigRow{}, false); v.AuthMethod != "auto" ||
+		v.EnvAuthMethod != "auto" {
+		t.Fatalf("默认认证方式应为 auto: %+v", v)
+	}
+	s.SMTPDefaults.AuthMethod = "login"
+	if v := s.smtpConfigView(store.SMTPConfigRow{}, false); v.AuthMethod != "login" ||
+		v.EnvAuthMethod != "login" {
+		t.Fatalf("环境变量认证方式应生效: %+v", v)
+	}
+	row := store.SMTPConfigRow{AuthMethod: "cram-md5"}
+	if v := s.smtpConfigView(row, true); v.AuthMethod != "cram-md5" {
+		t.Fatalf("库内认证方式应覆盖环境变量: %+v", v)
+	}
+	if v := s.smtpConfigView(store.SMTPConfigRow{AuthMethod: ""}, true); v.AuthMethod != "login" {
+		t.Fatalf("库内空认证方式应回退环境变量: %+v", v)
+	}
+}
+
 func TestValidateSMTPTest(t *testing.T) {
 	base := SMTPRuntime{Enabled: true, Host: "smtp.example.com", From: "chalk@example.com"}
 	rcpt := []string{"pm@example.com"}

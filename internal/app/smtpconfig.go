@@ -28,6 +28,7 @@ type SMTPEnvDefaults struct {
 	Recipients    []string
 	TLSMode       string // none / starttls / tls
 	TLSSkipVerify bool
+	AuthMethod    string // auto / plain / login / cram-md5
 	// ConsoleURL 是控制台对外地址（CHALKLINE_CONSOLE_URL）：邮件正文链接的根，空 = 不生成链接。
 	ConsoleURL string
 }
@@ -41,6 +42,7 @@ type SMTPConfigView struct {
 	From               string `json:"from"`
 	TLSMode            string `json:"tlsMode"`            // none / starttls / tls
 	TLSSkipVerify      bool   `json:"tlsSkipVerify"`      // 跳过证书校验（内网自签场景）
+	AuthMethod         string `json:"authMethod"`         // auto / plain / login / cram-md5
 	PasswordConfigured bool   `json:"passwordConfigured"` // 库内密文或环境变量任一已配置
 	// ConsoleURL 是控制台对外地址：邮件里的任务/迭代/节点都链接到它（空 = 邮件只展示文字）。
 	ConsoleURL       string   `json:"consoleUrl"`
@@ -49,6 +51,7 @@ type SMTPConfigView struct {
 	EnvFrom          string   `json:"envFrom"`
 	EnvTLSMode       string   `json:"envTlsMode"`
 	EnvTLSSkipVerify bool     `json:"envTlsSkipVerify"`
+	EnvAuthMethod    string   `json:"envAuthMethod"`
 	EnvConsoleURL    string   `json:"envConsoleUrl"`
 	EnvRecipients    []string `json:"envRecipients"` // 兜底收件人（CHALKLINE_NOTIFY_EMAILS，只读提示）
 	UpdatedBy        string   `json:"updatedBy,omitempty"`
@@ -66,6 +69,7 @@ type SMTPConfigInput struct {
 	Password      *string
 	TLSMode       *string
 	TLSSkipVerify *bool
+	AuthMethod    *string
 	ConsoleURL    *string
 }
 
@@ -79,6 +83,7 @@ type SMTPRuntime struct {
 	From          string
 	TLSMode       string // none / starttls / tls
 	TLSSkipVerify bool
+	AuthMethod    string // auto / plain / login / cram-md5
 	ConsoleURL    string // 邮件链接根地址；空 = 不生成链接
 }
 
@@ -161,6 +166,9 @@ func (s *Service) UpdateSMTPConfig(ctx context.Context, actor Actor, in SMTPConf
 		if in.TLSSkipVerify != nil {
 			row.TLSSkipVerify = in.TLSSkipVerify
 		}
+		if in.AuthMethod != nil {
+			row.AuthMethod = strings.ToLower(strings.TrimSpace(*in.AuthMethod))
+		}
 		if in.ConsoleURL != nil {
 			row.ConsoleURL = strings.TrimSpace(*in.ConsoleURL)
 		}
@@ -172,6 +180,7 @@ func (s *Service) UpdateSMTPConfig(ctx context.Context, actor Actor, in SMTPConf
 			"enabled": row.Enabled, "host": row.Host, "port": row.Port,
 			"username": row.Username, "from": row.FromAddr,
 			"tls_mode": row.TLSMode, "tls_skip_verify": smtpSkipVerify(row.TLSSkipVerify),
+			"auth_method": row.AuthMethod,
 			"console_url": row.ConsoleURL, "password_set": row.PasswordEnc != "",
 		})
 	})
@@ -203,6 +212,7 @@ func (s *Service) EffectiveSMTP(ctx context.Context) (SMTPRuntime, error) {
 		From:          env.From,
 		TLSMode:       smtpTLSMode(env.TLSMode),
 		TLSSkipVerify: env.TLSSkipVerify,
+		AuthMethod:    smtpAuthMethod(env.AuthMethod),
 		ConsoleURL:    strings.TrimRight(strings.TrimSpace(env.ConsoleURL), "/"),
 	}
 	if rt.Port == 0 {
@@ -227,6 +237,9 @@ func (s *Service) EffectiveSMTP(ctx context.Context) (SMTPRuntime, error) {
 		}
 		if row.TLSSkipVerify != nil {
 			rt.TLSSkipVerify = *row.TLSSkipVerify
+		}
+		if row.AuthMethod != "" {
+			rt.AuthMethod = smtpAuthMethod(row.AuthMethod)
 		}
 		if row.ConsoleURL != "" {
 			rt.ConsoleURL = strings.TrimRight(row.ConsoleURL, "/")
@@ -255,12 +268,14 @@ func (s *Service) smtpConfigView(row store.SMTPConfigRow, stored bool) SMTPConfi
 		From:             env.From,
 		TLSMode:          smtpTLSMode(env.TLSMode),
 		TLSSkipVerify:    env.TLSSkipVerify,
+		AuthMethod:       smtpAuthMethod(env.AuthMethod),
 		ConsoleURL:       envConsole,
 		EnvHost:          env.Host,
 		EnvPort:          env.Port,
 		EnvFrom:          env.From,
 		EnvTLSMode:       smtpTLSMode(env.TLSMode),
 		EnvTLSSkipVerify: env.TLSSkipVerify,
+		EnvAuthMethod:    smtpAuthMethod(env.AuthMethod),
 		EnvConsoleURL:    envConsole,
 		EnvRecipients:    env.Recipients,
 	}
@@ -290,6 +305,9 @@ func (s *Service) smtpConfigView(row store.SMTPConfigRow, stored bool) SMTPConfi
 		}
 		if row.TLSSkipVerify != nil {
 			v.TLSSkipVerify = *row.TLSSkipVerify
+		}
+		if row.AuthMethod != "" {
+			v.AuthMethod = smtpAuthMethod(row.AuthMethod)
 		}
 		if row.ConsoleURL != "" {
 			v.ConsoleURL = strings.TrimRight(row.ConsoleURL, "/")
@@ -321,6 +339,16 @@ func smtpTLSMode(mode string) string {
 	}
 }
 
+// smtpAuthMethod 归一化认证方式；空或未知值按 auto（按服务器声明选择）处理。
+func smtpAuthMethod(mode string) string {
+	switch v := strings.ToLower(strings.TrimSpace(mode)); v {
+	case "plain", "login", "cram-md5":
+		return v
+	default:
+		return "auto"
+	}
+}
+
 // smtpSkipVerify 解析库内可空布尔（nil = 未设置）。
 func smtpSkipVerify(v *bool) bool { return v != nil && *v }
 
@@ -329,7 +357,7 @@ func smtpSkipVerify(v *bool) bool { return v != nil && *v }
 func validateSMTPInput(in SMTPConfigInput) error {
 	if in.Enabled == nil && in.Host == nil && in.Port == nil &&
 		in.Username == nil && in.From == nil && in.Password == nil &&
-		in.TLSMode == nil && in.TLSSkipVerify == nil && in.ConsoleURL == nil {
+		in.TLSMode == nil && in.TLSSkipVerify == nil && in.AuthMethod == nil && in.ConsoleURL == nil {
 		return Invalid("至少提供一个配置字段")
 	}
 	if in.ConsoleURL != nil {
@@ -360,6 +388,12 @@ func validateSMTPInput(in SMTPConfigInput) error {
 			return Invalid("tlsMode %q 非法，应为 none / starttls / tls", m)
 		}
 	}
+	if in.AuthMethod != nil {
+		m := strings.ToLower(strings.TrimSpace(*in.AuthMethod))
+		if m != "" && m != "auto" && m != "plain" && m != "login" && m != "cram-md5" {
+			return Invalid("authMethod %q 非法，应为 auto / plain / login / cram-md5", m)
+		}
+	}
 	return nil
 }
 
@@ -381,7 +415,7 @@ func normalizeConsoleURL(raw string) (string, error) {
 }
 
 // TestSMTPConfig 用当前生效配置向「当前登录账号」的邮箱发送一封测试邮件
-//（admin；写审计）。发送失败返回 SMTP_SEND_FAILED（502），错误信息可直接
+// （admin；写审计）。发送失败返回 SMTP_SEND_FAILED（502），错误信息可直接
 // 展示给管理台（拨号/握手/认证/TLS 各阶段均有中文提示）。
 func (s *Service) TestSMTPConfig(ctx context.Context, actor Actor) error {
 	if !actor.IsAdmin {
