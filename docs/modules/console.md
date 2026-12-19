@@ -40,6 +40,8 @@
 
 左侧菜单顺序固定为：**当前迭代、审批** ｜ 分割线 ｜ **产品、审计、MCP 接入、我的凭据** ｜ 分割线 ｜ 分组 **流程配置**（pm/admin：工作流模板、材料类型）｜ 分组 **系统与集成**（admin：用户管理、Provider 地址、系统配置）。配置类用不可点的分组标题，不做折叠子菜单；MCP 接入与我的凭据对全员开放。系统配置内按题签分为邮箱、LDAP、大模型、Webhook；材料类型已迁出到「流程配置」。侧栏底部（版权上方）固定提供「使用文档（GitHub Wiki）」外链，新标签页打开 `https://github.com/yuylong/Chalkline/wiki`，窄屏抽屉底部同样显示；链接常量在 `web/src/components/Layout.tsx` 顶部，指向 Wiki Home。
 
+- **品牌图标**：`web/public/favicon.svg`（橙底 `#c2410c` + 米白「C + 墨线」图形）同时用作浏览器标签页 favicon（`web/index.html` 中 `<link rel="icon" type="image/svg+xml" href="/favicon.svg">`）与控制台内品牌图标：登录页标题旁、侧边栏品牌区及窄屏头部品牌文字旁均以 `<img src="/favicon.svg">` 展示（`features/auth/Login.tsx`、`components/Layout.tsx`）。
+
 右上角头像下拉（全员）：**个人属性**（`/profile`，维护本人显示名与邮箱，用户名/角色/状态/认证来源只读）、**修改密码**（`/password`，当前密码 + 新密码；`ldap`-only 成员显示提示并隐藏表单）、**登出**。这两个页面不属于左侧菜单，进入时左侧不高亮任何菜单项。
 
 - **MCP 接入**（`/mcpconfig`，与 MCP 服务端点 `POST /mcp` 区分）：只读展示 MCP 连接信息（端点 `POST /mcp`、streamable HTTP、`Authorization: Bearer <API Key>`，端点按当前 origin 拼接）；API Key（PAT）可生成多个、仅本人可见（后端按 actor 过滤），明文只在签发时展示一次，支持吊销。

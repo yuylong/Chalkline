@@ -176,9 +176,12 @@ export default function Layout() {
 
   const brand = (
     <div style={{ padding: '20px 16px 12px' }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        Chalk<span style={{ color: '#c2410c' }}>line</span>
-      </Typography.Title>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <img src="/favicon.svg" alt="" width={28} height={28} style={{ flexShrink: 0 }} />
+        <Typography.Title level={4} style={{ margin: 0 }}>
+          Chalk<span style={{ color: '#c2410c' }}>line</span>
+        </Typography.Title>
+      </div>
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
         墨线 · 规格驱动协作
       </Typography.Text>
@@ -236,6 +239,7 @@ export default function Layout() {
               >
                 ☰
               </Button>
+              <img src="/favicon.svg" alt="" width={22} height={22} style={{ flexShrink: 0 }} />
               <Typography.Text strong>Chalk<span style={{ color: '#c2410c' }}>line</span></Typography.Text>
             </>
           )}

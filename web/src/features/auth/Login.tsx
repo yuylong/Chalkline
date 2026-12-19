@@ -40,9 +40,12 @@ export default function Login() {
       }}
     >
       <Card style={{ width: '100%', maxWidth: 380 }}>
-        <Typography.Title level={3} style={{ marginBottom: 4 }}>
-          Chalk<span style={{ color: '#c2410c' }}>line</span> 墨线
-        </Typography.Title>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <img src="/favicon.svg" alt="" width={32} height={32} style={{ flexShrink: 0 }} />
+          <Typography.Title level={3} style={{ margin: 0 }}>
+            Chalk<span style={{ color: '#c2410c' }}>line</span> 墨线
+          </Typography.Title>
+        </div>
         <Typography.Text type="secondary">规格驱动开发协作平台 · 控制台</Typography.Text>
         <Form
           layout="vertical"
