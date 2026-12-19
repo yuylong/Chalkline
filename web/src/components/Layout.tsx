@@ -14,6 +14,8 @@ import { userLabel } from '../shared/status'
 import type { ListEnvelope, PendingReviewView, WhoamiView } from '../shared/types'
 
 const REVIEW_POLL_MS = 10_000
+// 用户文档入口：GitHub Wiki（Home 页），见 docs/modules/console.md「导航结构」。
+const WIKI_URL = 'https://github.com/yuylong/Chalkline/wiki'
 
 export default function Layout() {
   const navigate = useNavigate()
@@ -166,6 +168,12 @@ export default function Layout() {
     setNavOpen(false)
   }, [location.pathname])
 
+  const wikiLink = (
+    <Typography.Link href={WIKI_URL} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>
+      使用文档（GitHub Wiki）↗
+    </Typography.Link>
+  )
+
   const brand = (
     <div style={{ padding: '20px 16px 12px' }}>
       <Typography.Title level={4} style={{ margin: 0 }}>
@@ -194,12 +202,15 @@ export default function Layout() {
               onClick={({ key }) => navigate(key)}
             />
             <div style={{ flex: 1 }} />
-            <Typography.Text
-              type="secondary"
-              style={{ display: 'block', padding: '12px 16px', fontSize: 12 }}
-            >
-              © 2026 Yulong Yu
-            </Typography.Text>
+            <div style={{ padding: '12px 16px' }}>
+              {wikiLink}
+              <Typography.Text
+                type="secondary"
+                style={{ display: 'block', marginTop: 4, fontSize: 12 }}
+              >
+                © 2026 Yulong Yu
+              </Typography.Text>
+            </div>
           </div>
         </AntLayout.Sider>
       )}
@@ -283,6 +294,7 @@ export default function Layout() {
             }}
             style={{ borderInlineEnd: 'none' }}
           />
+          <div style={{ padding: '12px 16px' }}>{wikiLink}</div>
         </Drawer>
       )}
     </AntLayout>
