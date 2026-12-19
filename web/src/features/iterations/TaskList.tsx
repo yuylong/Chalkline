@@ -67,6 +67,23 @@ export default function TaskList({ tasks, workflows, memberNames, loading }: Tas
                       >
                         {t.title}
                       </span>
+                      {(t.modules ?? []).length > 0 && (
+                        <Tag
+                          title={(t.modules ?? []).map((m) => m.path || m.name).join(' / ')}
+                          style={{
+                            marginInlineEnd: 0,
+                            flex: '0 1 auto',
+                            minWidth: 48,
+                            maxWidth: '35%',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            fontSize: 11,
+                          }}
+                        >
+                          {(t.modules ?? []).map((m) => m.name).join('、')}
+                        </Tag>
+                      )}
                       <Tag
                         color={taskKindMeta[t.kind]?.color ?? 'default'}
                         style={{ marginInlineEnd: 0, flex: '0 0 auto' }}
@@ -88,15 +105,6 @@ export default function TaskList({ tasks, workflows, memberNames, loading }: Tas
                         </Typography.Text>
                       )}
                     </div>
-                    {(t.modules ?? []).length > 0 && (
-                      <Space size={4} wrap style={{ marginTop: 4 }}>
-                        {(t.modules ?? []).map((module) => (
-                          <Tag key={module.id} title={module.path} style={{ margin: 0, fontSize: 11 }}>
-                            {module.name}
-                          </Tag>
-                        ))}
-                      </Space>
-                    )}
                   </div>
                 </List.Item>
               )}

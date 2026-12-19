@@ -75,13 +75,23 @@ export default function TaskBoard({ tasks, workflows, memberNames, loading }: Bo
                     </Space>
                     <div style={{ fontSize: 13 }}>{t.title}</div>
                     {(t.modules ?? []).length > 0 && (
-                      <Space size={4} wrap style={{ marginTop: 4 }}>
-                        {(t.modules ?? []).map((module) => (
-                          <Tag key={module.id} title={module.path} style={{ margin: 0, fontSize: 11 }}>
-                            {module.name}
-                          </Tag>
-                        ))}
-                      </Space>
+                      <div style={{ marginTop: 4, minWidth: 0 }}>
+                        <Tag
+                          title={(t.modules ?? []).map((m) => m.path || m.name).join(' / ')}
+                          style={{
+                            display: 'inline-block',
+                            margin: 0,
+                            maxWidth: '100%',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            verticalAlign: 'bottom',
+                            fontSize: 11,
+                          }}
+                        >
+                          {(t.modules ?? []).map((m) => m.name).join('、')}
+                        </Tag>
+                      </div>
                     )}
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                       {t.assigneeId ? memberNameOf(memberNames, t.assigneeId) : '未指派'}
