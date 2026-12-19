@@ -40,7 +40,7 @@ import {
   taskKindMeta,
   userLabel,
 } from '../../shared/status'
-import { DetailError, PageLoading } from '../../shared/ui'
+import { DetailError, PageLoading, moduleTreeData } from '../../shared/ui'
 import type {
   Blocker,
   CreateTaskInput,
@@ -61,15 +61,6 @@ import TaskBoard from './Board'
 import IterationCharts from './Charts'
 import { IterationProvidersCard } from './Providers'
 import TaskList from './TaskList'
-
-// TreeSelect treeData 形状（模块树多选，建任务时关联模块用）。
-function moduleTreeData(mods: ModuleView[]): { title: string; value: string; children?: ReturnType<typeof moduleTreeData> }[] {
-  return mods.map((m) => ({
-    title: m.name,
-    value: m.id,
-    children: m.children?.length ? moduleTreeData(m.children) : undefined,
-  }))
-}
 
 export default function IterationDetailRoute() {
   const { id = '' } = useParams()

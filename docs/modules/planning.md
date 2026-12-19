@@ -35,7 +35,7 @@ REST（M1）：
 | `POST /api/v1/tasks/{id}/promote` | 草稿转正：整棵草稿子树一并转正（当前阶段须允许子树内全部类型） | `pm` / `admin` / 产品成员 |
 | `POST /api/v1/tasks/{id}/cancel-request` | 发起中止请求（理由必填；同一任务同时至多一条待审批，409 `CANCEL_REQUEST_PENDING`） | 任务负责人 / `pm` |
 | `POST /api/v1/tasks/{id}/cancel-review` | 审批中止请求（approve 经引擎置位实例级中止；reject 必填理由） | 产品 owner / `pm` / `admin` |
-| `PATCH /api/v1/tasks/{id}` | 指派、改优先级、标题 | 任务负责人 / `pm` |
+| `PATCH /api/v1/tasks/{id}` | 改标题、描述、优先级、负责人、关联模块（`moduleIds` 非空即整体替换） | 任务负责人 / `pm` |
 | `DELETE /api/v1/tasks/{id}` | 删草稿（整棵草稿子树级联）；正式任务不可删（409 `TASK_NOT_DELETABLE`，终止走中止流程） | 任务负责人 / `pm` |
 | `POST /api/v1/tasks/{id}/modules` | 增删模块关联 | 任务负责人 / `pm` |
 

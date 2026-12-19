@@ -1,7 +1,7 @@
 // 通用错误展示：后端 message 直接可展示；404 语义统一为「不存在或不可见」。
 import { Alert, Result, Spin } from 'antd'
 import { ApiError } from './api'
-import type { Blocker } from './types'
+import type { Blocker, ModuleView } from './types'
 
 function asApiError(err: unknown): ApiError {
   return err instanceof ApiError
@@ -30,6 +30,17 @@ export function PageLoading({ tip = '加载中…' }: { tip?: string }) {
       <Spin tip={tip} size="large" />
     </div>
   )
+}
+
+/** TreeSelect treeData 形状（模块树多选：建任务、编辑任务关联模块用）。 */
+export function moduleTreeData(
+  mods: ModuleView[],
+): { title: string; value: string; children?: ReturnType<typeof moduleTreeData> }[] {
+  return mods.map((m) => ({
+    title: m.name,
+    value: m.id,
+    children: m.children?.length ? moduleTreeData(m.children) : undefined,
+  }))
 }
 
 /** next-action 返回的阻塞项明细（服务端事实，逐条处理）。 */

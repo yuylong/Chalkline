@@ -413,10 +413,11 @@ func (h *handlers) listTasks(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateTaskReq struct {
-	Title       *string `json:"title"`
-	Description *string `json:"description"`
-	AssigneeID  *string `json:"assigneeId"`
-	Priority    *string `json:"priority"`
+	Title       *string   `json:"title"`
+	Description *string   `json:"description"`
+	AssigneeID  *string   `json:"assigneeId"`
+	Priority    *string   `json:"priority"`
+	ModuleIDs   *[]string `json:"moduleIds"`
 }
 
 func (h *handlers) updateTask(w http.ResponseWriter, r *http.Request) {
@@ -430,7 +431,9 @@ func (h *handlers) updateTask(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, err)
 		return
 	}
-	in := app.TaskUpdateInput{Title: req.Title, Description: req.Description, AssigneeID: req.AssigneeID}
+	in := app.TaskUpdateInput{
+		Title: req.Title, Description: req.Description, AssigneeID: req.AssigneeID, ModuleIDs: req.ModuleIDs,
+	}
 	if req.Priority != nil {
 		p := planning.Priority(*req.Priority)
 		if !p.Valid() {

@@ -1290,6 +1290,8 @@ type TaskUpdateInput struct {
 	Description *string
 	AssigneeID  *string
 	Priority    *planning.Priority
+	// ModuleIDs 为 nil 表示不改关联；非 nil（含空切片）整体替换任务×模块关联。
+	ModuleIDs *[]string
 }
 
 // UpdateTask 改任务字段/指派：任务负责人、产品 owner、pm、admin（不变量 4：唯一负责人）。
@@ -1324,6 +1326,11 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, id string, in Tas
 		}); err != nil {
 			return err
 		}
+		if in.ModuleIDs != nil {
+			if err := s.replaceTaskModules(ctx, q, t.ProductID, id, *in.ModuleIDs); err != nil {
+				return err
+			}
+		}
 		if err := audit(ctx, q, actor, "task.update", "task", id, nil); err != nil {
 			return err
 		}
@@ -1335,6 +1342,39 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, id string, in Tas
 		return nil
 	})
 	return out, err
+}
+
+// replaceTaskModules 将任务×模块关联整体替换为 moduleIDs（去重）；模块须存在且同产品（不变量 2）。
+func (s *Service) replaceTaskModules(ctx context.Context, q store.Querier, productID, taskID string, moduleIDs []string) error {
+	wanted := make(map[string]bool, len(moduleIDs))
+	for _, mid := range moduleIDs {
+		m, err := store.ModuleByID(ctx, q, mid)
+		if err != nil {
+			return wrapNotFound(err, "模块不存在或不可见")
+		}
+		if err := planning.EnsureModuleSameProduct(productID, m.ProductID); err != nil {
+			return MapError(err)
+		}
+		wanted[mid] = true
+	}
+	current, err := store.ListTaskModules(ctx, q, taskID)
+	if err != nil {
+		return err
+	}
+	for _, m := range current {
+		if !wanted[m.ID] {
+			if err := store.RemoveTaskModule(ctx, q, taskID, m.ID); err != nil {
+				return err
+			}
+		}
+		delete(wanted, m.ID)
+	}
+	for mid := range wanted {
+		if err := store.AddTaskModule(ctx, q, taskID, mid); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DeleteTask 删任务：草稿随意删（整棵草稿子树随外键级联，无实例无历史负担）；

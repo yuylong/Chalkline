@@ -19,6 +19,7 @@ import {
   Space,
   Tag,
   Timeline,
+  TreeSelect,
   Typography,
 } from 'antd'
 import { useState } from 'react'
@@ -40,7 +41,7 @@ import {
   PRIORITIES,
   userLabel,
 } from '../../shared/status'
-import { BlockerList, DetailError, PageLoading } from '../../shared/ui'
+import { BlockerList, DetailError, PageLoading, moduleTreeData } from '../../shared/ui'
 import type {
   ArtifactRef,
   Blocker,
@@ -49,6 +50,7 @@ import type {
   DisplayMode,
   ListEnvelope,
   MemberView,
+  ModuleView,
   NextActionReport,
   NodeOpResult,
   TaskDetail,
@@ -95,6 +97,11 @@ export default function TaskDetailPage() {
     value: m.userId,
     label: userLabel(m),
   }))
+  const modulesQuery = useQuery({
+    queryKey: ['modules', productId],
+    queryFn: () => apiGet<ListEnvelope<ModuleView>>(`/products/${productId}/modules`),
+    enabled: productId !== '',
+  })
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['task', id] })
@@ -201,14 +208,22 @@ export default function TaskDetailPage() {
     description: string
     priority: string
     assigneeId?: string
+    moduleIds?: string[]
   }>()
   const updateMut = useMutation({
-    mutationFn: (v: { title: string; description: string; priority: string; assigneeId?: string }) =>
+    mutationFn: (v: {
+      title: string
+      description: string
+      priority: string
+      assigneeId?: string
+      moduleIds?: string[]
+    }) =>
       apiPatch<TaskView>(`/tasks/${id}`, {
         title: v.title,
         description: v.description,
         priority: v.priority,
         assigneeId: v.assigneeId ?? '',
+        moduleIds: v.moduleIds ?? [],
       }),
     onSuccess: () => {
       message.success('任务已更新')
@@ -287,6 +302,7 @@ export default function TaskDetailPage() {
                   description: t.description,
                   priority: t.priority,
                   assigneeId: t.assigneeId || undefined,
+                  moduleIds: (t.modules ?? []).map((m) => m.id),
                 })
                 setEditOpen(true)
               }}
@@ -929,16 +945,20 @@ export default function TaskDetailPage() {
         <Form
           form={editForm}
           layout="vertical"
-          onFinish={(v: { title: string; description: string; priority: string; assigneeId?: string }) =>
-            updateMut.mutate(v)
-          }
+          onFinish={(v: {
+            title: string
+            description: string
+            priority: string
+            assigneeId?: string
+            moduleIds?: string[]
+          }) => updateMut.mutate(v)}
           style={{ marginTop: 16 }}
         >
           <Form.Item name="title" label="标题" rules={[{ required: true, message: '请输入标题' }]}>
             <Input />
           </Form.Item>
           <Form.Item name="description" label="描述">
-            <Input.TextArea rows={3} />
+            <Input.TextArea autoSize={{ minRows: 8, maxRows: 20 }} />
           </Form.Item>
           <Form.Item name="priority" label="优先级">
             <Select
@@ -954,6 +974,16 @@ export default function TaskDetailPage() {
               optionFilterProp="label"
               placeholder="待认领"
               options={memberOptions}
+            />
+          </Form.Item>
+          <Form.Item name="moduleIds" label="关联模块">
+            <TreeSelect
+              multiple
+              allowClear
+              treeDefaultExpandAll
+              placeholder="不关联模块"
+              style={{ width: '100%' }}
+              treeData={moduleTreeData(modulesQuery.data?.items ?? [])}
             />
           </Form.Item>
         </Form>
