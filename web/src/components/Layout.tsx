@@ -188,6 +188,21 @@ export default function Layout() {
     </div>
   )
 
+  const desktopBrand = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '17px 16px' }}>
+      <img src="/favicon.svg" alt="" width={28} height={28} style={{ flexShrink: 0 }} />
+      <Typography.Title level={4} style={{ margin: 0 }}>
+        Chalk<span style={{ color: '#c2410c' }}>line</span>
+      </Typography.Title>
+      <Typography.Text
+        type="secondary"
+        style={{ borderLeft: '1px solid #e7e5e4', marginLeft: 2, paddingLeft: 10, fontSize: 12 }}
+      >
+        墨线 · 规格驱动协作
+      </Typography.Text>
+    </div>
+  )
+
   const accountArea = (
     <Dropdown menu={accountMenu} trigger={['click']}>
       <span style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
@@ -219,7 +234,7 @@ export default function Layout() {
             lineHeight: 'normal',
           }}
         >
-          {brand}
+          {desktopBrand}
           <div style={{ flex: 1 }} />
           <div style={{ paddingInline: 24 }}>{accountArea}</div>
         </AntLayout.Header>
