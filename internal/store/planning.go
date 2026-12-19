@@ -351,6 +351,32 @@ func ListTaskModules(ctx context.Context, q Querier, taskID string) ([]ModuleRow
 		scanModule, taskID)
 }
 
+// TaskModuleLink 是任务与模块的关联。
+type TaskModuleLink struct {
+	TaskID string
+	Module ModuleRow
+}
+
+// ListTaskModuleLinks 批量列任务关联的模块，按任务与模块路径排序。
+func ListTaskModuleLinks(ctx context.Context, q Querier, taskIDs []string) ([]TaskModuleLink, error) {
+	if len(taskIDs) == 0 {
+		return nil, nil
+	}
+	return scanAll(ctx, q,
+		`SELECT tm.task_id, `+qualifiedModuleCols("m")+`
+		 FROM task_modules tm JOIN modules m ON m.id = tm.module_id
+		 WHERE tm.task_id = ANY($1)
+		 ORDER BY tm.task_id, m.path`,
+		func(row rowScanner) (TaskModuleLink, error) {
+			var link TaskModuleLink
+			err := row.Scan(&link.TaskID, &link.Module.ID, &link.Module.ProductID,
+				&link.Module.ParentID, &link.Module.Name, &link.Module.Path, &link.Module.SortOrder,
+				&link.Module.Description, &link.Module.TechStack, &link.Module.OwnerID,
+				&link.Module.Developers, &link.Module.Testers)
+			return link, err
+		}, taskIDs)
+}
+
 // SetTaskInstance 绑定任务实例。
 func SetTaskInstance(ctx context.Context, q Querier, id, instanceID string) error {
 	_, err := q.Exec(ctx, `UPDATE tasks SET workflow_instance_id = $2, updated_at = now() WHERE id = $1`, id, instanceID)

@@ -51,40 +51,51 @@ export default function TaskList({ tasks, workflows, memberNames, loading }: Tas
                   onClick={() => navigate(`/tasks/${t.id}`)}
                   style={{ cursor: 'pointer' }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', minWidth: 0 }}>
-                    <Typography.Text strong style={{ fontSize: 12, flex: '0 0 auto' }}>
-                      {t.draft ? '草稿' : t.number}
-                    </Typography.Text>
-                    <span
-                      style={{
-                        flex: '1 1 auto',
-                        minWidth: 0,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {t.title}
-                    </span>
-                    <Tag
-                      color={taskKindMeta[t.kind]?.color ?? 'default'}
-                      style={{ marginInlineEnd: 0, flex: '0 0 auto' }}
-                    >
-                      {taskKindMeta[t.kind]?.label ?? t.kind}
-                    </Tag>
-                    <Tag
-                      color={priorityMeta[t.priority]?.color ?? 'default'}
-                      style={{ marginInlineEnd: 0, flex: '0 0 auto' }}
-                    >
-                      {priorityMeta[t.priority]?.label ?? t.priority}
-                    </Tag>
-                    {!isMobile && (
-                      <Typography.Text
-                        type="secondary"
-                        style={{ fontSize: 12, flex: '0 0 auto', width: 132, textAlign: 'right' }}
-                      >
-                        {t.assigneeId ? memberNameOf(memberNames, t.assigneeId) : '未指派'}
+                  <div style={{ width: '100%', minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                      <Typography.Text strong style={{ fontSize: 12, flex: '0 0 auto' }}>
+                        {t.draft ? '草稿' : t.number}
                       </Typography.Text>
+                      <span
+                        style={{
+                          flex: '1 1 auto',
+                          minWidth: 0,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {t.title}
+                      </span>
+                      <Tag
+                        color={taskKindMeta[t.kind]?.color ?? 'default'}
+                        style={{ marginInlineEnd: 0, flex: '0 0 auto' }}
+                      >
+                        {taskKindMeta[t.kind]?.label ?? t.kind}
+                      </Tag>
+                      <Tag
+                        color={priorityMeta[t.priority]?.color ?? 'default'}
+                        style={{ marginInlineEnd: 0, flex: '0 0 auto' }}
+                      >
+                        {priorityMeta[t.priority]?.label ?? t.priority}
+                      </Tag>
+                      {!isMobile && (
+                        <Typography.Text
+                          type="secondary"
+                          style={{ fontSize: 12, flex: '0 0 auto', width: 132, textAlign: 'right' }}
+                        >
+                          {t.assigneeId ? memberNameOf(memberNames, t.assigneeId) : '未指派'}
+                        </Typography.Text>
+                      )}
+                    </div>
+                    {(t.modules ?? []).length > 0 && (
+                      <Space size={4} wrap style={{ marginTop: 4 }}>
+                        {(t.modules ?? []).map((module) => (
+                          <Tag key={module.id} title={module.path} style={{ margin: 0, fontSize: 11 }}>
+                            {module.name}
+                          </Tag>
+                        ))}
+                      </Space>
                     )}
                   </div>
                 </List.Item>

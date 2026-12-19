@@ -408,9 +408,19 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         {prefsLoading ? (
           <Skeleton active paragraph={{ rows: 6 }} />
         ) : prefs.iterationTaskView === 'list' ? (
-          <TaskList tasks={tasks} workflows={wfMap} memberNames={memberNames} loading={wfLoading} />
+          <TaskList
+            tasks={tasks}
+            workflows={wfMap}
+            memberNames={memberNames}
+            loading={wfLoading}
+          />
         ) : (
-          <TaskBoard tasks={tasks} workflows={wfMap} memberNames={memberNames} loading={wfLoading} />
+          <TaskBoard
+            tasks={tasks}
+            workflows={wfMap}
+            memberNames={memberNames}
+            loading={wfLoading}
+          />
         )}
       </Card>
 

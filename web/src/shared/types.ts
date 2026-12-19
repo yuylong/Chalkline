@@ -281,8 +281,16 @@ export interface TaskView {
   priority: string
   status: string // draft | open | done | cancelled（终态投影；draft 为 is_draft 投影）
   workflowId: string
+  /** 任务关联模块的轻量展示信息；详情响应提供完整模块信息。 */
+  modules?: TaskModuleView[]
   /** 草稿任务：无编号（转正时才取号）、无工作流实例；可随意删除。 */
   draft: boolean
+}
+
+export interface TaskModuleView {
+  id: string
+  name: string
+  path: string
 }
 
 export interface TaskDetail extends TaskView {

@@ -362,20 +362,28 @@ func currentNodesView(inst *workflow.Instance) []NodeStateView {
 
 // TaskView 是任务视图（status 为终态投影）。
 type TaskView struct {
-	ID          string `json:"id"`
-	ProductID   string `json:"productId"`
-	IterationID string `json:"iterationId"`
-	ParentID    string `json:"parentId,omitempty"`
-	Number      string `json:"number"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	Kind        string `json:"kind"`
-	AssigneeID  string `json:"assigneeId,omitempty"`
-	Priority    string `json:"priority"`
-	Status      string `json:"status"`
-	WorkflowID  string `json:"workflowId"`
+	ID          string           `json:"id"`
+	ProductID   string           `json:"productId"`
+	IterationID string           `json:"iterationId"`
+	ParentID    string           `json:"parentId,omitempty"`
+	Number      string           `json:"number"`
+	Title       string           `json:"title"`
+	Description string           `json:"description"`
+	Kind        string           `json:"kind"`
+	AssigneeID  string           `json:"assigneeId,omitempty"`
+	Priority    string           `json:"priority"`
+	Status      string           `json:"status"`
+	WorkflowID  string           `json:"workflowId"`
+	Modules     []TaskModuleView `json:"modules,omitempty"`
 	// Draft 草稿任务：number 为空（转正时才取号）、status 为 draft、无工作流实例。
 	Draft bool `json:"draft"`
+}
+
+// TaskModuleView 是列表中任务关联模块的轻量展示视图。
+type TaskModuleView struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Path string `json:"path"`
 }
 
 func (s *Service) viewTask(ctx context.Context, q store.Querier, t store.TaskRow) TaskView {
@@ -1234,6 +1242,9 @@ func (s *Service) ListTasks(ctx context.Context, actor Actor, f TaskFilter) ([]T
 		}
 		out = append(out, v)
 	}
+	if err := attachTaskModules(ctx, q, out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -1263,7 +1274,31 @@ func (s *Service) listTasksByAssignee(ctx context.Context, actor Actor, assignee
 			out = append(out, v)
 		}
 	}
+	if err := attachTaskModules(ctx, q, out); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+func attachTaskModules(ctx context.Context, q store.Querier, tasks []TaskView) error {
+	ids := make([]string, 0, len(tasks))
+	for _, task := range tasks {
+		ids = append(ids, task.ID)
+	}
+	links, err := store.ListTaskModuleLinks(ctx, q, ids)
+	if err != nil {
+		return err
+	}
+	modulesByTask := make(map[string][]TaskModuleView, len(tasks))
+	for _, link := range links {
+		modulesByTask[link.TaskID] = append(modulesByTask[link.TaskID], TaskModuleView{
+			ID: link.Module.ID, Name: link.Module.Name, Path: link.Module.Path,
+		})
+	}
+	for i := range tasks {
+		tasks[i].Modules = modulesByTask[tasks[i].ID]
+	}
+	return nil
 }
 
 func (s *Service) viewTaskWithoutInstance(t store.TaskRow) TaskView {
