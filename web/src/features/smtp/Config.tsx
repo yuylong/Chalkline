@@ -211,7 +211,7 @@ export default function SmtpConfig() {
               options={[
                 { value: 'auto', label: 'auto（按服务器声明自动选择）' },
                 { value: 'plain', label: 'PLAIN（简单密码）' },
-                { value: 'login', label: 'LOGIN（简单密码，163/QQ/Exchange 常用）' },
+                { value: 'login', label: 'LOGIN（简单密码）' },
                 { value: 'cram-md5', label: 'CRAM-MD5（质询响应）' },
               ]}
             />
