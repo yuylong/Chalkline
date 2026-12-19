@@ -13,6 +13,25 @@ import (
 	"time"
 )
 
+// TestChatTLSSkipVerify：自签证书默认拒绝；显式开启 SkipTLSVerify 后放行。
+func TestChatTLSSkipVerify(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok"}}]}`))
+	}))
+	defer srv.Close()
+
+	if _, err := NewClient().Chat(context.Background(), Config{BaseURL: srv.URL, Model: "m"},
+		[]Message{{Role: "user", Content: "hi"}}); err == nil {
+		t.Fatal("未开启 SkipTLSVerify 时自签证书应被拒绝")
+	}
+	out, err := NewClient().Chat(context.Background(), Config{
+		BaseURL: srv.URL, Model: "m", SkipTLSVerify: true,
+	}, []Message{{Role: "user", Content: "hi"}})
+	if err != nil || out != "ok" {
+		t.Fatalf("开启 SkipTLSVerify 后应成功: %q %v", out, err)
+	}
+}
+
 func TestChatSuccess(t *testing.T) {
 	var gotPath, gotAuth string
 	var gotBody chatRequest

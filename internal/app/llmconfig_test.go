@@ -63,12 +63,21 @@ func TestLLMViewRowOverrides(t *testing.T) {
 
 func TestLLMViewRowEmptyFallsBackToEnv(t *testing.T) {
 	s := llmTestService()
+	s.LLMDefaults.TLSSkipVerify = true
 	v := s.llmConfigView(store.LLMConfigRow{Enabled: true}, true) // 全部留空 = 沿用环境变量
 	if v.BaseURL != "https://env.example/v1" || v.Model != "env-model" {
 		t.Fatalf("空字段应回退环境变量: %+v", v)
 	}
 	if !v.APIKeyConfigured {
 		t.Fatal("库内无密文但环境变量有 Key 应报已配置")
+	}
+	if !v.TLSSkipVerify || !v.EnvTLSSkipVerify {
+		t.Fatalf("tls_skip_verify 为空应回退环境变量: %+v", v)
+	}
+	off := false
+	v = s.llmConfigView(store.LLMConfigRow{Enabled: true, TLSSkipVerify: &off}, true)
+	if v.TLSSkipVerify {
+		t.Fatal("库内显式 false 应覆盖环境变量 true")
 	}
 }
 

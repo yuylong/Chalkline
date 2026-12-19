@@ -146,15 +146,17 @@ func Run(ctx context.Context) error {
 							LLMDefaults: app.LLMEnvDefaults{
 								Enabled: cfg.LLMEnabled, Provider: cfg.LLMProvider,
 								BaseURL: cfg.LLMBaseURL, Model: cfg.LLMModel, APIKey: cfg.LLMAPIKey,
-								HeadersJSON: cfg.LLMHeadersJSON,
-								Temperature: cfg.LLMTemperature, MaxTokens: cfg.LLMMaxTokens,
+								HeadersJSON:   cfg.LLMHeadersJSON,
+								TLSSkipVerify: cfg.LLMTLSSkipVerify,
+								Temperature:   cfg.LLMTemperature, MaxTokens: cfg.LLMMaxTokens,
 								TimeoutSeconds: int(cfg.LLMTimeout / time.Second),
 							},
 							LLMTest: func(ctx context.Context, rt app.LLMRuntime) error {
 								return llmClient.Ping(ctx, llm.Config{
 									BaseURL: rt.BaseURL, APIKey: rt.APIKey, Model: rt.Model,
-									Headers:     rt.Headers,
-									Temperature: rt.Temperature, MaxTokens: rt.MaxTokens,
+									Headers:       rt.Headers,
+									SkipTLSVerify: rt.TLSSkipVerify,
+									Temperature:   rt.Temperature, MaxTokens: rt.MaxTokens,
 									Timeout: rt.Timeout(),
 								})
 							},
@@ -162,8 +164,9 @@ func Run(ctx context.Context) error {
 							LLMGenerate: func(ctx context.Context, rt app.LLMRuntime, system, user string) (string, error) {
 								return llmClient.Chat(ctx, llm.Config{
 									BaseURL: rt.BaseURL, APIKey: rt.APIKey, Model: rt.Model,
-									Headers:     rt.Headers,
-									Temperature: rt.Temperature, MaxTokens: rt.MaxTokens,
+									Headers:       rt.Headers,
+									SkipTLSVerify: rt.TLSSkipVerify,
+									Temperature:   rt.Temperature, MaxTokens: rt.MaxTokens,
 									Timeout: rt.Timeout(),
 								}, []llm.Message{{Role: "system", Content: system}, {Role: "user", Content: user}})
 							},

@@ -84,6 +84,8 @@ type Config struct {
 	LLMAPIKey string
 	// LLMHeadersJSON 是自定义请求头 JSON 对象文本（非机密值，如 OpenCode 类网关的额外字段）。
 	LLMHeadersJSON string
+	// LLMTLSSkipVerify：跳过 TLS 证书校验（仅内网自签证书场景，默认 false）。
+	LLMTLSSkipVerify bool
 	// LLMModel 是默认模型名。
 	LLMModel string
 	// LLMProvider 是展示用标识（openai / azure / ollama / 自建）。
@@ -144,15 +146,16 @@ func Load() (Config, error) {
 		NotifyEmails:      envList("CHALKLINE_NOTIFY_EMAILS"),
 		OutboxInterval:    envDuration("CHALKLINE_OUTBOX_INTERVAL", 5*time.Second),
 
-		LLMEnabled:     envBool("CHALKLINE_LLM_ENABLED", false),
-		LLMBaseURL:     strings.TrimRight(os.Getenv("CHALKLINE_LLM_BASE_URL"), "/"),
-		LLMAPIKey:      os.Getenv("CHALKLINE_LLM_API_KEY"),
-		LLMHeadersJSON: os.Getenv("CHALKLINE_LLM_HEADERS"),
-		LLMModel:       os.Getenv("CHALKLINE_LLM_MODEL"),
-		LLMProvider:    envString("CHALKLINE_LLM_PROVIDER", "openai"),
-		LLMTemperature: envFloat("CHALKLINE_LLM_TEMPERATURE", 0.2),
-		LLMMaxTokens:   envInt("CHALKLINE_LLM_MAX_TOKENS", 0),
-		LLMTimeout:     envDuration("CHALKLINE_LLM_TIMEOUT", 60*time.Second),
+		LLMEnabled:       envBool("CHALKLINE_LLM_ENABLED", false),
+		LLMBaseURL:       strings.TrimRight(os.Getenv("CHALKLINE_LLM_BASE_URL"), "/"),
+		LLMAPIKey:        os.Getenv("CHALKLINE_LLM_API_KEY"),
+		LLMHeadersJSON:   os.Getenv("CHALKLINE_LLM_HEADERS"),
+		LLMTLSSkipVerify: envBool("CHALKLINE_LLM_TLS_SKIP_VERIFY", false),
+		LLMModel:         os.Getenv("CHALKLINE_LLM_MODEL"),
+		LLMProvider:      envString("CHALKLINE_LLM_PROVIDER", "openai"),
+		LLMTemperature:   envFloat("CHALKLINE_LLM_TEMPERATURE", 0.2),
+		LLMMaxTokens:     envInt("CHALKLINE_LLM_MAX_TOKENS", 0),
+		LLMTimeout:       envDuration("CHALKLINE_LLM_TIMEOUT", 60*time.Second),
 
 		ReviewSLA:          envDuration("CHALKLINE_REVIEW_SLA", 24*time.Hour),
 		ReviewEscalation:   envDuration("CHALKLINE_REVIEW_ESCALATION", 0),

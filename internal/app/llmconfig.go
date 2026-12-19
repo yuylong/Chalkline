@@ -35,6 +35,7 @@ type LLMEnvDefaults struct {
 	Model          string
 	APIKey         string
 	HeadersJSON    string // 自定义请求头 JSON 对象文本（非机密值）
+	TLSSkipVerify  bool   // 跳过证书校验（内网自签场景）
 	Temperature    float64
 	MaxTokens      int
 	TimeoutSeconds int
@@ -53,6 +54,8 @@ type LLMConfigView struct {
 	// 自定义请求头（非机密值，明文可回显编辑）；'' = 沿用环境变量。
 	HeadersJSON    string `json:"headersJson"`
 	EnvHeadersJSON string `json:"envHeadersJson"`
+	// TLSSkipVerify 跳过证书校验（内网自签场景）；未保存过 = 沿用环境变量。
+	TLSSkipVerify bool `json:"tlsSkipVerify"`
 	// 环境变量默认值（只读提示，字段留空即沿用）。
 	EnvEnabled        bool    `json:"envEnabled"`
 	EnvProvider       string  `json:"envProvider"`
@@ -61,6 +64,7 @@ type LLMConfigView struct {
 	EnvTemperature    float64 `json:"envTemperature"`
 	EnvMaxTokens      int     `json:"envMaxTokens"`
 	EnvTimeoutSeconds int     `json:"envTimeoutSeconds"`
+	EnvTLSSkipVerify  bool    `json:"envTlsSkipVerify"`
 	UpdatedBy         string  `json:"updatedBy,omitempty"`
 	UpdatedAt         string  `json:"updatedAt,omitempty"`
 }
@@ -76,6 +80,7 @@ type LLMConfigInput struct {
 	// HeadersJSON 为 JSON 对象文本（非机密值）；空串 = 清除库内设置回退环境变量，
 	// '{}' = 显式清空（不发送自定义头）。
 	HeadersJSON    *string
+	TLSSkipVerify  *bool
 	Temperature    *float64
 	MaxTokens      *int
 	TimeoutSeconds *int
@@ -89,6 +94,7 @@ type LLMRuntime struct {
 	Model          string
 	APIKey         string
 	Headers        map[string]string // 自定义请求头（非机密值）；nil = 无
+	TLSSkipVerify  bool              // 跳过证书校验（内网自签场景）
 	Temperature    float64
 	MaxTokens      int
 	TimeoutSeconds int
@@ -186,6 +192,9 @@ func (s *Service) UpdateLLMConfig(ctx context.Context, actor Actor, in LLMConfig
 		if in.HeadersJSON != nil {
 			row.HeadersJSON = strings.TrimSpace(*in.HeadersJSON)
 		}
+		if in.TLSSkipVerify != nil {
+			row.TLSSkipVerify = in.TLSSkipVerify
+		}
 		if in.Temperature != nil {
 			row.Temperature = *in.Temperature
 		}
@@ -204,7 +213,8 @@ func (s *Service) UpdateLLMConfig(ctx context.Context, actor Actor, in LLMConfig
 			"enabled": row.Enabled, "provider": row.Provider, "base_url": row.BaseURL,
 			"model": row.Model, "temperature": row.Temperature,
 			"max_tokens": row.MaxTokens, "timeout_seconds": row.TimeoutSeconds,
-			"api_key_set": row.APIKeyEnc != "",
+			"tls_skip_verify": llmSkipVerify(row.TLSSkipVerify),
+			"api_key_set":     row.APIKeyEnc != "",
 			// 自定义头按非机密处理，审计只记数量与名称（不记值）。
 			"headers_count": len(parseLLMHeaders(row.HeadersJSON)),
 			"headers_names": llmHeaderNames(row.HeadersJSON),
@@ -232,8 +242,9 @@ func (s *Service) EffectiveLLM(ctx context.Context) (LLMRuntime, error) {
 	rt := LLMRuntime{
 		Enabled: env.Enabled, Provider: env.Provider, BaseURL: env.BaseURL,
 		Model: env.Model, APIKey: env.APIKey,
-		Headers:     parseLLMHeaders(env.HeadersJSON),
-		Temperature: env.Temperature, MaxTokens: env.MaxTokens,
+		Headers:       parseLLMHeaders(env.HeadersJSON),
+		TLSSkipVerify: env.TLSSkipVerify,
+		Temperature:   env.Temperature, MaxTokens: env.MaxTokens,
 		TimeoutSeconds: env.TimeoutSeconds,
 	}
 	if rt.Temperature <= 0 {
@@ -255,6 +266,9 @@ func (s *Service) EffectiveLLM(ctx context.Context) (LLMRuntime, error) {
 		}
 		if row.HeadersJSON != "" {
 			rt.Headers = parseLLMHeaders(row.HeadersJSON)
+		}
+		if row.TLSSkipVerify != nil {
+			rt.TLSSkipVerify = *row.TLSSkipVerify
 		}
 		if row.Temperature > 0 {
 			rt.Temperature = row.Temperature
@@ -308,9 +322,10 @@ func (s *Service) llmConfigView(row store.LLMConfigRow, stored bool) LLMConfigVi
 		Enabled: env.Enabled, Provider: env.Provider, BaseURL: env.BaseURL, Model: env.Model,
 		Temperature: env.Temperature, MaxTokens: env.MaxTokens, TimeoutSeconds: env.TimeoutSeconds,
 		HeadersJSON: env.HeadersJSON, EnvHeadersJSON: env.HeadersJSON,
-		EnvEnabled: env.Enabled, EnvProvider: env.Provider, EnvBaseURL: env.BaseURL,
+		TLSSkipVerify: env.TLSSkipVerify,
+		EnvEnabled:    env.Enabled, EnvProvider: env.Provider, EnvBaseURL: env.BaseURL,
 		EnvModel: env.Model, EnvTemperature: env.Temperature, EnvMaxTokens: env.MaxTokens,
-		EnvTimeoutSeconds: env.TimeoutSeconds,
+		EnvTimeoutSeconds: env.TimeoutSeconds, EnvTLSSkipVerify: env.TLSSkipVerify,
 	}
 	if v.Temperature <= 0 {
 		v.Temperature = llmDefaultTemperature
@@ -339,6 +354,9 @@ func (s *Service) llmConfigView(row store.LLMConfigRow, stored bool) LLMConfigVi
 		if row.HeadersJSON != "" {
 			v.HeadersJSON = row.HeadersJSON
 		}
+		if row.TLSSkipVerify != nil {
+			v.TLSSkipVerify = *row.TLSSkipVerify
+		}
 		if row.Temperature > 0 {
 			v.Temperature = row.Temperature
 		}
@@ -360,8 +378,8 @@ func (s *Service) llmConfigView(row store.LLMConfigRow, stored bool) LLMConfigVi
 // 空串表示清除库内设置回退环境变量，因此字符串字段允许为空。
 func validateLLMInput(in LLMConfigInput) error {
 	if in.Enabled == nil && in.Provider == nil && in.BaseURL == nil && in.Model == nil &&
-		in.APIKey == nil && in.HeadersJSON == nil && in.Temperature == nil &&
-		in.MaxTokens == nil && in.TimeoutSeconds == nil {
+		in.APIKey == nil && in.HeadersJSON == nil && in.TLSSkipVerify == nil &&
+		in.Temperature == nil && in.MaxTokens == nil && in.TimeoutSeconds == nil {
 		return Invalid("至少提供一个配置字段")
 	}
 	if in.HeadersJSON != nil {
@@ -463,6 +481,9 @@ func parseLLMHeaders(raw string) map[string]string {
 	}
 	return hs
 }
+
+// llmSkipVerify 解析库内可空布尔（nil = 沿用环境变量，审计记 false）。
+func llmSkipVerify(v *bool) bool { return v != nil && *v }
 
 // llmHeaderNames 取头名称列表（审计只记名称，不记值）。
 func llmHeaderNames(raw string) []string {

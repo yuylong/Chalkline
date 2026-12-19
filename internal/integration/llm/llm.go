@@ -10,6 +10,7 @@ package llm
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -26,13 +27,14 @@ type Message struct {
 
 // Config 是一次调用的生效参数（由 app.Service.EffectiveLLM 解析后传入）。
 type Config struct {
-	BaseURL     string            // 如 https://api.openai.com/v1（末尾斜杠可有可无）
-	APIKey      string            // Bearer token；空 = 不带 Authorization 头（如本地 Ollama）
-	Model       string            // 如 gpt-4o-mini / qwen2.5:7b
-	Headers     map[string]string // 自定义请求头（非机密值；app 层已校验，禁止覆盖鉴权头）
-	Temperature float64           // 0–2
-	MaxTokens   int               // 0 = 不指定（交给服务端 / 模型默认）
-	Timeout     time.Duration     // 0 = 默认 60s
+	BaseURL       string            // 如 https://api.openai.com/v1（末尾斜杠可有可无）
+	APIKey        string            // Bearer token；空 = 不带 Authorization 头（如本地 Ollama）
+	Model         string            // 如 gpt-4o-mini / qwen2.5:7b
+	Headers       map[string]string // 自定义请求头（非机密值；app 层已校验，禁止覆盖鉴权头）
+	SkipTLSVerify bool              // 跳过 TLS 证书校验（仅内网自签场景）
+	Temperature   float64           // 0–2
+	MaxTokens     int               // 0 = 不指定（交给服务端 / 模型默认）
+	Timeout       time.Duration     // 0 = 默认 60s
 }
 
 // Client 是出站客户端；零值可用。
@@ -107,7 +109,7 @@ func (c *Client) Chat(ctx context.Context, cfg Config, messages []Message) (stri
 		}
 		req.Header.Set(name, v)
 	}
-	resp, err := c.client(cfg.Timeout).Do(req)
+	resp, err := c.client(cfg.Timeout, cfg.SkipTLSVerify).Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -142,16 +144,22 @@ func reservedHeader(canonical string) bool {
 	return false
 }
 
-// client 返回出站客户端：不跟随重定向（防 SSRF 跳转），超时取 Config。
-func (c *Client) client(timeout time.Duration) *http.Client {
+// client 返回出站客户端：不跟随重定向（防 SSRF 跳转），超时取 Config；
+// skipVerify 仅用于内网自签证书场景，由管理台显式开启。
+func (c *Client) client(timeout time.Duration, skipVerify bool) *http.Client {
 	if c.HTTP != nil {
 		return c.HTTP
 	}
 	if timeout <= 0 {
 		timeout = 60 * time.Second
 	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	if skipVerify {
+		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // 内网自签场景由管理台显式开启
+	}
 	return &http.Client{
-		Timeout: timeout,
+		Timeout:   timeout,
+		Transport: tr,
 		CheckRedirect: func(_ *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
 		},

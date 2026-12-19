@@ -38,6 +38,7 @@ interface LlmForm {
   temperature: number
   maxTokens: number
   timeoutSeconds: number
+  tlsSkipVerify: boolean
   apiKey?: string
   /** 自定义请求头（键值对编辑，保存时序列化为 JSON 对象文本）。 */
   headers?: HeaderPair[]
@@ -94,6 +95,7 @@ export default function LlmConfig() {
         temperature: data.temperature,
         maxTokens: data.maxTokens,
         timeoutSeconds: data.timeoutSeconds,
+        tlsSkipVerify: data.tlsSkipVerify,
         apiKey: '',
         headers: parseHeaders(data.headersJson),
       })
@@ -112,6 +114,7 @@ export default function LlmConfig() {
         temperature: v.temperature,
         maxTokens: v.maxTokens ?? 0,
         timeoutSeconds: v.timeoutSeconds,
+        tlsSkipVerify: v.tlsSkipVerify,
       }
       if (v.apiKey && v.apiKey.trim() !== '') body.apiKey = v.apiKey
       // 空数组 = 显式清空（'{}'）；有内容 = 序列化为 JSON 对象文本。
@@ -301,6 +304,18 @@ export default function LlmConfig() {
           </Form.Item>
           <Form.Item name="timeoutSeconds" label="单次调用超时（秒）" extra="0 = 默认 60s；上限 600s">
             <InputNumber min={0} max={600} style={{ width: 200 }} />
+          </Form.Item>
+          <Form.Item
+            name="tlsSkipVerify"
+            label="跳过证书校验"
+            valuePropName="checked"
+            extra={
+              data?.envTlsSkipVerify
+                ? '仅内网自签证书场景开启；公网模型服务必须关闭。环境变量默认值：已开启（CHALKLINE_LLM_TLS_SKIP_VERIFY）'
+                : '仅内网自签证书场景开启；公网模型服务必须关闭（默认关闭）'
+            }
+          >
+            <Switch />
           </Form.Item>
 
           <Form.Item style={{ marginBottom: 0 }}>

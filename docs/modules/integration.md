@@ -164,8 +164,8 @@ type Provider interface {
 
 > 策略详见 [integrations.md](../domain/integrations.md)「大语言模型配置」。**只做配置存储与生效解析，不接入任何模型调用**；供将来的自动化能力取用。
 
-- **表**：`llm_configs`（迁移 `0025_llm_config.sql`，单行 `config_key='default'`；`0026_llm_headers.sql` 增列）：`enabled` / `provider` / `base_url` / `model` / `api_key_enc`（AES-GCM 密文）/ `headers_json`（自定义请求头 JSON 对象文本，非机密值）/ `temperature` / `max_tokens` / `timeout_seconds` / `updated_by` / `updated_at`。未写入行 = 未配置。
-- **合并语义**：字段留空 = 沿用环境变量（`CHALKLINE_LLM_ENABLED` / `_PROVIDER` / `_BASE_URL` / `_API_KEY` / `_HEADERS` / `_MODEL` / `_TEMPERATURE` / `_MAX_TOKENS` / `_TIMEOUT`）；`apiKey` 空串 = 清除库内 Key；`headersJson` 空串 = 回退环境变量、`'{}'` = 显式清空。自定义头按非机密值处理（明文可回显），禁止覆盖鉴权头、禁止换行与疑似凭据值，审计只记头名称。
+- **表**：`llm_configs`（迁移 `0025_llm_config.sql`，单行 `config_key='default'`；`0026_llm_headers.sql` 增 `headers_json`，`0035_llm_tls_skip_verify.sql` 增 `tls_skip_verify`）：`enabled` / `provider` / `base_url` / `model` / `api_key_enc`（AES-GCM 密文）/ `headers_json`（自定义请求头 JSON 对象文本，非机密值）/ `tls_skip_verify`（可空，NULL = 沿用环境变量）/ `temperature` / `max_tokens` / `timeout_seconds` / `updated_by` / `updated_at`。未写入行 = 未配置。
+- **合并语义**：字段留空 = 沿用环境变量（`CHALKLINE_LLM_ENABLED` / `_PROVIDER` / `_BASE_URL` / `_API_KEY` / `_HEADERS` / `_MODEL` / `_TEMPERATURE` / `_MAX_TOKENS` / `_TIMEOUT` / `_TLS_SKIP_VERIFY`）；`apiKey` 空串 = 清除库内 Key；`headersJson` 空串 = 回退环境变量、`'{}'` = 显式清空。自定义头按非机密值处理（明文可回显），禁止覆盖鉴权头、禁止换行与疑似凭据值，审计只记头名称。`tlsSkipVerify` 仅内网自签场景开启，公网必须关闭。
 - **REST（admin）**：`GET/PATCH /api/v1/integration/llm`、`POST /api/v1/integration/llm/test`（用当前生效配置做 `max_tokens=1` 的极短调用；失败 `LLM_TEST_FAILED` 502）。写事务 + 审计 `integration.llm.update` / `integration.llm.test`（只记接入要素与「是否设置 Key」）。
 - **运行时可取**：`app.Service.EffectiveLLM` 返回 `LLMRuntime`（含 `Ready()` 与 `Timeout()` 辅助），解密失败按「Key 未配置」降级并告警。
 - **出站**：`internal/integration/llm` 的 OpenAI 兼容客户端（`Ping` / `Chat`），不跟随重定向、超时由配置控制、Key 只经请求头出站；属受信出站（与 Webhook 订阅一致），不走材料快照出站白名单。
