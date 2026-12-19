@@ -185,13 +185,22 @@ export default function Layout() {
           width={200}
           style={{ height: '100vh', overflowY: 'auto' }}
         >
-          {brand}
-          <Menu
-            mode="inline"
-            selectedKeys={[selected]}
-            items={menuItems}
-            onClick={({ key }) => navigate(key)}
-          />
+          <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+            {brand}
+            <Menu
+              mode="inline"
+              selectedKeys={[selected]}
+              items={menuItems}
+              onClick={({ key }) => navigate(key)}
+            />
+            <div style={{ flex: 1 }} />
+            <Typography.Text
+              type="secondary"
+              style={{ display: 'block', padding: '12px 16px', fontSize: 12 }}
+            >
+              © 2026 Yulong Yu
+            </Typography.Text>
+          </div>
         </AntLayout.Sider>
       )}
       <AntLayout style={{ height: '100vh', minWidth: 0 }}>
