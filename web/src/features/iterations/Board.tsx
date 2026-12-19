@@ -6,6 +6,7 @@ import { Card, Empty, Skeleton, Space, Tag, Typography } from 'antd'
 import { useNavigate } from 'react-router'
 import { memberNameOf, priorityMeta, taskKindMeta } from '../../shared/status'
 import type { InstanceView, TaskView } from '../../shared/types'
+import { ModuleTags } from '../../shared/ui'
 import { groupTasksByLane, orderedLanes } from './taskLanes'
 
 interface BoardProps {
@@ -74,25 +75,11 @@ export default function TaskBoard({ tasks, workflows, memberNames, loading }: Bo
                       </Tag>
                     </Space>
                     <div style={{ fontSize: 13 }}>{t.title}</div>
-                    {(t.modules ?? []).length > 0 && (
-                      <div style={{ marginTop: 4, minWidth: 0 }}>
-                        <Tag
-                          title={(t.modules ?? []).map((m) => m.path || m.name).join(' / ')}
-                          style={{
-                            display: 'inline-block',
-                            margin: 0,
-                            maxWidth: '100%',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                            verticalAlign: 'bottom',
-                            fontSize: 11,
-                          }}
-                        >
-                          {(t.modules ?? []).map((m) => m.name).join('、')}
-                        </Tag>
-                      </div>
-                    )}
+                    <ModuleTags
+                      modules={t.modules}
+                      style={{ marginTop: 4, width: '100%' }}
+                      tagStyle={{ fontSize: 11 }}
+                    />
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                       {t.assigneeId ? memberNameOf(memberNames, t.assigneeId) : '未指派'}
                     </Typography.Text>

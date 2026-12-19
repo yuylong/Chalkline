@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router'
 import { useIsMobile } from '../../shared/responsive'
 import { memberNameOf, priorityMeta, taskKindMeta } from '../../shared/status'
 import type { InstanceView, TaskView } from '../../shared/types'
+import { ModuleTags } from '../../shared/ui'
 import { groupTasksByLane, orderedLanes } from './taskLanes'
 
 interface TaskListProps {
@@ -67,23 +68,12 @@ export default function TaskList({ tasks, workflows, memberNames, loading }: Tas
                       >
                         {t.title}
                       </span>
-                      {(t.modules ?? []).length > 0 && (
-                        <Tag
-                          title={(t.modules ?? []).map((m) => m.path || m.name).join(' / ')}
-                          style={{
-                            marginInlineEnd: 0,
-                            flex: '0 1 auto',
-                            minWidth: 48,
-                            maxWidth: '35%',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                            fontSize: 11,
-                          }}
-                        >
-                          {(t.modules ?? []).map((m) => m.name).join('、')}
-                        </Tag>
-                      )}
+                      <ModuleTags
+                        modules={t.modules}
+                        maxWidth={isMobile ? 120 : 220}
+                        style={{ flex: '0 1 auto', minWidth: 48, maxWidth: isMobile ? 120 : 220 }}
+                        tagStyle={{ fontSize: 11 }}
+                      />
                       <Tag
                         color={taskKindMeta[t.kind]?.color ?? 'default'}
                         style={{ marginInlineEnd: 0, flex: '0 0 auto' }}
