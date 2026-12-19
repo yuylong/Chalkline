@@ -12,21 +12,30 @@ Chalkline（墨线）：面向 5–50 人研发团队的规格驱动开发（SDD
 
 ## 当前状态
 
-**M0 + M1 + M2 + M3 已交付**：
+**M0–M7 与追加能力已交付**：
 
 - M0：领域模型四包 `internal/domain/{identity,product,planning,workitem}`（model.md 不变量的纯函数校验）；工作流引擎 `internal/workflow`（DAG 校验、5 内置模板、状态机、门禁会签、AND 汇合、驳回重提、next_action 投影）；store 基座（pgx + goose 嵌入迁移）；部署栈 `deploy/`（compose 四服务、nginx TLS、首启自签证书）
 - M1 鉴权 `internal/auth`：argon2id 密码、HS256 JWT、PAT（只存 hash）、REST/MCP 双入口互斥中间件；首启 admin 引导（`CHALKLINE_ADMIN_*`）；控制台会话持久化（HttpOnly + Secure + SameSite=Lax Cookie + `POST /auth/refresh` 滑动续期，`CHALKLINE_SESSION_TTL` 默认 30 天）
 - M1 业务层：migrations 0003–0006（users/PAT、产品/成员/模块/文档、迭代/任务/计数器、实例/节点状态/审批/材料）；`internal/app` 用例编排（登录、成员管理、产品隔离与不变量 16/17、编号原子分配与不变量 2/3/5、两层工作流实例化、材料替换重置审批、迭代状态投影、权限矩阵、审计与 outbox）
 - M1 入口：`internal/api` 全套 REST（登录/成员/产品/迭代/任务/模板/节点操作/待我审批）；`internal/mcp` streamable HTTP（stateless）+ 34 个 `chalkline_*` 工具（读 14 + 写 20，错误统一包络）；组装引导移至 `internal/server`
+- 追加 身份与 LDAP：迁移 0016 `ldap_configs` 与 `users.auth_source`（`local` / `ldap` / `both`）；`internal/app/ldapconfig.go` + `GET/PATCH /api/v1/auth/ldap`、`POST /api/v1/auth/ldap/test`（`admin`，绑定密码 AES-GCM 落库）；LDAP 不可用按「用户名或密码错误」401 处理；头像下拉「个人属性 / 修改密码」（`PATCH /auth/me`、`POST /auth/me/password`）；用户名允许英文句号
 - M2 集成 `internal/integration`：`Provider` 接口与注册表（git/svn/outline/redmine，Validate 只做引用格式与私网拦截，Snapshot 尽力取标题且失败降级）；安全出站 `safeClient`（域名白名单、不跟随重定向、私网拦截，白名单空即零出站）；`notify` 投递器（outbox 轮询、SMTP/Webhook、指数退避最多 5 次、投递失败不阻断流程）、`external_links` 迁移（0007）
 - M2 控制台 `web/`：React 19 + TS + Vite + Ant Design 5 + TanStack Query + Recharts SPA（登录、产品列表/详情、迭代看板与燃尽/分布/负载图、任务详情与多级任务树、材料提交、待审批队列）；构建产物由 `deploy/web.Dockerfile` 内的 nginx 托管并做 SPA 路由回退；实例视图补 material/approval 投影供控制台展示
 - M3 规模化：迁移 0008（`webhook_subscriptions` / `gate_reminders` / 审计索引）；多产品管理（`internal/app/scale.go`：列表搜索/分页/归档守卫/`/overview` 概览）；模板导入导出（`/workflows/{id}/export`、`/workflows/import`，冲突自动换 id/升版本，YAML 往返有测试守卫）；审计检索（`internal/app/audit.go`：admin 全局 `/audit-logs` + 产品内 `/products/{id}/audit-logs`）；评审 SLA（`internal/app/sla.go` 监控器：`gate.overdue`/`gate.escalated`，只写水位与事件不改状态；pending reviews 带 `awaitingSince`/`overdue`）；材料快照固化（`artifacts.snapshot`：外部 title/version + inline sha256，随实例视图透传）；SSE 实时推送（`internal/events` hub + outbox tailer + `GET /api/v1/events`，按成员关系过滤，nginx 关缓冲）；Webhook 订阅管理（`internal/app/webhooks.go` + 投递器 `SubscriptionSource` 路由，签名密钥沿用全局 env 不落库）；控制台新增审计页、订阅页、产品搜索分页与归档入口、SSE 缓存失效
 - M3 迭代直达：个人「当前迭代」偏好（迁移 0010 `user_current_iterations`、`internal/app/current.go`、`GET/PUT/DELETE /api/v1/current-iteration`）；控制台首页改为当前迭代看板（当前左侧菜单结构见 `docs/modules/console.md`「导航结构」）
-- M4 邮箱配置：SMTP 发件服务器管理台（迁移 0011 `smtp_configs` 单行配置；`internal/app/smtpconfig.go` + `GET/PATCH /api/v1/integration/smtp`，admin）；密码 AES-GCM 加密落库（`internal/platform/secret.go`，密钥 `CHALKLINE_SECRET_KEY`，回退 `CHALKLINE_JWT_SECRET`；红线 8 唯一例外，API 永不回显）；投递器经 `notify.SMTP.Resolve` 每轮解析生效配置（保存即生效，无需重启）；**收件人按事件解析为相关成员**（`internal/app/notify.go`：任务负责人、节点合格评审人、产品 owner、升级 admin、迭代内任务负责人，地址取自 `users.email`；`CHALKLINE_NOTIFY_EMAILS` 仅兜底）；「发送测试邮件」发给当前登录账号的邮箱；控制台新增「邮箱配置」页（Webhook 订阅之前）；**邮件关键对象为控制台深层链接**（迁移 0027 `smtp_configs.console_url`，环境变量 `CHALKLINE_CONSOLE_URL` 兜底：产品/任务/迭代/节点 + 底部主按钮，未配置时退化纯文本）
-- M4 展示偏好：迭代阶段泳道与任务看板支持「卡片 / 纵向列表」两种展示形式（迁移 0028 `user_preferences`、`internal/app/preferences.go`、`GET/PATCH /api/v1/preferences`）；任务列表按工作流当前节点分组，偏好按用户独立保存、跨设备生效；默认阶段 `card`（放行卡片）、任务 `list`（迁移 0029 调整默认值）
-- M4 材料类型注册表：迁移 0030 给 `artifacts` 增加 `entry_no`（单份类型仍唯一，台账型如 `meeting_minutes` 追加多份且不作废审批）；迁移 0031 `artifact_kinds` 内置 seed + 自定义类型（允许来源 / 单份或台账 / 归档）；`internal/app/artifactkind.go` 提供 admin CRUD 与严格删除守卫（内置、被模板或存量材料引用 → 409），REST `/api/v1/artifact-kinds`；控制台系统配置新增「材料类型」题签，提交表单类型下拉改为动态加载
+- M4 邮箱配置：SMTP 发件服务器管理台（迁移 0011 `smtp_configs` 单行配置；`internal/app/smtpconfig.go` + `GET/PATCH /api/v1/integration/smtp`，admin）；密码 AES-GCM 加密落库（`internal/platform/secret.go`，密钥 `CHALKLINE_SECRET_KEY`，回退 `CHALKLINE_JWT_SECRET`；红线 8 唯一例外，API 永不回显）；投递器经 `notify.SMTP.Resolve` 每轮解析生效配置（保存即生效，无需重启）；**收件人按事件解析为相关成员**（`internal/app/notify.go`：任务负责人、节点合格评审人、产品 owner、升级 admin、迭代内任务负责人，地址取自 `users.email`；`CHALKLINE_NOTIFY_EMAILS` 仅兜底）；「发送测试邮件」发给当前登录账号的邮箱；控制台新增「邮箱配置」页（Webhook 订阅之前）；**邮件关键对象为控制台深层链接**（迁移 0027 `smtp_configs.console_url`，环境变量 `CHALKLINE_CONSOLE_URL` 兜底：产品/任务/迭代/节点 + 底部主按钮，未配置时退化纯文本）；**SMTP 认证方式**（迁移 0034 `smtp_configs.auth_method`，环境变量 `CHALKLINE_SMTP_AUTH_METHOD`）：`auto`（按 EHLO 声明择优）/ `plain` / `login` / `cram-md5`；控制台系统配置合并为邮箱 / LDAP / 大模型 / Webhook 题签页
+- 追加 展示偏好：迭代阶段泳道与任务看板支持「卡片 / 纵向列表」两种展示形式（迁移 0028 `user_preferences`、`internal/app/preferences.go`、`GET/PATCH /api/v1/preferences`）；任务列表按工作流当前节点分组，偏好按用户独立保存、跨设备生效；默认阶段 `card`（放行卡片）、任务 `list`（迁移 0029 调整默认值）；任务详情页「流程节点」「子任务」另有两项偏好（迁移 0032 `task_node_view` / `task_subtask_view`，默认 `card` / `list`）
+- 追加 材料类型注册表：迁移 0030 给 `artifacts` 增加 `entry_no`（单份类型仍唯一，台账型如 `meeting_minutes` 追加多份且不作废审批）；迁移 0031 `artifact_kinds` 内置 seed + 自定义类型（允许来源 / 单份或台账 / 归档）；`internal/app/artifactkind.go` 提供 CRUD 与严格删除守卫（内置、被模板或存量材料引用 → 409），REST `/api/v1/artifact-kinds`；控制台「流程配置 → 材料类型」题签，提交表单类型下拉改为动态加载
 
-**尚未开始（M4+）**：Agent Skill 落盘校验、provider 启停与 base_url 管理 UI、多实例部署与水平扩展评估。模块划分见 [docs/modules/README.md](docs/modules/README.md)，里程碑见 README「路线图」。
+- M5 迭代级 Provider 绑定与分发：迁移 0013 `iteration_providers`（`category` / `provider` / `base_url` / `target` / `dir_template` / `branch`）、0014 `auth_type` / `auth_username` / `auth_secret_enc`（AES-GCM 落库、API 永不回显）；`internal/domain/workitem/provider_binding.go`（成果物 `artifact` 必选且唯一、流程记录 `process` 至多一个、代码库 `code` 可多个；`ValidateBindings` / `CheckArtifactProvider` 不变量 22）；`internal/app/iteration_provider.go`；REST `GET/PUT /api/v1/iterations/{id}/providers` 与 `PUT .../providers/{providerId}/credential`；首次提交成果物后结构冻结（`409 PROVIDERS_LOCKED`），凭据轮换不受冻结限制；`integration_syncs` 记分发回执（幂等）
+- M6 连接目录与个人凭据：迁移 0017 `provider_endpoints` / `user_provider_credentials`；`internal/app/provider_endpoint.go`、`user_credential.go`、`distribute.go`（`withSubmitterAuth`）；REST `/api/v1/integration/endpoints`（admin 管理，成员读已启用项作下拉建议）、`/api/v1/me/credentials`（成员自助维护本人 Key）；出站优先级 提交人个人凭据 → 迭代绑定的公共凭据 → 环境变量；控制台 `/integrations`（Provider 地址）与 `/credentials`（我的凭据）
+- M7 全局 Provider 服务器列表与模块信息：迁移 0018 移除 `integration_provider_configs` 与 `/integration/providers`、`/integration/provider-options`（服务器列表成为唯一全局配置，含启停与类型筛选）；迁移 0019 给 `modules` 增 `description` / `tech_stack` / `owner_id` / `developers` / `testers`，模块基本信息可增删改查（`internal/app/catalog.go`），MCP 新增 `chalkline_create_module` / `chalkline_update_module`
+- 追加 任务草稿与中止流程：迁移 0015 `products.task_workflow_defaults`（按任务类型的默认任务流模板）；0023 `tasks.is_draft` / `task_cancel_requests` / `workflow_instances.cancelled_at`；`internal/app/tasklifecycle.go`——`draft=true` 任意非终态阶段可建（不占编号、不实例化，转正整棵草稿树取号，当前节点须 `allows_task_kinds` 允许子树内全部类型；`bug` 只能一级）；正式任务不可删，终止走「中止请求 → 审批 → 引擎 `Cancel`」；MCP `chalkline_promote_task` / `chalkline_request_task_cancel` / `chalkline_review_task_cancel`
+- 追加 材料版本、草稿与历史轮次：迁移 0020 `artifact_versions`（被替换材料归档）、0021 `artifact_external_path`、0022 `artifact_drafts`（按人私有的材料草稿，不参与门禁）、0033 `artifact_rounds`（`submission_id` / `round_no` 按评审周期归档，`approval_history` 保存被换版作废的审批）；轮次按评审周期划分，评审不通过或换版时本轮材料与审批一并归档，控制台按「第 N 轮」回看；文档查看支持独立全屏页 `/documents/:scope/:workItemId/:artifactId`
+- 追加 材料摘要与 AI 预评审：迁移 0024 `summary`、0025 `llm_configs`（BYOK）、0026 `headers_json`（自定义请求头，非机密）；`internal/integration/llm/llm.go`（OpenAI 兼容客户端）、`internal/app/llmconfig.go`、`internal/app/llmgen.go`、`internal/api/handlers_llm.go` / `handlers_ai.go`；REST `/api/v1/integration/llm`（含 `/test`）、`POST /api/v1/{tasks|iterations}/{id}/ai/summary|pre-review`；MCP `submit_step` 的 `generateSummary=true` 与 `chalkline_generate_pre_review`；`pre_review` 是挂在节点上的材料不是审批（不改变节点状态）；模型未配置返回 `503 LLM_NOT_CONFIGURED`，摘要路径降级为无摘要、不阻断提交
+- 追加 迭代编辑与流程配置权限：`PATCH /api/v1/iterations/{id}` + `chalkline_update_iteration`（名称 / 目标 / 计划日期可改；编号、所属产品与生命周期模板不可改）；工作流模板增改与材料类型维护收敛到 `pm` / `admin`（删除仅 `admin`，`WORKFLOW_IN_USE` 与材料类型删除守卫）；控制台窄屏适配（侧栏抽屉化、表格横向滚动）与任务/迭代详情版式对齐
+
+**尚未开始**：Agent Skill 落盘校验、多实例部署与水平扩展评估。模块划分见 [docs/modules/README.md](docs/modules/README.md)，里程碑见 README「路线图」。
 
 ## 按任务读文档
 
@@ -35,7 +44,7 @@ Chalkline（墨线）：面向 5–50 人研发团队的规格驱动开发（SDD
 | 写任何业务规则 / 校验 | [docs/domain/model.md](docs/domain/model.md)——不变量清单是硬边界 |
 | 工作流判定、门禁语义、模板格式 | [docs/domain/workflow.md](docs/domain/workflow.md) |
 | 加 / 改 MCP 工具 | [docs/domain/mcp.md](docs/domain/mcp.md)——工具名与错误码发布后不可改名 |
-| 外部系统接入（Git / Outline / Redmine / SMTP / Webhook） | [docs/domain/integrations.md](docs/domain/integrations.md) |
+| 外部系统接入（Git / Outline / Redmine / SMTP / Webhook / 大模型 BYOK / Provider 地址与凭据） | [docs/domain/integrations.md](docs/domain/integrations.md) |
 | 不知道文件放哪 | [docs/structure.md](docs/structure.md)「放置规则」 |
 | 想换技术栈 / 加依赖 | [docs/tech.md](docs/tech.md)——先看「硬性约束」，大概率答案是「不许」 |
 | 不确定需求是否在范围内 | [docs/product.md](docs/product.md)「非目标」 |
