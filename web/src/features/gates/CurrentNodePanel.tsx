@@ -11,6 +11,7 @@ import { Button, Modal, Popconfirm, Space, Tag, Timeline, Typography } from 'ant
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { apiPost } from '../../shared/api'
+import { documentViewerPath, type DocumentViewContext } from '../../shared/documents'
 import { Markdown } from '../../shared/markdown'
 import { ACTIONABLE_STATUSES, fmtTime, memberNameOf, nodeStatusMeta } from '../../shared/status'
 import { BlockerList } from '../../shared/ui'
@@ -104,12 +105,19 @@ function ArtifactDocumentBody({ artifact }: { artifact: ArtifactRef }) {
 export function ArtifactDocumentModal({
   artifact,
   memberNames,
+  documentContext,
   onClose,
 }: {
   artifact: ArtifactRef | null
   memberNames?: Record<string, string>
+  /** 来源工作项：传入后提供「全屏展示」入口（新标签打开独立页面）。 */
+  documentContext?: DocumentViewContext
   onClose: () => void
 }) {
+  const fullscreenHref =
+    artifact?.id && documentContext
+      ? documentViewerPath(documentContext.scope, documentContext.workItemId, artifact.id)
+      : undefined
   return (
     <Modal
       open={artifact !== null}
@@ -120,7 +128,22 @@ export function ArtifactDocumentModal({
     >
       {artifact && (
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
-          <ArtifactMeta artifact={artifact} memberNames={memberNames} />
+          <div
+            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}
+          >
+            <ArtifactMeta artifact={artifact} memberNames={memberNames} />
+            {fullscreenHref && (
+              <Button
+                size="small"
+                href={fullscreenHref}
+                target="_blank"
+                rel="noreferrer"
+                title="在新标签页打开，适合评审投屏"
+              >
+                全屏展示
+              </Button>
+            )}
+          </div>
           <ArtifactDocumentBody artifact={artifact} />
         </Space>
       )}
@@ -719,6 +742,7 @@ export function CurrentNodeDetail({
       <ArtifactDocumentModal
         artifact={viewing}
         memberNames={memberNames}
+        documentContext={{ scope, workItemId }}
         onClose={() => setViewing(null)}
       />
 

@@ -20,6 +20,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { apiDelete, apiGet, apiPost, apiPut } from '../../shared/api'
+import { documentViewerPath, type DocumentViewContext } from '../../shared/documents'
 import { Markdown, MarkdownInlineSummary } from '../../shared/markdown'
 import { ARTIFACT_KINDS, ARTIFACT_PROVIDERS, MULTI_ARTIFACT_KINDS, fmtTime, memberNameMap, memberNameOf, nodeStatusMeta } from '../../shared/status'
 import { ApiErrorBanner, PageLoading } from '../../shared/ui'
@@ -80,20 +81,37 @@ interface ArtifactDetail {
 function ArtifactDetailModal({
   detail,
   memberNames,
+  documentContext,
   onClose,
 }: {
   detail: ArtifactDetail | null
   memberNames?: Record<string, string>
+  documentContext?: DocumentViewContext
   onClose: () => void
 }) {
   const a = detail?.artifact
   const { labelOf } = useArtifactKindOptions()
+  const fullscreenHref =
+    a?.id && documentContext
+      ? documentViewerPath(documentContext.scope, documentContext.workItemId, a.id)
+      : undefined
   return (
     <Modal
       open={a !== undefined && a !== null}
       title={a ? `成果物 · ${detail?.nodeName ?? a.nodeId}` : ''}
       onCancel={onClose}
-      footer={null}
+      footer={
+        fullscreenHref ? (
+          <Button
+            href={fullscreenHref}
+            target="_blank"
+            rel="noreferrer"
+            title="在新标签页打开，适合评审投屏"
+          >
+            全屏展示
+          </Button>
+        ) : null
+      }
       width={680}
     >
       {a && (
@@ -190,10 +208,18 @@ export interface ArtifactBrowserProps {
   focusNodeId?: string
   /** userId → 显示名（可选）。 */
   memberNames?: Record<string, string>
+  /** 来源工作项：传入后每条成果物提供「全屏」入口（新标签独立页面）。 */
+  documentContext?: DocumentViewContext
 }
 
 /** 成果物浏览器：按工作流步骤分组，逐条点开查看。 */
-export function ArtifactBrowser({ artifacts, nodes, focusNodeId, memberNames }: ArtifactBrowserProps) {
+export function ArtifactBrowser({
+  artifacts,
+  nodes,
+  focusNodeId,
+  memberNames,
+  documentContext,
+}: ArtifactBrowserProps) {
   const [detail, setDetail] = useState<ArtifactDetail | null>(null)
   const { labelOf } = useArtifactKindOptions()
 
@@ -269,13 +295,27 @@ export function ArtifactBrowser({ artifacts, nodes, focusNodeId, memberNames }: 
                       </Typography.Text>
                     )}
                   </Space>
-                  <Button
-                    size="small"
-                    type="link"
-                    onClick={() => setDetail({ artifact: a, nodeName: names.get(nodeId) })}
-                  >
-                    查看
-                  </Button>
+                  <Space size={0}>
+                    <Button
+                      size="small"
+                      type="link"
+                      onClick={() => setDetail({ artifact: a, nodeName: names.get(nodeId) })}
+                    >
+                      查看
+                    </Button>
+                    {a.id && documentContext && (
+                      <Button
+                        size="small"
+                        type="link"
+                        href={documentViewerPath(documentContext.scope, documentContext.workItemId, a.id)}
+                        target="_blank"
+                        rel="noreferrer"
+                        title="在新标签页全屏查看，适合评审投屏"
+                      >
+                        全屏
+                      </Button>
+                    )}
+                  </Space>
                 </div>
               ))}
             </Space>
@@ -285,6 +325,7 @@ export function ArtifactBrowser({ artifacts, nodes, focusNodeId, memberNames }: 
       <ArtifactDetailModal
         detail={detail}
         memberNames={memberNames}
+        documentContext={documentContext}
         onClose={() => setDetail(null)}
       />
     </div>
@@ -347,6 +388,7 @@ export function WorkItemArtifactsModal({
           nodes={data?.nodes}
           focusNodeId={focusNodeId}
           memberNames={memberNames}
+          documentContext={{ scope: isTask ? 'task' : 'iteration', workItemId }}
         />
       )}
     </Modal>

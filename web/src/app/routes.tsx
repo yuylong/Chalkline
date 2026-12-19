@@ -16,6 +16,7 @@ import MyCredentials from '../features/credentials/My'
 import Password from '../features/profile/Password'
 import Profile from '../features/profile/Profile'
 import ProviderConfigs from '../features/integrations/Providers'
+import DocumentViewerPage from '../features/gates/DocumentViewer'
 import ArtifactKindList from '../features/kinds/List'
 import CurrentIterationPage from '../features/iterations/Current'
 import IterationCurrentNode from '../features/iterations/CurrentNode'
@@ -65,6 +66,15 @@ export default function AppRoutes() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
+        {/* 文档全屏展示页：独立于控制台布局（无侧栏/顶栏），评审投屏用 */}
+        <Route
+          path="/documents/:scope/:workItemId/:artifactId"
+          element={
+            <RequireAuth>
+              <DocumentViewerPage />
+            </RequireAuth>
+          }
+        />
         <Route
           element={
             <RequireAuth>

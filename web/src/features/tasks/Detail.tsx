@@ -632,6 +632,7 @@ export default function TaskDetailPage() {
             artifacts={t.workflow?.artifacts}
             nodes={t.workflow?.nodes}
             memberNames={memberNames}
+            documentContext={{ scope: 'task', workItemId: id }}
           />
         </Card>
       )}
@@ -961,6 +962,7 @@ export default function TaskDetailPage() {
       <ArtifactDocumentModal
         artifact={viewing}
         memberNames={memberNames}
+        documentContext={{ scope: 'task', workItemId: id }}
         onClose={() => setViewing(null)}
       />
     </div>
