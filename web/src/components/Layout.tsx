@@ -178,9 +178,13 @@ export default function Layout() {
   )
 
   return (
-    <AntLayout style={{ minHeight: '100vh' }}>
+    <AntLayout style={{ height: '100vh', overflow: 'hidden' }}>
       {!isMobile && (
-        <AntLayout.Sider theme="light" width={200}>
+        <AntLayout.Sider
+          theme="light"
+          width={200}
+          style={{ height: '100vh', overflowY: 'auto' }}
+        >
           {brand}
           <Menu
             mode="inline"
@@ -190,9 +194,10 @@ export default function Layout() {
           />
         </AntLayout.Sider>
       )}
-      <AntLayout>
+      <AntLayout style={{ height: '100vh', minWidth: 0 }}>
         <AntLayout.Header
           style={{
+            flexShrink: 0,
             background: '#fff',
             display: 'flex',
             alignItems: 'center',
@@ -228,7 +233,14 @@ export default function Layout() {
             </span>
           </Dropdown>
         </AntLayout.Header>
-        <AntLayout.Content style={{ padding: isMobile ? 12 : 16, background: '#f6f7f9' }}>
+        <AntLayout.Content
+          style={{
+            padding: isMobile ? 12 : 16,
+            background: '#f6f7f9',
+            overflowY: 'auto',
+            minHeight: 0,
+          }}
+        >
           <Outlet />
         </AntLayout.Content>
       </AntLayout>
