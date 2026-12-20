@@ -1,7 +1,7 @@
 // 产品列表：我的产品 + 创建产品（默认工作流经 PATCH /products/{id} 落地）。
 // M3 规模化：搜索 / 状态过滤 / 分页（服务端检索）+ 跨产品概览统计。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { App, Button, Form, Input, Modal, Select, Space, Statistic, Table, Tag, Typography } from 'antd'
+import { App, Button, Form, Input, Modal, Select, Space, Statistic, Table, Tag, Tooltip, Typography } from 'antd'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { apiGet, apiPatch, apiPost } from '../../shared/api'
@@ -134,7 +134,7 @@ export default function ProductList() {
       <Table<ProductView>
         rowKey="id"
         loading={isPending}
-        scroll={{ x: 'max-content' }}
+        tableLayout="fixed"
         dataSource={data?.items ?? []}
         pagination={{
           current: page,
@@ -145,21 +145,39 @@ export default function ProductList() {
         }}
         onRow={(record) => ({ onClick: () => navigate(`/products/${record.id}`), style: { cursor: 'pointer' } })}
         columns={[
-          { title: '标识', dataIndex: 'key', width: 90, render: (v: string) => <Tag>{v}</Tag> },
-          { title: '名称', dataIndex: 'name' },
+          { title: '标识', dataIndex: 'key', width: '10%', render: (v: string) => <Tag>{v}</Tag> },
+          { title: '名称', dataIndex: 'name', width: '20%', ellipsis: true },
           {
             title: '状态',
             dataIndex: 'status',
-            width: 90,
+            width: '10%',
             render: (v: string) => (v === 'active' ? <Tag color="green">活跃</Tag> : <Tag>已归档</Tag>),
           },
           {
             title: '描述',
             dataIndex: 'description',
-            ellipsis: true,
-            render: (v: string) => v || '—',
+            width: '42%',
+            render: (v: string) =>
+              v ? (
+                <Tooltip title={v} placement="topLeft">
+                  <div
+                    style={{
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                      wordBreak: 'break-word',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    {v}
+                  </div>
+                </Tooltip>
+              ) : (
+                '—'
+              ),
           },
-          { title: '创建时间', dataIndex: 'createdAt', width: 160, render: (v: string) => fmtTime(v) },
+          { title: '创建时间', dataIndex: 'createdAt', width: '18%', render: (v: string) => fmtTime(v) },
         ]}
       />
 
