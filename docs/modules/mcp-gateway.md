@@ -16,7 +16,8 @@
 
 ## 对外接口
 
-- **传输**：`POST /mcp`，`Authorization: Bearer <PAT>`，streamable HTTP。
+- **传输**：`POST /mcp`，`Authorization: Bearer <PAT>`，streamable HTTP（SSE 回包；nginx 反代须关缓冲、拉长读超时）。
+- **能力声明**：工具集静态，`tools.listChanged=false`，避免 2026-07-28 客户端开启 `subscriptions/listen` 长连接。
 - **工具清单**（见 [mcp.md](../domain/mcp.md)，发布后工具名不可改名）：
 
   读：`whoami` / `list_products` / `get_product` / `list_iterations` / `list_tasks` / `get_task` / `get_next_action` / `get_workflow` / `list_workflows` / `get_pending_reviews` / `list_product_members` / `get_iteration_providers`（+ `list` 系分页工具）。

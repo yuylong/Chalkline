@@ -4,6 +4,8 @@ Chalkline 通过 MCP over HTTP 暴露工具，编码 Agent 用它读流程、推
 
 端点：`POST /mcp`（streamable HTTP），鉴权：`Authorization: Bearer <PAT>`。
 
+传输层约定：streamable HTTP 的响应为 SSE，nginx 反代 `/mcp` 必须关闭响应缓冲（`proxy_buffering off`）并拉长读超时；工具集静态，服务端声明 `tools.listChanged=false`，协议 2026-07-28 客户端不会开启 `subscriptions/listen` 长连接。
+
 ## 核心设计：下一步是查出来的，不是猜出来的
 
 Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论。三种情况：

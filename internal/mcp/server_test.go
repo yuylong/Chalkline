@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yuylong/Chalkline/internal/app"
 	"github.com/yuylong/Chalkline/internal/auth"
@@ -455,6 +456,72 @@ func TestUnknownWorkItemTypeRejected(t *testing.T) {
 	}
 	if !strings.Contains(rawJSON(unwrapResult(t, out)), "INVALID_PARAMETER") {
 		t.Fatalf("非法 workItemType 应 INVALID_PARAMETER: %v", out)
+	}
+}
+
+// TestToolsCapabilityNoListChanged 契约：工具集编译期静态注册、运行期不变，
+// 服务端不得声明 tools.listChanged（否则 2026-07-28 客户端会开启 subscriptions/listen 长连接）。
+func TestToolsCapabilityNoListChanged(t *testing.T) {
+	h := newTestHandler(func(context.Context, app.Actor) (app.WhoamiView, error) {
+		return app.WhoamiView{}, nil
+	})
+	code, out := callMCP(t, h, "initialize", map[string]any{
+		"protocolVersion": "2025-11-25",
+		"clientInfo":      map[string]any{"name": "test", "version": "1"},
+		"capabilities":    map[string]any{},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("initialize 应 200，实际 %d: %v", code, out)
+	}
+	result := unwrapResult(t, out)
+	caps, _ := result["capabilities"].(map[string]any)
+	tools, _ := caps["tools"].(map[string]any)
+	if tools == nil {
+		t.Fatalf("应声明 tools 能力: %v", result)
+	}
+	if listChanged, _ := tools["listChanged"].(bool); listChanged {
+		t.Fatalf("tools.listChanged 应为 false（工具集静态）: %v", tools)
+	}
+}
+
+// TestSubscriptionsListenReturnsImmediately 回归：服务器未声明 tools.listChanged 时，
+// 即使客户端请求订阅 toolsListChanged，subscriptions/listen 也应回 ack 后立即返回，
+// 不得停住 HTTP 长流（nginx 缓冲下会演变为客户端 ack 超时）。
+func TestSubscriptionsListenReturnsImmediately(t *testing.T) {
+	h := newTestHandler(func(context.Context, app.Actor) (app.WhoamiView, error) {
+		return app.WhoamiView{}, nil
+	})
+	body, _ := json.Marshal(map[string]any{
+		"jsonrpc": "2.0", "id": 1, "method": "subscriptions/listen",
+		"params": map[string]any{
+			"_meta": map[string]any{
+				"io.modelcontextprotocol/protocolVersion":    "2026-07-28",
+				"io.modelcontextprotocol/clientInfo":         map[string]any{"name": "test", "version": "1"},
+				"io.modelcontextprotocol/clientCapabilities": map[string]any{},
+			},
+			"notifications": map[string]any{"toolsListChanged": true},
+		},
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(string(body))).WithContext(ctx)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Mcp-Protocol-Version", "2026-07-28")
+	req.Header.Set("Mcp-Method", "subscriptions/listen")
+	rec := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		h.ServeHTTP(rec, req)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatal("subscriptions/listen 应回 ack 后立即返回，实际挂起未结束")
+	}
+	if !strings.Contains(rec.Body.String(), "notifications/subscriptions/acknowledged") {
+		t.Fatalf("应返回 subscriptions ack 通知: %s", rec.Body.String())
 	}
 }
 

@@ -26,8 +26,15 @@ type Deps struct {
 }
 
 // NewHandler 组装 MCP streamable HTTP handler（stateless：每请求独立会话，PAT 每次校验）。
+// 工具集编译期静态注册、运行期不变，故不声明 tools.listChanged：
+// 2026-07-28 协议下客户端据此不开 subscriptions/listen 长连接，避免 SSE 长流超时。
 func NewHandler(d Deps) http.Handler {
-	s := mcp.NewServer(&mcp.Implementation{Name: "chalkline", Version: "m1"}, nil)
+	s := mcp.NewServer(&mcp.Implementation{Name: "chalkline", Version: "m1"}, &mcp.ServerOptions{
+		Capabilities: &mcp.ServerCapabilities{
+			Logging: &mcp.LoggingCapabilities{},
+			Tools:   &mcp.ToolCapabilities{ListChanged: false},
+		},
+	})
 	registerTools(s, d)
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s },
 		&mcp.StreamableHTTPOptions{Stateless: true})
