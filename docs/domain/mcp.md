@@ -61,6 +61,7 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_attach_artifact` | 挂接材料引用：`provider` + `url`/`externalId`，或 `inline` 内容；可带 `summary` 摘要 | 任务负责人 |
 | `chalkline_generate_pre_review` | 用平台 BYOK 大模型生成 AI 预评审报告并作为 `pre_review` 材料挂到节点（材料非审批，不改变节点状态）；模型未配置返回 `LLM_NOT_CONFIGURED` | 任务负责人 |
 | `chalkline_review_step` | 门禁确认或驳回 | 门禁 `roles` 声明角色的成员（`admin` 恒可）；提交人本人为合格评审人时可自审，同样走 approve 流程 |
+| `chalkline_update_product` | 修改产品基本信息：名称、描述、默认迭代/任务工作流、按任务类型的默认任务流，或归档；未传字段保持原值，产品 `key` 不可改 | 产品 `owner` / `admin` |
 | `chalkline_upsert_product_member` | 加入成员或调整产品角色（`owner` / `member` / `guest`） | 产品 `owner` / `admin` |
 | `chalkline_remove_product_member` | 移除成员，要求其未终结任务已转派 | 产品 `owner` / `admin` |
 

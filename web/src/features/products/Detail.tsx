@@ -90,6 +90,14 @@ type ModuleInfoFormValues = {
   testers?: string[]
 }
 
+/** 产品编辑表单值（名称、描述、默认工作流）。 */
+type ProductEditForm = {
+  name: string
+  description?: string
+  defaultIterationWorkflowId: string
+  defaultTaskWorkflowId: string
+}
+
 function toInfoPayload(v: ModuleInfoFormValues) {
   return {
     description: v.description ?? '',
@@ -109,11 +117,13 @@ export default function ProductDetail() {
   const [moduleOpen, setModuleOpen] = useState(false)
   const [memberOpen, setMemberOpen] = useState(false)
   const [iterationOpen, setIterationOpen] = useState(false)
+  const [productEditOpen, setProductEditOpen] = useState(false)
   // 模块详情抽屉：selectedModuleId 非空即打开；moduleEditing 为编辑态。
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null)
   const [moduleEditing, setModuleEditing] = useState(false)
   // 模块表格展开项：null 表示「跟随数据默认全展开」，用户手动折叠后转为显式列表。
   const [moduleExpandedKeys, setModuleExpandedKeys] = useState<string[] | null>(null)
+  const [productForm] = Form.useForm<ProductEditForm>()
   const [moduleForm] = Form.useForm<ModuleInfoFormValues>()
   const [editForm] = Form.useForm<{ name: string } & Omit<ModuleInfoFormValues, 'parentId' | 'sortOrder' | 'name'>>()
   const [memberForm] = Form.useForm<{ userId: string; role: string }>()
@@ -141,6 +151,10 @@ export default function ProductDetail() {
 
   const wfName = (wfId: string) =>
     (workflows?.items ?? []).find((w) => w.id === wfId)?.name ?? wfId
+  const workflowOptions = (scope: string) =>
+    (workflows?.items ?? [])
+      .filter((w) => w.scope === scope && w.status === 'active')
+      .map((w) => ({ value: w.id, label: `${w.name}（v${w.version}）` }))
 
   const createModuleMut = useMutation({
     mutationFn: (v: ModuleInfoFormValues) =>
@@ -283,6 +297,23 @@ export default function ProductDetail() {
     onError: (err: Error) => message.error(err.message),
   })
 
+  const updateProductMut = useMutation({
+    mutationFn: (v: ProductEditForm) =>
+      apiPatch<ProductView>(`/products/${id}`, {
+        name: v.name,
+        description: v.description ?? '',
+        defaultIterationWorkflowId: v.defaultIterationWorkflowId,
+        defaultTaskWorkflowId: v.defaultTaskWorkflowId,
+      }),
+    onSuccess: () => {
+      message.success('产品已保存')
+      setProductEditOpen(false)
+      queryClient.invalidateQueries({ queryKey: ['product', id] })
+      queryClient.invalidateQueries({ queryKey: ['products'] })
+    },
+    onError: (err: Error) => message.error(err.message),
+  })
+
   // 添加成员改为下拉选择：候选 = 尚未加入本产品的启用成员（产品 owner / admin 可查）。
   const candidates = useQuery({
     queryKey: ['member-candidates', id],
@@ -316,17 +347,35 @@ export default function ProductDetail() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <Card
         extra={
-          canArchive ? (
-            <Popconfirm
-              title="确认归档该产品？"
-              description="归档后只读保留历史；仍有未收尾迭代时会拒绝"
-              onConfirm={() => archiveMut.mutate()}
+          <Space>
+            <Button
+              size="small"
+              disabled={!canManageMembers}
+              title={canManageMembers ? undefined : '仅产品负责人或管理员可编辑'}
+              onClick={() => {
+                productForm.setFieldsValue({
+                  name: p.name,
+                  description: p.description,
+                  defaultIterationWorkflowId: p.defaultIterationWorkflowId,
+                  defaultTaskWorkflowId: p.defaultTaskWorkflowId,
+                })
+                setProductEditOpen(true)
+              }}
             >
-              <Button size="small" danger loading={archiveMut.isPending}>
-                归档产品
-              </Button>
-            </Popconfirm>
-          ) : undefined
+              编辑
+            </Button>
+            {canArchive ? (
+              <Popconfirm
+                title="确认归档该产品？"
+                description="归档后只读保留历史；仍有未收尾迭代时会拒绝"
+                onConfirm={() => archiveMut.mutate()}
+              >
+                <Button size="small" danger loading={archiveMut.isPending}>
+                  归档产品
+                </Button>
+              </Popconfirm>
+            ) : null}
+          </Space>
         }
       >
         <Typography.Title level={4} style={{ marginTop: 0 }}>
@@ -710,6 +759,43 @@ export default function ProductDetail() {
                 label: memberRoleMeta[r]?.label ?? r,
               }))}
             />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="编辑产品"
+        open={productEditOpen}
+        onCancel={() => setProductEditOpen(false)}
+        confirmLoading={updateProductMut.isPending}
+        onOk={() => productForm.submit()}
+        destroyOnHidden
+      >
+        <Form
+          form={productForm}
+          layout="vertical"
+          onFinish={(v: ProductEditForm) => updateProductMut.mutate(v)}
+          style={{ marginTop: 16 }}
+        >
+          <Form.Item name="name" label="产品名称" rules={[{ required: true, message: '请输入名称' }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="description" label="描述">
+            <Input.TextArea rows={3} />
+          </Form.Item>
+          <Form.Item
+            name="defaultIterationWorkflowId"
+            label="默认迭代工作流"
+            rules={[{ required: true, message: '请选择默认迭代工作流' }]}
+          >
+            <Select placeholder="选择迭代工作流" options={workflowOptions('iteration')} />
+          </Form.Item>
+          <Form.Item
+            name="defaultTaskWorkflowId"
+            label="默认任务工作流"
+            rules={[{ required: true, message: '请选择默认任务工作流' }]}
+          >
+            <Select placeholder="选择任务工作流" options={workflowOptions('task')} />
           </Form.Item>
         </Form>
       </Modal>

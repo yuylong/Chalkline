@@ -960,6 +960,48 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 	})
 
 	mcp.AddTool[struct {
+		ProductID                  string            `json:"productId"`
+		Name                       *string           `json:"name,omitempty"`
+		Description                *string           `json:"description,omitempty"`
+		DefaultIterationWorkflowID *string           `json:"defaultIterationWorkflowId,omitempty"`
+		DefaultTaskWorkflowID      *string           `json:"defaultTaskWorkflowId,omitempty"`
+		TaskWorkflowDefaults       map[string]string `json:"taskWorkflowDefaults,omitempty"`
+		Archive                    bool              `json:"archive,omitempty"`
+	}, any](s, &mcp.Tool{
+		Name: "chalkline_update_product",
+		Description: "修改产品基本信息：名称、描述、默认迭代/任务工作流、按任务类型的默认任务流，或归档。" +
+			"产品标识（key）创建后不可改；未传字段保持原值。需产品 owner 或 admin。",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		ProductID                  string            `json:"productId"`
+		Name                       *string           `json:"name,omitempty"`
+		Description                *string           `json:"description,omitempty"`
+		DefaultIterationWorkflowID *string           `json:"defaultIterationWorkflowId,omitempty"`
+		DefaultTaskWorkflowID      *string           `json:"defaultTaskWorkflowId,omitempty"`
+		TaskWorkflowDefaults       map[string]string `json:"taskWorkflowDefaults,omitempty"`
+		Archive                    bool              `json:"archive,omitempty"`
+	}) (*mcp.CallToolResult, any, error) {
+		svc, actor, err := d.svc(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		upd := app.ProductUpdateInput{
+			Name: in.Name, Description: in.Description,
+			DefaultIterationWorkflowID: in.DefaultIterationWorkflowID,
+			DefaultTaskWorkflowID:      in.DefaultTaskWorkflowID,
+			Archive:                    in.Archive,
+		}
+		if in.TaskWorkflowDefaults != nil {
+			defaults := in.TaskWorkflowDefaults
+			upd.TaskWorkflowDefaults = &defaults
+		}
+		out, err := svc.UpdateProduct(ctx, actor, in.ProductID, upd)
+		if err != nil {
+			return fail(err)
+		}
+		return nil, out, nil
+	})
+
+	mcp.AddTool[struct {
 		ProductID string `json:"productId"`
 		UserID    string `json:"userId"`
 		Role      string `json:"role"`

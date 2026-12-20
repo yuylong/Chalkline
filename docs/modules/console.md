@@ -133,7 +133,7 @@ PC 与手机共用一套代码，断点与 antd `md`（768px）对齐，判定�
   - 端点 `GET /api/v1/events`（JWT 鉴权）：尾随 outbox 的只读投影，按成员关系过滤（非 admin 只收自己产品的事件，admin 全量；成员关系快照每分钟刷新）。断线由前端指数退避重连，**轮询兜底保留**——丢事件只意味着少一次提前刷新。
   - 服务端：`internal/events`（进程内 hub）+ `internal/server` 的 outbox tailer（`CHALKLINE_EVENTS_INTERVAL`，默认 3s）；nginx `location /api/v1/events` 关缓冲、读超时 1h。
   - 前端：`Layout` 订阅事件流，按 `subjectType` 失效对应 TanStack Query 缓存。
-- **规模化视图**：产品列表搜索/状态过滤/分页 + 概览统计条（`/overview`）；产品详情提供归档入口（归档守卫见 catalog.md M3）。
+- **规模化视图**：产品列表搜索/状态过滤/分页 + 概览统计条（`/overview`）；产品详情提供「编辑」（名称/描述/默认工作流，`PATCH /products/{id}`，仅产品 owner / admin）与归档入口（归档守卫见 catalog.md M3）。
 - **审计页**（admin）：`/audit` 全局检索（操作者/动作/主体/产品/时间范围 + 分页），载荷 JSON 展示；产品内审计走 `GET /products/{id}/audit-logs`（REST，成员可用）。
 - **Webhook 订阅页**（admin）：`/webhooks` 订阅 CRUD、启停开关、最近投递结果展示。
 - **审批队列**：条目展示等待时长，超期（评审 SLA）标红。

@@ -22,7 +22,7 @@ REST（M1）：
 | `GET /api/v1/products` | 产品列表（仅可见产品） | 登录 |
 | `POST /api/v1/products` | 建产品，创建人自动 `owner` | `pm` / `admin` |
 | `GET /api/v1/products/{id}` | 产品详情：模块树、默认工作流 | 该产品成员 / `admin` |
-| `PATCH /api/v1/products/{id}` | 改名、设默认模板、归档 | 产品 `owner` / `admin` |
+| `PATCH /api/v1/products/{id}` | 改名、改描述、设默认模板、归档 | 产品 `owner` / `admin` |
 | `GET /api/v1/products/{id}/members` | 成员与产品角色 | 该产品成员 / `admin` |
 | `GET /api/v1/products/{id}/member-candidates` | 可加入本产品的成员候选（启用且尚未加入），供控制台下拉选择 | 产品 `owner` / `admin` |
 | `POST /api/v1/products/{id}/members` | 加入成员 / 调角色 | 产品 `owner` / `admin` |
@@ -32,7 +32,7 @@ REST（M1）：
 | `DELETE /api/v1/products/{id}/modules/{mid}` | 删除模块子树；`?force=true` 强删有任务挂靠的模块，否则 `409 MODULE_HAS_TASKS` | 同上 |
 | `GET /api/v1/products/{id}/modules` | 模块树（含基本信息） | 该产品成员 |
 
-MCP：`chalkline_list_products` / `get_product` / `list_product_members` / `upsert_product_member` / `remove_product_member`，权限与 REST 一致（见 [mcp.md](../domain/mcp.md)）。
+MCP：`chalkline_list_products` / `get_product` / `update_product` / `list_product_members` / `upsert_product_member` / `remove_product_member`，权限与 REST 一致（见 [mcp.md](../domain/mcp.md)）。
 
 Go（被其他模块调用）：`catalog.IsMember(productID, userID)` / `MemberRoleOf(...)` / `EnsureProductExists`——供 planning/workflow 的 app 层做产品隔离与不变量校验。
 
@@ -79,7 +79,7 @@ M1 新建迁移（表名遵循复数 `snake_case`）：
 3. `internal/domain/product` 补充：模块树 path 重算、成员移除前的转派校验 hook（与 planning 接口约定）。
 4. `internal/app/catalog`：产品 CRUD、成员管理（含不变量 17）、模块树 CRUD、Document 版本化的用例编排。
 5. `internal/api`：上表 REST 端点 + DTO + 路由；非成员 404、越权 403。
-6. `internal/mcp`：`list_products` / `get_product` / `list_product_members` / `upsert_product_member` / `remove_product_member` 工具（协议转换，调 app）。
+6. `internal/mcp`：`list_products` / `get_product` / `update_product` / `list_product_members` / `upsert_product_member` / `remove_product_member` 工具（协议转换，调 app）。
 7. 跨模块：为 planning 提供 `IsMember` / `EnsureProductExists`；为 workflow 提供产品默认模板读取。
 8. 集成测试：产品隔离矩阵、模块树操作、成员管理边界用例。
 9. 文档：验收后更新 `docs/modules/README.md` 状态。
