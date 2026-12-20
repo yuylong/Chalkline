@@ -20,8 +20,9 @@ const (
 	KindTestReport     ArtifactKind = "test_report"     // 测试报告
 	KindPR             ArtifactKind = "pr"              // 代码改动
 	KindSummary        ArtifactKind = "summary"         // 迭代/任务总结
-	KindMeetingMinutes ArtifactKind = "meeting_minutes" // 会议纪要（台账型：同节点可多份）
-	KindPreReview      ArtifactKind = "pre_review"      // AI 预评审自查报告（inline）
+	KindMeetingMinutes  ArtifactKind = "meeting_minutes"  // 会议纪要（台账型：同节点可多份）
+	KindIntermediateDoc ArtifactKind = "intermediate_doc" // 中间文档（台账型：过程结果随时追加）
+	KindPreReview       ArtifactKind = "pre_review"       // AI 预评审自查报告（inline）
 	KindFile           ArtifactKind = "file"            // 其他证据附件
 )
 
@@ -67,6 +68,8 @@ var builtinArtifactKindSpecs = []ArtifactKindSpec{
 	{Key: KindSummary, Label: "总结", Builtin: true,
 		Providers: []ArtifactProvider{ProviderOutline, ProviderInline, ProviderURL, ProviderFile}},
 	{Key: KindMeetingMinutes, Label: "会议纪要", Multi: true, Builtin: true,
+		Providers: []ArtifactProvider{ProviderOutline, ProviderInline, ProviderURL, ProviderFile}},
+	{Key: KindIntermediateDoc, Label: "中间文档", Multi: true, Builtin: true,
 		Providers: []ArtifactProvider{ProviderOutline, ProviderInline, ProviderURL, ProviderFile}},
 	// pre_review 是提交人侧 Agent 的自查报告，只承载平台内 Markdown（docs/domain/skill.md）。
 	{Key: KindPreReview, Label: "AI 自查报告", Builtin: true,

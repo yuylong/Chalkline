@@ -6,6 +6,23 @@ import (
 	"github.com/yuylong/Chalkline/internal/domain/identity"
 )
 
+func TestIntermediateDocIsMultiKind(t *testing.T) {
+	if !KindIntermediateDoc.Valid() {
+		t.Fatal("intermediate_doc 应是已定义类型")
+	}
+	if !KindIntermediateDoc.Multi() {
+		t.Error("intermediate_doc 应为台账型（同节点可多份）")
+	}
+	for _, p := range []ArtifactProvider{ProviderOutline, ProviderInline, ProviderURL, ProviderFile} {
+		if !ProviderAllowed(KindIntermediateDoc, p) {
+			t.Errorf("intermediate_doc 应允许来自 %s", p)
+		}
+	}
+	if ProviderAllowed(KindIntermediateDoc, ProviderGit) {
+		t.Error("intermediate_doc 不应来自 git")
+	}
+}
+
 func TestMeetingMinutesIsMultiKind(t *testing.T) {
 	if !KindMeetingMinutes.Valid() {
 		t.Fatal("meeting_minutes 应是已定义类型")

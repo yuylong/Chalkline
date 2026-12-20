@@ -261,6 +261,7 @@ AuditLog（全量留痕）
 | `pr` | 代码改动 | Git / SVN |
 | `summary` | 迭代/任务总结 | Outline / inline |
 | `meeting_minutes` | 会议纪要（台账型，可多份） | Outline / inline |
+| `intermediate_doc` | 中间文档（台账型，过程结果随时追加） | Outline / inline |
 | `pre_review` | AI 预评审自查报告（结构约束见 [skill.md](skill.md)） | inline |
 | `file` | 其他证据 | 附件 |
 
