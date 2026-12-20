@@ -387,7 +387,7 @@ export default function ProductDetail() {
           column={{ xs: 1, sm: 1, md: 2 }}
           items={[
             { key: 'status', label: '状态', children: p.status === 'active' ? '活跃' : '已归档' },
-            { key: 'desc', label: '描述', children: p.description || '—' },
+            { key: 'createdBy', label: '创建人', children: memberNameOf(memberNames, p.createdBy) },
             { key: 'itwf', label: '默认迭代工作流', children: wfName(p.defaultIterationWorkflowId) },
             { key: 'tswf', label: '默认任务工作流', children: wfName(p.defaultTaskWorkflowId) },
             {
@@ -401,7 +401,7 @@ export default function ProductDetail() {
                   : '—',
             },
             { key: 'created', label: '创建时间', children: fmtTime(p.createdAt) },
-            { key: 'createdBy', label: '创建人', children: memberNameOf(memberNames, p.createdBy) },
+            { key: 'desc', label: '描述', span: 'filled', children: p.description || '—' },
           ]}
         />
       </Card>
