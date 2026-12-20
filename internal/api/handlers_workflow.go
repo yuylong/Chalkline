@@ -343,6 +343,59 @@ func (h *handlers) attachArtifact(w http.ResponseWriter, r *http.Request, wtype 
 	writeJSON(w, http.StatusOK, res)
 }
 
+func (h *handlers) taskUpdateArtifact(w http.ResponseWriter, r *http.Request) {
+	h.updateArtifact(w, r, workitem.ScopeTask)
+}
+
+func (h *handlers) iterationUpdateArtifact(w http.ResponseWriter, r *http.Request) {
+	h.updateArtifact(w, r, workitem.ScopeIteration)
+}
+
+// updateArtifact 修改当前生效材料：仅尚未通过审批且尚无审批记录时允许。
+func (h *handlers) updateArtifact(w http.ResponseWriter, r *http.Request, wtype workitem.Scope) {
+	actor, err := h.actor(r)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	var req artifactDTO
+	if err := decode(r, &req); err != nil {
+		writeAppError(w, err)
+		return
+	}
+	res, err := h.svc().UpdateArtifact(r.Context(), actor, wtype, pathParam(r, "id"),
+		pathParam(r, "artifactId"), app.ArtifactInput(req))
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *handlers) taskCopyArtifact(w http.ResponseWriter, r *http.Request) {
+	h.copyArtifact(w, r, workitem.ScopeTask)
+}
+
+func (h *handlers) iterationCopyArtifact(w http.ResponseWriter, r *http.Request) {
+	h.copyArtifact(w, r, workitem.ScopeIteration)
+}
+
+// copyArtifact 拷贝驳回轮次的归档材料为当前轮次的新材料（拷贝后可修改）。
+func (h *handlers) copyArtifact(w http.ResponseWriter, r *http.Request, wtype workitem.Scope) {
+	actor, err := h.actor(r)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	res, err := h.svc().CopyArtifact(r.Context(), actor, wtype, pathParam(r, "id"),
+		pathParam(r, "artifactId"))
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
 func (h *handlers) taskNextAction(w http.ResponseWriter, r *http.Request) {
 	actor, err := h.actor(r)
 	if err != nil {

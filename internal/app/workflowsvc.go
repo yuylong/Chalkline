@@ -512,6 +512,12 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 
 		// 材料集合合并：单份类型替换、台账型追加；只有单份类型被实质替换才作废审批。
 		existing := li.Inputs[nodeID].Artifacts
+		if stNow, serr := li.Inst.State(nodeID); serr == nil && stNow.Status.CanSubmit() {
+			if err := ensureIncomingArtifactsModifiable(mc, actor, stNow.Status,
+				li.Inputs[nodeID].Decisions, existing, inRefs, cat); err != nil {
+				return err
+			}
+		}
 		effective, persist, replaced := mergeNodeArtifacts(existing, inRefs, cat)
 
 		in := li.Inputs[nodeID]
@@ -624,7 +630,8 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 		attached     workitem.ArtifactRef
 	)
 	err := s.DB.WithTx(ctx, func(q store.Querier) error {
-		if _, _, err := s.stepPermission(ctx, q, actor, wtype, workItemID); err != nil {
+		mc, _, err := s.stepPermission(ctx, q, actor, wtype, workItemID)
+		if err != nil {
 			return err
 		}
 		li, err := s.loadInstance(ctx, q, wtype, workItemID)
@@ -665,6 +672,37 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 			}
 			return s.fillNodeOpResult(ctx, q, li, nodeID, &out)
 		}
+		var prev *workitem.ArtifactRef
+		if !cat.Multi(ref.Kind) {
+			for i := range existing {
+				if existing[i].Kind == ref.Kind {
+					prev = &existing[i]
+					break
+				}
+			}
+		}
+		if prev != nil && !artifactDiffers(*prev, ref) {
+			// 同一份材料重复挂接：不换版、不作废审批；仅摘要变化时原地更新摘要。
+			if prev.Summary != ref.Summary {
+				rows, err := store.ListArtifacts(ctx, q, li.Row.ID)
+				if err != nil {
+					return err
+				}
+				for _, r := range rows {
+					if r.Ref.NodeID == nodeID && r.Ref.Kind == ref.Kind {
+						if err := store.UpdateArtifactSummary(ctx, q, r.ID, ref.Summary); err != nil {
+							return err
+						}
+						break
+					}
+				}
+			}
+			li, err = s.loadInstance(ctx, q, wtype, workItemID)
+			if err != nil {
+				return err
+			}
+			return s.fillNodeOpResult(ctx, q, li, nodeID, &out)
+		}
 
 		submissionID, roundNo, err := s.resolveNodeRound(ctx, q, li.Row.ID, nodeID)
 		if err != nil {
@@ -681,12 +719,16 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 			}
 			row.EntryNo = entryNo
 		} else {
-			// 已进入评审的材料被替换 → 作废审批；提交前替换不涉及既有审批。
-			replaced = st.Status == workitem.StatusAwaitingReview
-			for _, e := range existing {
-				if e.Kind == ref.Kind && artifactDiffers(e, ref) {
-					replaced = true
+			if prev != nil {
+				// 修改既有材料：须在审批记录产生前，且修改人为作者 / 产品 owner / admin。
+				if err := ensureArtifactModifiable(mc, actor, st.Status,
+					li.Inputs[nodeID].Decisions, prev.SubmittedBy); err != nil {
+					return err
 				}
+				replaced = true
+			} else {
+				// 新挂一份单份类型材料：评审中补挂沿用「材料变更」语义作废既有审批。
+				replaced = st.Status == workitem.StatusAwaitingReview
 			}
 			if err := store.ReplaceArtifact(ctx, q, row, replaced); err != nil {
 				return err
@@ -714,6 +756,300 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 		// 幂等重复提交没有新条目：不重复推送，也不重复写流程记录。
 		s.dispatchArtifacts(wtype, workItemID, toDistribute)
 		s.recordProcess(attachProcessAction(actor, wtype, workItemID, nodeID, nodeName, attached))
+	}
+	return out, err
+}
+
+// canModifyArtifact 材料修改权限：材料作者本人、产品 owner、admin。
+// 全局 pm 不在此列（只有同时是产品 owner 或 admin 时才可修改）。
+func canModifyArtifact(mc memberContext, actor Actor, submittedBy string) error {
+	if mc.IsAdmin || mc.Role == product.MemberOwner {
+		return nil
+	}
+	if mc.Role == product.MemberGuest {
+		return RoleRequired("guest 不可修改材料")
+	}
+	if submittedBy != "" && submittedBy == actor.UserID {
+		return nil
+	}
+	return RoleRequired("只有材料作者、产品 owner 或 admin 可以修改材料")
+}
+
+// ensureArtifactModifiable 修改既有材料的统一闸门：节点尚未通过审批且尚无审批记录
+// （审批记录一旦产生，材料即锁定），再校验修改人权限。
+func ensureArtifactModifiable(mc memberContext, actor Actor, status workitem.NodeStatus,
+	decisions []workitem.ReviewDecision, submittedBy string) error {
+	if status == workitem.StatusPassed {
+		return MapError(fmt.Errorf("%w: 节点已通过审批，材料不可修改", workflow.ErrInvalidTransition))
+	}
+	if len(decisions) > 0 {
+		return MapError(fmt.Errorf("%w: 节点已有审批记录，材料不可修改", workflow.ErrInvalidTransition))
+	}
+	return canModifyArtifact(mc, actor, submittedBy)
+}
+
+// ensureIncomingArtifactsModifiable 校验提交材料中「替换既有单份材料」的条目：
+// 实质变更的既有材料必须满足修改条件；新增材料与台账型追加不受影响。
+func ensureIncomingArtifactsModifiable(mc memberContext, actor Actor, status workitem.NodeStatus,
+	decisions []workitem.ReviewDecision, existing, incoming []workitem.ArtifactRef,
+	cat workitem.KindCatalog) error {
+	for _, ref := range incoming {
+		if cat.Multi(ref.Kind) {
+			continue
+		}
+		for _, e := range existing {
+			if e.Kind != ref.Kind {
+				continue
+			}
+			if artifactDiffers(e, ref) {
+				if err := ensureArtifactModifiable(mc, actor, status, decisions, e.SubmittedBy); err != nil {
+					return err
+				}
+			}
+			break
+		}
+	}
+	return nil
+}
+
+// UpdateArtifact 修改一份当前生效的材料（保留原 id / 序号 / 轮次 / 作者）。
+// 仅节点未通过审批且尚无审批记录时允许；修改人限材料作者、产品 owner 或 admin。
+// 实质变更把旧版归档到 artifact_versions 并重算快照；仅改摘要不换版、不归档。
+func (s *Service) UpdateArtifact(ctx context.Context, actor Actor, wtype workitem.Scope,
+	workItemID, artifactID string, in ArtifactInput) (NodeOpResult, error) {
+	var (
+		out          NodeOpResult
+		toDistribute []artifactToDistribute
+		nodeID       string
+		nodeName     string
+	)
+	err := s.DB.WithTx(ctx, func(q store.Querier) error {
+		productID, err := s.productOf(ctx, q, wtype, workItemID)
+		if err != nil {
+			return wrapNotFound(err, "工作项不存在或不可见")
+		}
+		mc, err := s.mustView(ctx, q, actor, productID)
+		if err != nil {
+			return err
+		}
+		li, err := s.loadInstance(ctx, q, wtype, workItemID)
+		if err != nil {
+			return err
+		}
+		all, err := store.ListArtifacts(ctx, q, li.Row.ID)
+		if err != nil {
+			return err
+		}
+		var found *store.ArtifactRow
+		for i := range all {
+			if all[i].ID == artifactID {
+				found = &all[i]
+				break
+			}
+		}
+		if found == nil {
+			return NotFound("材料不存在")
+		}
+		nodeID = found.Ref.NodeID
+		st, err := li.Inst.State(nodeID)
+		if err != nil {
+			return MapError(err)
+		}
+		if li.Inst.Cancelled {
+			return MapError(fmt.Errorf("%w: 实例已中止，材料不可修改", workflow.ErrInvalidTransition))
+		}
+		if err := ensureArtifactModifiable(mc, actor, st.Status,
+			li.Inputs[nodeID].Decisions, found.Ref.SubmittedBy); err != nil {
+			return err
+		}
+		cat, err := s.kindCatalog(ctx, q)
+		if err != nil {
+			return err
+		}
+		if in.Kind != "" && in.Kind != string(found.Ref.Kind) {
+			return Invalid("材料类型不可修改")
+		}
+		in.Kind = string(found.Ref.Kind)
+		ref, err := in.toRef(nodeID, found.Ref.SubmittedBy, cat)
+		if err != nil {
+			return err
+		}
+		if err := s.checkArtifactBindings(ctx, q, wtype, workItemID,
+			[]workitem.ArtifactRef{ref}, cat); err != nil {
+			return err
+		}
+		ref, snap, err := s.gateRef(ctx, ref)
+		if err != nil {
+			return err
+		}
+		nodeName = nodeNameOf(li.Inst, nodeID)
+		row := *found
+		changed := artifactDiffers(found.Ref, ref)
+		summaryChanged := found.Ref.Summary != ref.Summary
+		switch {
+		case changed:
+			row.Ref = summarizeRef(ref)
+			row.Snapshot = snap
+			row.ExternalPath = ""
+			row.ArchiveID = s.newID("artv")
+			if err := store.UpdateArtifactContent(ctx, q, row, actor.UserID); err != nil {
+				return err
+			}
+			toDistribute = append(toDistribute, artifactToDistribute{ID: row.ID,
+				InstanceID: row.InstanceID, Ref: ref, NodeName: nodeName, EntryNo: row.EntryNo})
+		case summaryChanged:
+			if err := store.UpdateArtifactSummary(ctx, q, row.ID, ref.Summary); err != nil {
+				return err
+			}
+		}
+		if err := audit(ctx, q, actor, "workflow.update_artifact", string(wtype), workItemID,
+			map[string]any{"node": nodeID, "artifactId": row.ID, "kind": string(row.Ref.Kind),
+				"changed": changed, "summaryChanged": summaryChanged}); err != nil {
+			return err
+		}
+		li, err = s.loadInstance(ctx, q, wtype, workItemID)
+		if err != nil {
+			return err
+		}
+		return s.fillNodeOpResult(ctx, q, li, nodeID, &out)
+	})
+	if err == nil && len(toDistribute) > 0 {
+		s.dispatchArtifacts(wtype, workItemID, toDistribute)
+	}
+	return out, err
+}
+
+// CopyArtifact 拷贝一份归档材料（如驳回后关闭轮次里的文档）为当前轮次的新材料；
+// 仅节点处于 rejected 时允许。拷贝后作者为操作者，可在尚未审批前继续修改。
+func (s *Service) CopyArtifact(ctx context.Context, actor Actor, wtype workitem.Scope,
+	workItemID, sourceArtifactID string) (NodeOpResult, error) {
+	var (
+		out          NodeOpResult
+		toDistribute []artifactToDistribute
+		nodeName     string
+	)
+	err := s.DB.WithTx(ctx, func(q store.Querier) error {
+		mc, _, err := s.stepPermission(ctx, q, actor, wtype, workItemID)
+		if err != nil {
+			return err
+		}
+		li, err := s.loadInstance(ctx, q, wtype, workItemID)
+		if err != nil {
+			return err
+		}
+		var source *workitem.ArtifactRef
+		current, err := store.ListArtifacts(ctx, q, li.Row.ID)
+		if err != nil {
+			return err
+		}
+		for i := range current {
+			if current[i].ID == sourceArtifactID {
+				ref := current[i].Ref
+				source = &ref
+				break
+			}
+		}
+		if source == nil {
+			versions, err := store.ListArtifactVersions(ctx, q, li.Row.ID)
+			if err != nil {
+				return err
+			}
+			for i := range versions {
+				if versions[i].ArtifactID == sourceArtifactID || versions[i].ID == sourceArtifactID {
+					ref := versions[i].Ref
+					source = &ref
+					break
+				}
+			}
+		}
+		if source == nil {
+			return NotFound("材料不存在")
+		}
+		nodeID := source.NodeID
+		st, err := li.Inst.State(nodeID)
+		if err != nil {
+			return MapError(err)
+		}
+		if li.Inst.Cancelled {
+			return MapError(fmt.Errorf("%w: 实例已中止，不可拷贝材料", workflow.ErrInvalidTransition))
+		}
+		if st.Status != workitem.StatusRejected {
+			return MapError(fmt.Errorf("%w: 节点 %s 状态为 %s，只有被驳回的节点可以拷贝文档",
+				workflow.ErrInvalidTransition, nodeID, st.Status))
+		}
+		cat, err := s.kindCatalog(ctx, q)
+		if err != nil {
+			return err
+		}
+		in := ArtifactInput{Kind: string(source.Kind), Provider: string(source.Provider),
+			URL: source.URL, ExternalID: source.ExternalID, Title: source.Title,
+			Summary: source.Summary, Content: source.Content}
+		ref, err := in.toRef(nodeID, actor.UserID, cat)
+		if err != nil {
+			return err
+		}
+		if err := s.checkArtifactBindings(ctx, q, wtype, workItemID,
+			[]workitem.ArtifactRef{ref}, cat); err != nil {
+			return err
+		}
+		ref, snap, err := s.gateRef(ctx, ref)
+		if err != nil {
+			return err
+		}
+		nodeName = nodeNameOf(li.Inst, nodeID)
+		existing := li.Inputs[nodeID].Artifacts
+		var prev *workitem.ArtifactRef
+		if !cat.Multi(ref.Kind) {
+			for i := range existing {
+				if existing[i].Kind == ref.Kind {
+					prev = &existing[i]
+					break
+				}
+			}
+		}
+		if prev != nil {
+			if err := ensureArtifactModifiable(mc, actor, st.Status,
+				li.Inputs[nodeID].Decisions, prev.SubmittedBy); err != nil {
+				return err
+			}
+		}
+		submissionID, roundNo, err := s.resolveNodeRound(ctx, q, li.Row.ID, nodeID)
+		if err != nil {
+			return err
+		}
+		entryNo, replaced := 0, false
+		row := store.ArtifactRow{ID: s.newID("art"), InstanceID: li.Row.ID, Ref: summarizeRef(ref),
+			Snapshot: snap, ArchiveID: s.newID("artv"), SubmissionID: submissionID, RoundNo: roundNo}
+		if cat.Multi(ref.Kind) {
+			entryNo, err = store.AppendArtifact(ctx, q, row)
+			if err != nil {
+				return err
+			}
+			row.EntryNo = entryNo
+		} else {
+			replaced = prev != nil
+			if err := store.ReplaceArtifact(ctx, q, row, replaced); err != nil {
+				return err
+			}
+		}
+		toDistribute = append(toDistribute, artifactToDistribute{ID: row.ID, InstanceID: row.InstanceID,
+			Ref: ref, NodeName: nodeName, EntryNo: entryNo})
+		if err := store.DeleteArtifactDraft(ctx, q, li.Row.ID, nodeID, string(ref.Kind), actor.UserID); err != nil {
+			return err
+		}
+		if err := audit(ctx, q, actor, "workflow.copy_artifact", string(wtype), workItemID,
+			map[string]any{"node": nodeID, "source": sourceArtifactID, "artifactId": row.ID,
+				"kind": string(ref.Kind), "entryNo": entryNo}); err != nil {
+			return err
+		}
+		li, err = s.loadInstance(ctx, q, wtype, workItemID)
+		if err != nil {
+			return err
+		}
+		return s.fillNodeOpResult(ctx, q, li, nodeID, &out)
+	})
+	if err == nil && len(toDistribute) > 0 {
+		s.dispatchArtifacts(wtype, workItemID, toDistribute)
 	}
 	return out, err
 }

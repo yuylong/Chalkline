@@ -55,8 +55,14 @@ import type {
   NodeOpResult,
   TaskDetail,
   TaskView,
+  WhoamiView,
 } from '../../shared/types'
-import { ArtifactBrowser, ArtifactSubmitForm } from '../gates/Artifacts'
+import {
+  ArtifactBrowser,
+  ArtifactSubmitForm,
+  canEditArtifactAs,
+  canEditNodeArtifacts,
+} from '../gates/Artifacts'
 import { ArtifactDocumentModal, ArtifactHistoryRounds } from '../gates/CurrentNodePanel'
 import { ReviewActions } from '../gates/ReviewAction'
 import TaskTree from './components/TaskTree'
@@ -71,6 +77,9 @@ export default function TaskDetailPage() {
   const [material, setMaterial] = useState<{ nodeId: string; mode: 'submit' | 'attach' } | null>(null)
   // 历史轮次回看：归档材料的正文在弹窗里看（与节点详情页同一套组件）。
   const [viewing, setViewing] = useState<ArtifactRef | null>(null)
+  // 修改已有材料（仅未审批且无审批记录时）与拷贝驳回轮次的归档文档。
+  const [editingArtifact, setEditingArtifact] = useState<ArtifactRef | null>(null)
+  const [copyingId, setCopyingId] = useState<string | null>(null)
   // AI 预评审：生成 pre_review 材料后弹窗回看报告正文（与节点详情页同一行为）。
   const [aiPreview, setAiPreview] = useState<{ nodeName: string; content: string } | null>(null)
   const [aiBusyNode, setAiBusyNode] = useState<string | null>(null)
@@ -93,6 +102,15 @@ export default function TaskDetailPage() {
     enabled: productId !== '',
   })
   const memberNames = memberNameMap(membersQuery.data?.items ?? [])
+  // 材料修改入口：当前用户是材料作者 / 产品 owner / admin（后端仍会强制校验）。
+  const whoamiQuery = useQuery({
+    queryKey: ['whoami'],
+    queryFn: () => apiGet<WhoamiView>('/auth/me'),
+  })
+  const myId = whoamiQuery.data?.user.id ?? ''
+  const isAdmin = whoamiQuery.data?.user.roles.includes('admin') ?? false
+  const myProductRole =
+    (membersQuery.data?.items ?? []).find((m) => m.userId === myId)?.role ?? ''
   const memberOptions = (membersQuery.data?.items ?? []).map((m) => ({
     value: m.userId,
     label: userLabel(m),
@@ -254,6 +272,26 @@ export default function TaskDetailPage() {
     nextQuery.data?.nextActions.find((a) => a.nodeId === nodeId)?.blockers
   const approvals = t.workflow?.approvals
   const nodeName = (nodeId: string) => nodes.find((n) => n.id === nodeId)?.name ?? nodeId
+  const nodeStatusOf = (nodeId: string) => nodes.find((n) => n.id === nodeId)?.status ?? ''
+  const me = { userId: myId, isAdmin, productRole: myProductRole }
+  const canEditCurrentArtifact = (a: ArtifactRef) =>
+    canEditNodeArtifacts(nodeStatusOf(a.nodeId), approvals, a.nodeId) &&
+    canEditArtifactAs(a, me)
+
+  /** 拷贝驳回轮次的归档文档为当前轮次的新材料（拷贝后可继续编辑）。 */
+  const copyArtifact = async (a: ArtifactRef) => {
+    if (!a.id) return
+    setCopyingId(a.id)
+    try {
+      await apiPost<NodeOpResult>(`/tasks/${id}/artifacts/${a.id}/copy`, {})
+      message.success('已拷贝文档，可在成果物列表中点「编辑」修改')
+      invalidate()
+    } catch (err) {
+      if (err instanceof Error) message.error(err.message)
+    } finally {
+      setCopyingId(null)
+    }
+  }
 
   // 历史轮次：按流程节点分组（阶段顺序同任务流），组内按提交轮次容器展示材料与评审意见。
   const historyNodeIds = (() => {
@@ -597,7 +635,7 @@ export default function TaskDetailPage() {
                           </Button>
                           <Popconfirm
                             title="生成 AI 预评审？"
-                            description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为 pre_review 材料挂到本节点（材料不是审批，不改变节点状态；替换已有 pre_review 会重置该节点审批）"
+                            description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为 pre_review 材料挂到本节点（材料不是审批，不改变节点状态；替换已有 pre_review 按材料变更处理，已有审批记录后不可替换）"
                             onConfirm={() => runPreReview(n.id, n.name)}
                           >
                             <Button size="small" loading={aiBusyNode === n.id}>
@@ -649,6 +687,8 @@ export default function TaskDetailPage() {
             nodes={t.workflow?.nodes}
             memberNames={memberNames}
             documentContext={{ scope: 'task', workItemId: id }}
+            canEdit={canEditCurrentArtifact}
+            onEdit={setEditingArtifact}
           />
         </Card>
       )}
@@ -753,6 +793,8 @@ export default function TaskDetailPage() {
                     approvalHistory={t.workflow?.approvalHistory}
                     memberNames={memberNames}
                     onView={setViewing}
+                    onCopy={nodeStatusOf(nodeId) === 'rejected' ? copyArtifact : undefined}
+                    copyingId={copyingId}
                   />
                 </div>
               </div>
@@ -796,6 +838,32 @@ export default function TaskDetailPage() {
             artifacts={t.workflow?.artifacts}
             memberNames={memberNames}
             onDone={closeMaterial}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        title={`修改材料 · ${materialNode?.name ?? ''}`}
+        open={editingArtifact !== null}
+        onCancel={() => setEditingArtifact(null)}
+        footer={null}
+        width={760}
+        destroyOnHidden
+      >
+        {editingArtifact && (
+          <ArtifactSubmitForm
+            scope="task"
+            workItemId={id}
+            nodeId={editingArtifact.nodeId}
+            nodeTitle={nodeName(editingArtifact.nodeId)}
+            mode="edit"
+            editing={editingArtifact}
+            artifacts={t.workflow?.artifacts}
+            memberNames={memberNames}
+            onDone={() => {
+              setEditingArtifact(null)
+              invalidate()
+            }}
           />
         )}
       </Modal>

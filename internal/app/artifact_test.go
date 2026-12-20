@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yuylong/Chalkline/internal/domain/identity"
+	"github.com/yuylong/Chalkline/internal/domain/product"
 	"github.com/yuylong/Chalkline/internal/domain/workitem"
 	"github.com/yuylong/Chalkline/internal/store"
 )
@@ -294,5 +296,86 @@ func TestArtifactViewKeepsIDAndEntryNo(t *testing.T) {
 	})
 	if v.ID != "art_9" || v.EntryNo != 3 {
 		t.Errorf("台账型条目应透出 id 与序号: %+v", v)
+	}
+}
+
+func TestCanModifyArtifactPermission(t *testing.T) {
+	author := Actor{UserID: "usr_author"}
+	other := Actor{UserID: "usr_other", Roles: identity.Roles{identity.RolePM}}
+	cases := []struct {
+		name        string
+		mc          memberContext
+		actor       Actor
+		submittedBy string
+		wantOK      bool
+	}{
+		{"作者本人", memberContext{Role: product.MemberMember}, author, "usr_author", true},
+		{"产品 owner", memberContext{Role: product.MemberOwner}, other, "usr_author", true},
+		{"admin", memberContext{IsAdmin: true}, other, "usr_author", true},
+		{"pm 非 owner 不可改", memberContext{Role: product.MemberMember}, other, "usr_author", false},
+		{"其他成员不可改", memberContext{Role: product.MemberMember}, Actor{UserID: "usr_x"}, "usr_author", false},
+		{"guest 不可改", memberContext{Role: product.MemberGuest}, author, "usr_author", false},
+	}
+	for _, c := range cases {
+		err := canModifyArtifact(c.mc, c.actor, c.submittedBy)
+		if (err == nil) != c.wantOK {
+			t.Errorf("%s: wantOK=%v err=%v", c.name, c.wantOK, err)
+		}
+	}
+}
+
+func TestEnsureArtifactModifiableGate(t *testing.T) {
+	author := Actor{UserID: "usr_author"}
+	mc := memberContext{Role: product.MemberMember}
+	decision := []workitem.ReviewDecision{{NodeID: "spec", ReviewerID: "usr_rev", Decision: workitem.DecisionApprove}}
+
+	if err := ensureArtifactModifiable(mc, author, workitem.StatusPassed, nil, "usr_author"); err == nil {
+		t.Error("已通过审批的节点不可修改材料")
+	}
+	if err := ensureArtifactModifiable(mc, author, workitem.StatusAwaitingReview, decision, "usr_author"); err == nil {
+		t.Error("已有审批记录的节点不可修改材料")
+	}
+	if err := ensureArtifactModifiable(mc, author, workitem.StatusInProgress, nil, "usr_author"); err != nil {
+		t.Errorf("审批前作者应可修改: %v", err)
+	}
+	if err := ensureArtifactModifiable(mc, author, workitem.StatusAwaitingReview, nil, "usr_author"); err != nil {
+		t.Errorf("尚无审批记录时作者应可修改: %v", err)
+	}
+	other := Actor{UserID: "usr_other"}
+	if err := ensureArtifactModifiable(mc, other, workitem.StatusInProgress, nil, "usr_author"); err == nil {
+		t.Error("非作者且非 owner/admin 不可修改")
+	}
+}
+
+func TestEnsureIncomingArtifactsModifiable(t *testing.T) {
+	author := Actor{UserID: "usr_author"}
+	mc := memberContext{Role: product.MemberMember}
+	existing := []workitem.ArtifactRef{
+		{Kind: workitem.KindSpec, Provider: workitem.ProviderInline, Content: "v1", SubmittedBy: "usr_author"},
+	}
+	same := []workitem.ArtifactRef{
+		{Kind: workitem.KindSpec, Provider: workitem.ProviderInline, Content: "v1", SubmittedBy: "usr_other"},
+	}
+	if err := ensureIncomingArtifactsModifiable(mc, author, workitem.StatusInProgress, nil,
+		existing, same, workitem.BuiltinKindCatalog()); err != nil {
+		t.Errorf("相同内容不算修改: %v", err)
+	}
+	changed := []workitem.ArtifactRef{
+		{Kind: workitem.KindSpec, Provider: workitem.ProviderInline, Content: "v2", SubmittedBy: "usr_other"},
+	}
+	if err := ensureIncomingArtifactsModifiable(mc, Actor{UserID: "usr_other"}, workitem.StatusInProgress,
+		nil, existing, changed, workitem.BuiltinKindCatalog()); err == nil {
+		t.Error("替换他人材料应受修改权限限制")
+	}
+	if err := ensureIncomingArtifactsModifiable(mc, author, workitem.StatusInProgress,
+		nil, existing, changed, workitem.BuiltinKindCatalog()); err != nil {
+		t.Errorf("作者替换自己的材料应允许: %v", err)
+	}
+	minutes := []workitem.ArtifactRef{
+		{Kind: workitem.KindMeetingMinutes, Provider: workitem.ProviderInline, Content: "m1", SubmittedBy: "usr_other"},
+	}
+	if err := ensureIncomingArtifactsModifiable(mc, Actor{UserID: "usr_other"}, workitem.StatusAwaitingReview,
+		nil, existing, minutes, workitem.BuiltinKindCatalog()); err != nil {
+		t.Errorf("台账型追加不是修改: %v", err)
 	}
 }

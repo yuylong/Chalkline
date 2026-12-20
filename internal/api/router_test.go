@@ -35,6 +35,8 @@ type fakeAPI struct {
 	prefsFn      func(ctx context.Context, actor app.Actor) (app.UserPreferencesView, error)
 	setPrefsFn   func(ctx context.Context, actor app.Actor, in app.UserPreferencesInput) (app.UserPreferencesView, error)
 	attachFn     func(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID string, in app.ArtifactInput) (app.NodeOpResult, error)
+	updateArtFn  func(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, artifactID string, in app.ArtifactInput) (app.NodeOpResult, error)
+	copyArtFn    func(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, artifactID string) (app.NodeOpResult, error)
 	createKindFn func(ctx context.Context, actor app.Actor, in app.ArtifactKindInput) (app.ArtifactKindView, error)
 }
 
@@ -88,6 +90,14 @@ func (f fakeAPI) UpdateUserPreferences(ctx context.Context, actor app.Actor, in 
 
 func (f fakeAPI) AttachArtifact(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID string, in app.ArtifactInput) (app.NodeOpResult, error) {
 	return f.attachFn(ctx, actor, wtype, workItemID, nodeID, in)
+}
+
+func (f fakeAPI) UpdateArtifact(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, artifactID string, in app.ArtifactInput) (app.NodeOpResult, error) {
+	return f.updateArtFn(ctx, actor, wtype, workItemID, artifactID, in)
+}
+
+func (f fakeAPI) CopyArtifact(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, artifactID string) (app.NodeOpResult, error) {
+	return f.copyArtFn(ctx, actor, wtype, workItemID, artifactID)
 }
 
 func (f fakeAPI) CreateArtifactKind(ctx context.Context, actor app.Actor, in app.ArtifactKindInput) (app.ArtifactKindView, error) {
@@ -658,6 +668,75 @@ func TestAttachArtifactEndpoint(t *testing.T) {
 	}
 	if rec := post("/api/v1/iterations/passed/artifacts"); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"INVALID_TRANSITION"`) {
 		t.Fatalf("不可补挂状态应 409 INVALID_TRANSITION，实际 %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestUpdateAndCopyArtifactEndpoints 验证修改与拷贝材料端点：任务/迭代同构，
+// 路径参数 artifactId 与请求体透传到 app 层，业务错误按统一包络返回。
+func TestUpdateAndCopyArtifactEndpoints(t *testing.T) {
+	type updateCall struct {
+		scope      workitem.Scope
+		workItemID string
+		artifactID string
+		content    string
+	}
+	var updates []updateCall
+	var copies []string
+
+	d := testDeps(nil)
+	d.Svc = func() app.API {
+		return fakeAPI{
+			updateArtFn: func(_ context.Context, _ app.Actor, wtype workitem.Scope, workItemID, artifactID string, in app.ArtifactInput) (app.NodeOpResult, error) {
+				if workItemID == "passed" {
+					return app.NodeOpResult{}, &app.Error{Status: http.StatusConflict, Code: "INVALID_TRANSITION", Message: "节点已通过审批，材料不可修改"}
+				}
+				updates = append(updates, updateCall{scope: wtype, workItemID: workItemID, artifactID: artifactID, content: in.Content})
+				return app.NodeOpResult{}, nil
+			},
+			copyArtFn: func(_ context.Context, _ app.Actor, wtype workitem.Scope, workItemID, artifactID string) (app.NodeOpResult, error) {
+				copies = append(copies, string(wtype)+":"+workItemID+":"+artifactID)
+				return app.NodeOpResult{}, nil
+			},
+		}
+	}
+	r := NewRouter(d)
+
+	put := func(path, body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPut, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(rec, req)
+		return rec
+	}
+	post := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, path, nil)
+		r.ServeHTTP(rec, req)
+		return rec
+	}
+
+	body := `{"kind":"spec","provider":"inline","content":"v2"}`
+	for _, path := range []string{"/api/v1/tasks/tsk_1/artifacts/art_1", "/api/v1/iterations/itr_1/artifacts/art_2"} {
+		if rec := put(path, body); rec.Code != http.StatusOK {
+			t.Fatalf("%s 应 200，实际 %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	if len(updates) != 2 || updates[0].scope != workitem.ScopeTask || updates[0].artifactID != "art_1" ||
+		updates[1].scope != workitem.ScopeIteration || updates[1].artifactID != "art_2" || updates[1].content != "v2" {
+		t.Fatalf("修改入参未透传：%+v", updates)
+	}
+	if rec := put("/api/v1/iterations/passed/artifacts/art_1", body); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), `"INVALID_TRANSITION"`) {
+		t.Fatalf("不可修改状态应 409 INVALID_TRANSITION，实际 %d %s", rec.Code, rec.Body.String())
+	}
+
+	for _, path := range []string{"/api/v1/tasks/tsk_1/artifacts/artv_1/copy", "/api/v1/iterations/itr_1/artifacts/artv_2/copy"} {
+		if rec := post(path); rec.Code != http.StatusOK {
+			t.Fatalf("%s 应 200，实际 %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	if len(copies) != 2 || copies[0] != "task:tsk_1:artv_1" || copies[1] != "iteration:itr_1:artv_2" {
+		t.Fatalf("拷贝入参未透传：%+v", copies)
 	}
 }
 

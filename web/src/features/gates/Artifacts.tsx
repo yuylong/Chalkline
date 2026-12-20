@@ -25,6 +25,7 @@ import { Markdown, MarkdownInlineSummary } from '../../shared/markdown'
 import { ARTIFACT_KINDS, ARTIFACT_PROVIDERS, MULTI_ARTIFACT_KINDS, fmtTime, memberNameMap, memberNameOf, nodeStatusMeta } from '../../shared/status'
 import { ApiErrorBanner, PageLoading } from '../../shared/ui'
 import type {
+  ApprovalRecord,
   ArtifactDraft,
   ArtifactKindView,
   ArtifactRef,
@@ -37,6 +38,28 @@ import type {
   NodeStateView,
   TaskDetail,
 } from '../../shared/types'
+
+/** 当前用户在目标产品内的身份，用于判定材料修改入口（后端同样强制校验）。 */
+export interface ArtifactEditorIdentity {
+  userId: string
+  isAdmin: boolean
+  productRole: string
+}
+
+/** 材料修改权限：作者本人、产品 owner、admin（与后端 canModifyArtifact 对齐）。 */
+export function canEditArtifactAs(a: ArtifactRef, me: ArtifactEditorIdentity): boolean {
+  return (!!me.userId && a.submittedBy === me.userId) || me.isAdmin || me.productRole === 'owner'
+}
+
+/** 节点是否允许修改既有材料：未通过审批且尚无审批记录（与后端一致）。 */
+export function canEditNodeArtifacts(
+  nodeStatus: string,
+  approvals: ApprovalRecord[] | undefined,
+  nodeId: string,
+): boolean {
+  if (nodeStatus === 'passed') return false
+  return !(approvals ?? []).some((a) => a.nodeId === nodeId)
+}
 
 /** 从注册表加载材料类型（含自定义类型）；失败时退回内置常量，保证表单可用。 */
 function useArtifactKindOptions(): {
@@ -210,6 +233,10 @@ export interface ArtifactBrowserProps {
   memberNames?: Record<string, string>
   /** 来源工作项：传入后每条成果物提供「全屏」入口（新标签独立页面）。 */
   documentContext?: DocumentViewContext
+  /** 当前材料是否可编辑（节点未审批且操作者是作者/产品 owner/admin）。 */
+  canEdit?: (artifact: ArtifactRef) => boolean
+  /** 传入后对可编辑材料显示「编辑」入口。 */
+  onEdit?: (artifact: ArtifactRef) => void
 }
 
 /** 成果物浏览器：按工作流步骤分组，逐条点开查看。 */
@@ -219,6 +246,8 @@ export function ArtifactBrowser({
   focusNodeId,
   memberNames,
   documentContext,
+  canEdit,
+  onEdit,
 }: ArtifactBrowserProps) {
   const [detail, setDetail] = useState<ArtifactDetail | null>(null)
   const { labelOf } = useArtifactKindOptions()
@@ -296,6 +325,11 @@ export function ArtifactBrowser({
                     )}
                   </Space>
                   <Space size={0}>
+                    {onEdit && a.id && (!canEdit || canEdit(a)) && (
+                      <Button size="small" type="link" onClick={() => onEdit(a)}>
+                        编辑
+                      </Button>
+                    )}
                     <Button
                       size="small"
                       type="link"
@@ -419,10 +453,12 @@ interface SubmitFormProps {
   workItemId: string
   nodeId: string
   nodeTitle: string
-  /** submit：随节点提交（含说明与材料）；attach：单独补挂材料（提交前补充或评审期间替换版本）。 */
-  mode: 'submit' | 'attach'
+  /** submit：随节点提交（含说明与材料）；attach：补挂材料；edit：修改一份已有材料。 */
+  mode: 'submit' | 'attach' | 'edit'
   /** 该工作项当前生效的材料：用于提示「提交会替换谁的材料」（同类型仅一份）。 */
   artifacts?: ArtifactRef[]
+  /** edit 模式：被修改的材料（原值回填，类型不可改）。 */
+  editing?: ArtifactRef
   /** userId → 显示名（替换提示里指出原提交人）。 */
   memberNames?: Record<string, string>
   onDone?: () => void
@@ -439,11 +475,14 @@ function ArtifactFields({
   prefix,
   bindingHint,
   ai,
+  lockKind,
 }: {
   prefix?: number[]
   bindingHint?: string
   /** 传入后摘要字段旁显示「AI 生成」按钮（需平台已配置大模型）。 */
   ai?: AiSummaryContext
+  /** 修改模式：材料类型不可改。 */
+  lockKind?: boolean
 }) {
   const form = Form.useFormInstance()
   const { message } = App.useApp()
@@ -490,7 +529,7 @@ function ArtifactFields({
             : undefined
         }
       >
-        <Select options={kindOptions} placeholder="如 spec / pr / test_plan" />
+        <Select options={kindOptions} placeholder="如 spec / pr / test_plan" disabled={lockKind} />
       </Form.Item>
       <Form.Item
         name={[...(prefix ?? []), 'provider']}
@@ -645,6 +684,7 @@ function ExistingArtifactsNotice({
           </Space>
           <div style={{ fontSize: 12, marginTop: 4 }}>
             单份类型重新提交会替换原提交人的那一份并作废该节点审批（旧版归档到「历史轮次」）；
+            已有审批记录后不可修改，尚未审批时仅材料作者、产品 owner 或 admin 可修改。
             会议纪要等台账型材料每次提交追加一条，既有条目与审批都不受影响。
           </div>
         </>
@@ -660,6 +700,7 @@ export function ArtifactSubmitForm({
   nodeTitle,
   mode,
   artifacts,
+  editing,
   memberNames,
   onDone,
 }: SubmitFormProps) {
@@ -712,6 +753,7 @@ export function ArtifactSubmitForm({
   // 首次拿到草稿时回填表单（只做一次：之后用户的编辑不被覆盖）。
   const restored = useRef(false)
   useEffect(() => {
+    if (mode === 'edit') return
     if (restored.current || draftsQuery.isPending) return
     restored.current = true
     if (nodeDrafts.length === 0) return
@@ -740,6 +782,20 @@ export function ArtifactSubmitForm({
     // nodeDrafts 随 draftsQuery 变化；首次回填只看第一份结果。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftsQuery.isPending])
+
+  // 修改模式：用被修改材料的当前值回填表单（只在切换材料时回填，避免刷新覆盖输入）。
+  useEffect(() => {
+    if (mode !== 'edit' || !editing) return
+    form.setFieldsValue({
+      kind: editing.kind,
+      provider: editing.provider,
+      title: editing.title,
+      summary: editing.summary,
+      url: editing.url,
+      content: editing.content,
+    } as ArtifactFormValues)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, editing?.id])
 
   const refreshDrafts = () =>
     queryClient.invalidateQueries({ queryKey: ['artifact-drafts', scope, workItemId] })
@@ -829,7 +885,13 @@ export function ArtifactSubmitForm({
     const values = await form.validateFields()
     setBusy(true)
     try {
-      if (mode === 'attach') {
+      if (mode === 'edit' && editing?.id) {
+        await apiPut<NodeOpResult>(
+          `/${scope}s/${workItemId}/artifacts/${editing.id}`,
+          values as ArtifactFormValues,
+        )
+        message.success('材料已修改')
+      } else if (mode === 'attach') {
         await apiPost<NodeOpResult>(`/${scope}s/${workItemId}/artifacts`, {
           nodeId,
           artifact: values as ArtifactFormValues,
@@ -858,6 +920,29 @@ export function ArtifactSubmitForm({
     }
   }
 
+  if (mode === 'edit' && editing) {
+    return (
+      <Form form={form} layout="vertical" onFinish={submit}>
+        <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+          修改材料「{editing.title || editing.kind}」：节点尚未通过审批且尚无审批记录时可修改；
+          修改后旧版归档到历史轮次，材料类型不可改。
+        </Typography.Text>
+        {identityHint}
+        <ArtifactFields
+          bindingHint={bindingHint}
+          ai={{ scope, workItemId, nodeId: editing.nodeId }}
+          lockKind
+        />
+        <Space>
+          <Button type="primary" htmlType="submit" loading={busy}>
+            保存修改
+          </Button>
+          <Button onClick={onDone}>取消</Button>
+        </Space>
+      </Form>
+    )
+  }
+
   if (mode === 'attach') {
     return (
       <Form form={form} layout="vertical" onFinish={submit}>
@@ -865,7 +950,7 @@ export function ArtifactSubmitForm({
           向节点「{nodeTitle}」补挂材料：
           {attachMulti
             ? '会议纪要等台账型材料每次提交追加一条，不覆盖既有条目，也不作废审批。'
-            : '替换已进入评审的材料会作废该节点既有审批。'}
+            : '已有审批记录后不可替换已有材料；尚无审批记录时仅材料作者、产品 owner 或 admin 可修改。'}
         </Typography.Text>
         {identityHint}
         <ExistingArtifactsNotice artifacts={nodeArtifacts} memberNames={memberNames} />
@@ -895,7 +980,7 @@ export function ArtifactSubmitForm({
       {identityHint}
       <ExistingArtifactsNotice artifacts={nodeArtifacts} memberNames={memberNames} />
       <DraftNotice drafts={nodeDrafts} onDiscard={discardDraft} discarding={discarding} />
-      <Form.List name="artifacts" initialValue={[{ provider: 'inline' }]}>
+      <Form.List name="artifacts" initialValue={nodeArtifacts.length > 0 ? [] : [{ provider: 'inline' }]}>
         {(fields, { add, remove }) => (
           <>
             {fields.map((field) => (
@@ -932,7 +1017,9 @@ export function ArtifactSubmitForm({
                 type="secondary"
                 style={{ display: 'block', marginBottom: 8, fontSize: 12 }}
               >
-                未附加材料：门禁未要求材料的节点可直接提交；要求材料的节点请先添加。
+                {nodeArtifacts.length > 0
+                  ? '未新增材料：提交将沿用节点已有材料；修改已有材料请在成果物列表点「编辑」。'
+                  : '未附加材料：门禁未要求材料的节点可直接提交；要求材料的节点请先添加。'}
               </Typography.Text>
             )}
             <Button type="dashed" onClick={() => add({ provider: 'inline' })} block>

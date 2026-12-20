@@ -50,7 +50,9 @@ REST（M1，部分与 planning 共用路径）：
 | `PATCH /api/v1/artifact-kinds/{key}` | 改材料类型（`pm` / `admin`；内置类型不可改来源；归档受活跃模板引用保护） |
 | `DELETE /api/v1/artifact-kinds/{key}` | 删材料类型（`admin`；内置 / 被模板或存量材料引用 → `409 ARTIFACT_KIND_IN_USE`） |
 | `GET /api/v1/reviews/pending` | 待我审批的门禁（评审人视角） |
-| `POST /api/v1/{tasks\|iterations}/{id}/artifacts` | 补挂材料（任务与迭代同构）：提交前补充，或 `awaiting_review` 期间替换成新版本——替换已评审材料即作废旧审批、旧版归档到 `artifact_versions` |
+| `POST /api/v1/{tasks\|iterations}/{id}/artifacts` | 补挂材料（任务与迭代同构）：提交前补充，或 `awaiting_review` 期间补挂新材料（材料变更作废旧审批）；覆盖同类型单份材料受修改权限约束 |
+| `PUT /api/v1/{tasks\|iterations}/{id}/artifacts/{artifactId}` | 修改当前生效材料（保留 id / 序号 / 作者）：仅节点尚未通过且无审批记录时允许，修改人限作者、产品 `owner`、`admin`；实质变更归档旧版，仅改摘要不换版 |
+| `POST /api/v1/{tasks\|iterations}/{id}/artifacts/{artifactId}/copy` | 拷贝驳回轮次的归档材料（取自 `artifactHistory[].artifactId`）为当前轮次的新材料；仅 `rejected` 节点允许，拷贝后作者为操作者 |
 
 MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `review_step` / `get_workflow` / `list_workflows` / `get_pending_reviews`（契约见 [mcp.md](../domain/mcp.md)）。
 
@@ -65,7 +67,7 @@ MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `re
 5. 成功则 `SaveInstance`（节点状态 + 新增审批/材料记录）+ 写审计 + 写 outbox 事件。
 6. 引擎错误映射为错误码：`ErrNotReady→NOT_READY`、`ErrGateBlocked→GATE_BLOCKED`、`ErrInvalidTransition`、`ErrStateConflict→STATE_CONFLICT`、`ErrArtifactMissing→ARTIFACT_MISSING`（见 [mcp.md](../domain/mcp.md) 错误码表）。
 
-**材料替换重置审批（M1 app 层）**：`awaiting_review` 期间替换已进入评审的材料 → 作废该节点既有审批（保留历史），基于当前版本重新收集（[workflow.md](../domain/workflow.md)「材料变更」）。引擎提供 `Evaluate` 语义，重置动作在 app 事务内完成。
+**材料替换重置审批（M1 app 层）**：`awaiting_review` 期间新增材料或允许的材料变更 → 作废该节点既有审批（保留历史），基于当前版本重新收集（[workflow.md](../domain/workflow.md)「材料变更」）。引擎提供 `Evaluate` 语义，重置动作在 app 事务内完成。**修改既有材料**走统一闸门：节点未 `passed` 且 `gate_approvals` 无当前记录，修改人限作者 / 产品 `owner` / `admin`；`UpdateArtifact` 原地更新 `artifacts` 行并把旧版归档到 `artifact_versions`，`CopyArtifact` 仅允许 `rejected` 节点把归档版本拷贝为当前轮次新材料（作者记为操作者）。
 
 ## 数据
 

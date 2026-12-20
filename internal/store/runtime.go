@@ -520,6 +520,51 @@ func ReplaceArtifact(ctx context.Context, q Querier, art ArtifactRow, resetAppro
 	return nil
 }
 
+// UpdateArtifactContent 原地修改一份既有材料（保留 id / entry_no / 提交轮次 / 原作者），
+// 修改前把旧版整条归档到 artifact_versions（replaced_by 记修改人）。
+// 归档失败只记日志，不阻断修改（历史回看是增强能力）。
+func UpdateArtifactContent(ctx context.Context, q Querier, art ArtifactRow, editor string) error {
+	if art.ArchiveID != "" {
+		if _, err := q.Exec(ctx,
+			`INSERT INTO artifact_versions (id, artifact_id, instance_id, node_id, kind, provider,
+			     url, external_id, external_path, title, summary, content, snapshot, submitted_by, created_at, replaced_by,
+			     submission_id, round_no)
+			 SELECT $1::text, id, instance_id, node_id, kind, provider,
+			     url, external_id, external_path, title, summary, content, snapshot, submitted_by, created_at, $2::text,
+			     submission_id, round_no
+			 FROM artifacts WHERE id = $3::text`,
+			art.ArchiveID, editor, art.ID); err != nil {
+			slog.Warn("材料历史归档失败（不影响修改）", "artifact", art.ID, "error", err)
+		}
+	}
+	tag, err := q.Exec(ctx,
+		`UPDATE artifacts
+		 SET provider = $2, url = $3, external_id = $4, external_path = $5,
+		     title = $6, summary = $7, content = $8, snapshot = $9, created_at = now()
+		 WHERE id = $1`,
+		art.ID, string(art.Ref.Provider), art.Ref.URL, art.Ref.ExternalID, art.ExternalPath,
+		art.Ref.Title, art.Ref.Summary, art.Ref.Content, art.Snapshot)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// UpdateArtifactSummary 只改摘要（不换版、不归档；摘要不参与门禁与审批判定）。
+func UpdateArtifactSummary(ctx context.Context, q Querier, id, summary string) error {
+	tag, err := q.Exec(ctx, `UPDATE artifacts SET summary = $2 WHERE id = $1`, id, summary)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // AppendArtifact 追加一份台账型材料（如会议纪要）：不删除、不归档既有条目，
 // entry_no 在同 (instance, node, kind) 内递增。返回新条目的序号。
 //

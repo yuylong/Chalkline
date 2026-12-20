@@ -148,6 +148,8 @@ func NewRouter(d Deps) http.Handler {
 			g.Post("/tasks/{id}/steps/submit", h.taskSubmitStep)
 			g.Post("/tasks/{id}/steps/review", h.taskReviewStep)
 			g.Post("/tasks/{id}/artifacts", h.taskAttachArtifact)
+			g.Put("/tasks/{id}/artifacts/{artifactId}", h.taskUpdateArtifact)
+			g.Post("/tasks/{id}/artifacts/{artifactId}/copy", h.taskCopyArtifact)
 			// 平台 BYOK 大模型辅助：材料摘要与 AI 预评审（模型未配置返回 503 LLM_NOT_CONFIGURED）
 			g.Post("/tasks/{id}/ai/summary", h.taskGenArtifactSummary)
 			g.Post("/tasks/{id}/ai/pre-review", h.taskGenPreReview)
@@ -164,6 +166,9 @@ func NewRouter(d Deps) http.Handler {
 			g.Post("/iterations/{id}/steps/review", h.iterationReviewStep)
 			// 补挂材料：任务与迭代同构（awaiting_review 期间替换即产生新版本并重置审批）。
 			g.Post("/iterations/{id}/artifacts", h.iterationAttachArtifact)
+			// 修改已有材料（仅未通过审批且无审批记录时）与拷贝驳回轮次的归档材料。
+			g.Put("/iterations/{id}/artifacts/{artifactId}", h.iterationUpdateArtifact)
+			g.Post("/iterations/{id}/artifacts/{artifactId}/copy", h.iterationCopyArtifact)
 			// 平台 BYOK 大模型辅助：材料摘要与 AI 预评审（模型未配置返回 503 LLM_NOT_CONFIGURED）
 			g.Post("/iterations/{id}/ai/summary", h.iterationGenArtifactSummary)
 			g.Post("/iterations/{id}/ai/pre-review", h.iterationGenPreReview)

@@ -908,6 +908,58 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 
 	mcp.AddTool[struct {
 		workItemRef
+		ArtifactID string      `json:"artifactId"`
+		Artifact   artifactArg `json:"artifact"`
+	}, any](s, &mcp.Tool{
+		Name:        "chalkline_update_artifact",
+		Description: "修改一份当前生效材料（保留 id / 作者 / 序号）。仅节点尚未通过审批且尚无审批记录时允许；修改人限材料作者、产品 owner 或 admin；kind 不可改。实质变更会把旧版归档，仅改摘要不换版。",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		workItemRef
+		ArtifactID string      `json:"artifactId"`
+		Artifact   artifactArg `json:"artifact"`
+	}) (*mcp.CallToolResult, any, error) {
+		svc, actor, err := d.svc(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		scope, err := in.scope()
+		if err != nil {
+			return fail(err)
+		}
+		out, err := svc.UpdateArtifact(ctx, actor, scope, in.WorkItemID, in.ArtifactID, in.Artifact.toInput())
+		if err != nil {
+			return fail(err)
+		}
+		return nil, out, nil
+	})
+
+	mcp.AddTool[struct {
+		workItemRef
+		ArtifactID string `json:"artifactId"`
+	}, any](s, &mcp.Tool{
+		Name:        "chalkline_copy_artifact",
+		Description: "拷贝一份归档材料（artifactId 取自 get_task / get_iteration 的 artifactHistory）为当前轮次的新材料；仅被驳回（rejected）的节点允许。拷贝后作者为操作者，可继续用 chalkline_update_artifact 修改。",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		workItemRef
+		ArtifactID string `json:"artifactId"`
+	}) (*mcp.CallToolResult, any, error) {
+		svc, actor, err := d.svc(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		scope, err := in.scope()
+		if err != nil {
+			return fail(err)
+		}
+		out, err := svc.CopyArtifact(ctx, actor, scope, in.WorkItemID, in.ArtifactID)
+		if err != nil {
+			return fail(err)
+		}
+		return nil, out, nil
+	})
+
+	mcp.AddTool[struct {
+		workItemRef
 		NodeID string `json:"nodeId"`
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_generate_pre_review",

@@ -7,7 +7,7 @@
 //   正文与编辑表单都在弹窗里，不就地渲染。
 //
 // 数据来源：实例视图（父组件已持有 wfQuery）与 next-action 阻塞项，均为服务端事实。
-import { Button, Modal, Popconfirm, Space, Tag, Timeline, Typography } from 'antd'
+import { App, Button, Modal, Popconfirm, Space, Tag, Timeline, Typography } from 'antd'
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { apiPost } from '../../shared/api'
@@ -21,9 +21,10 @@ import type {
   ArtifactRef,
   ArtifactVersionView,
   Blocker,
+  NodeOpResult,
   NodeStateView,
 } from '../../shared/types'
-import { ArtifactSubmitForm } from './Artifacts'
+import { ArtifactSubmitForm, canEditNodeArtifacts } from './Artifacts'
 import { ReviewActions } from './ReviewAction'
 
 /** 按提交时间倒序（缺 createdAt 的视为最旧，保持稳定）。 */
@@ -182,12 +183,15 @@ export function ArtifactRow({
   artifact,
   memberNames,
   extra,
+  actions,
   showSummary = false,
   onView,
 }: {
   artifact: ArtifactRef
   memberNames?: Record<string, string>
   extra?: ReactNode
+  /** 展示在「查看文档」旁的附加操作（编辑等）。 */
+  actions?: ReactNode
   showSummary?: boolean
   onView: () => void
 }) {
@@ -211,9 +215,12 @@ export function ArtifactRow({
         </div>
         {preview && <div style={summaryStyle}>{preview}</div>}
       </div>
-      <Button size="small" type="link" onClick={onView}>
-        查看文档
-      </Button>
+      <Space size={0}>
+        {actions}
+        <Button size="small" type="link" onClick={onView}>
+          查看文档
+        </Button>
+      </Space>
     </div>
   )
 }
@@ -464,12 +471,17 @@ export function ArtifactHistoryRounds({
   approvalHistory,
   memberNames,
   onView,
+  onCopy,
+  copyingId,
 }: {
   nodeId: string
   artifactHistory?: ArtifactVersionView[]
   approvalHistory?: ApprovalHistoryView[]
   memberNames?: Record<string, string>
   onView: (artifact: ArtifactRef) => void
+  /** 传入后为每条历史文档显示「拷贝文档」（仅驳回节点由父组件传入）。 */
+  onCopy?: (artifact: ArtifactRef) => void
+  copyingId?: string | null
 }) {
   const rounds = useMemo(
     () => buildArtifactHistoryRounds(nodeId, artifactHistory, approvalHistory),
@@ -518,6 +530,18 @@ export function ArtifactHistoryRounds({
                   key={`${h.artifactId}-${i}`}
                   artifact={h}
                   memberNames={memberNames}
+                  actions={
+                    onCopy ? (
+                      <Button
+                        size="small"
+                        type="link"
+                        loading={!!h.id && copyingId === h.id}
+                        onClick={() => onCopy(h)}
+                      >
+                        拷贝文档
+                      </Button>
+                    ) : undefined
+                  }
                   onView={() => onView(h)}
                 />
               ))}
@@ -553,6 +577,8 @@ export interface CurrentNodeDetailProps {
   blockers?: Blocker[]
   /** userId → 展示名（评审人与提交人显示用）。 */
   memberNames?: Record<string, string>
+  /** 当前用户是否可修改该材料（作者 / 产品 owner / admin；后端同样强制校验）。 */
+  canEditArtifact?: (artifact: ArtifactRef) => boolean
   /** 开始节点动作（ready 状态时展示「开始阶段」按钮）。 */
   onStart?: () => void
   starting?: boolean
@@ -576,11 +602,15 @@ export function CurrentNodeDetail({
   approvalHistory,
   blockers,
   memberNames,
+  canEditArtifact,
   onStart,
   starting,
   onDone,
 }: CurrentNodeDetailProps) {
+  const { message } = App.useApp()
   const [viewing, setViewing] = useState<ArtifactRef | null>(null)
+  const [editingArtifact, setEditingArtifact] = useState<ArtifactRef | null>(null)
+  const [copyingId, setCopyingId] = useState<string | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   // AI 预评审：调平台 BYOK 模型生成 pre_review 材料（未配置时后端返回 503，消息直接展示）。
   const [aiBusy, setAiBusy] = useState(false)
@@ -602,9 +632,28 @@ export function CurrentNodeDetail({
   )
 
   const formMode = node.status === 'awaiting_review' ? 'attach' : 'submit'
+  const editable = canEditNodeArtifacts(node.status, approvals, node.id)
   const closeForm = () => {
     setFormOpen(false)
     onDone()
+  }
+
+  /** 拷贝驳回轮次的归档文档为当前轮次的新材料（拷贝后可继续编辑）。 */
+  const copyArtifact = async (a: ArtifactRef) => {
+    if (!a.id) return
+    setCopyingId(a.id)
+    try {
+      await apiPost<NodeOpResult>(`/${scope}s/${workItemId}/artifacts/${a.id}/copy`, {})
+      message.success('已拷贝文档，可在节点成果物列表中点「编辑」修改')
+      await queryClient.invalidateQueries({
+        queryKey: [scope === 'task' ? 'task-workflow' : 'iteration-workflow', workItemId],
+      })
+      onDone()
+    } catch (err) {
+      if (err instanceof Error) message.error(err.message)
+    } finally {
+      setCopyingId(null)
+    }
   }
 
   /** AI 预评审：生成并挂接 pre_review 材料，随后刷新实例视图并预览报告正文。 */
@@ -665,7 +714,7 @@ export function CurrentNodeDetail({
                 </Button>
                 <Popconfirm
                   title="生成 AI 预评审？"
-                  description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为 pre_review 材料挂到本节点（材料不是审批，不改变节点状态；替换已有 pre_review 会重置该节点审批）"
+                  description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为 pre_review 材料挂到本节点（材料不是审批，不改变节点状态；替换已有 pre_review 按材料变更处理，已有审批记录后不可替换）"
                   onConfirm={runPreReview}
                 >
                   <Button size="small" loading={aiBusy}>
@@ -700,6 +749,13 @@ export function CurrentNodeDetail({
                   artifact={a}
                   memberNames={memberNames}
                   showSummary
+                  actions={
+                    editable && canEditArtifact?.(a) && a.id ? (
+                      <Button size="small" type="link" onClick={() => setEditingArtifact(a)}>
+                        编辑
+                      </Button>
+                    ) : undefined
+                  }
                   onView={() => setViewing(a)}
                 />
               ))}
@@ -734,6 +790,8 @@ export function CurrentNodeDetail({
               approvalHistory={approvalHistory}
               memberNames={memberNames}
               onView={setViewing}
+              onCopy={node.status === 'rejected' ? copyArtifact : undefined}
+              copyingId={copyingId}
             />
           )}
         </div>
@@ -782,6 +840,33 @@ export function CurrentNodeDetail({
           memberNames={memberNames}
           onDone={closeForm}
         />
+      </Modal>
+
+      {/* 修改已有材料：仅未通过审批且尚无审批记录，且操作者为作者 / 产品 owner / admin */}
+      <Modal
+        open={editingArtifact !== null}
+        title={`修改材料 · ${node.name}`}
+        onCancel={() => setEditingArtifact(null)}
+        footer={null}
+        width={760}
+        destroyOnHidden
+      >
+        {editingArtifact && (
+          <ArtifactSubmitForm
+            scope={scope}
+            workItemId={workItemId}
+            nodeId={node.id}
+            nodeTitle={node.name}
+            mode="edit"
+            editing={editingArtifact}
+            artifacts={artifacts}
+            memberNames={memberNames}
+            onDone={() => {
+              setEditingArtifact(null)
+              onDone()
+            }}
+          />
+        )}
       </Modal>
     </Space>
   )

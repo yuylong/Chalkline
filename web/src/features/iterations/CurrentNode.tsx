@@ -11,12 +11,14 @@ import { apiGet, apiPost } from '../../shared/api'
 import { fmtTime, memberNameMap, nodeStatusMeta } from '../../shared/status'
 import { DetailError, PageLoading } from '../../shared/ui'
 import type {
+  ArtifactRef,
   InstanceView,
   IterationDetail,
   ListEnvelope,
   MemberView,
   NextActionReport,
   NodeOpResult,
+  WhoamiView,
 } from '../../shared/types'
 import { CurrentNodeDetail } from '../gates/CurrentNodePanel'
 
@@ -51,6 +53,17 @@ export default function IterationCurrentNodePage() {
     enabled: productId !== '',
   })
   const memberNames = memberNameMap(membersQuery.data?.items ?? [])
+  // 材料修改入口：当前用户是材料作者 / 产品 owner / admin（后端仍会强制校验）。
+  const whoamiQuery = useQuery({
+    queryKey: ['whoami'],
+    queryFn: () => apiGet<WhoamiView>('/auth/me'),
+  })
+  const myId = whoamiQuery.data?.user.id ?? ''
+  const isAdmin = whoamiQuery.data?.user.roles.includes('admin') ?? false
+  const myProductRole =
+    (membersQuery.data?.items ?? []).find((m) => m.userId === myId)?.role ?? ''
+  const canEditArtifact = (a: ArtifactRef) =>
+    (!!myId && a.submittedBy === myId) || isAdmin || myProductRole === 'owner'
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['iteration', id] })
@@ -123,6 +136,7 @@ export default function IterationCurrentNodePage() {
           approvalHistory={wfQuery.data.approvalHistory}
           blockers={blockers}
           memberNames={memberNames}
+          canEditArtifact={canEditArtifact}
           onStart={node.status === 'ready' ? () => startMut.mutate() : undefined}
           starting={startMut.isPending}
           onDone={invalidate}

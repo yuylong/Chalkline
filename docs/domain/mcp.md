@@ -61,6 +61,8 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_start_step` | 开始当前可执行节点 | 任务负责人 |
 | `chalkline_submit_step` | 提交节点，携带材料与说明；`generateSummary=true` 时由平台大模型为未带 `summary` 的 inline 材料生成摘要 | 任务负责人 |
 | `chalkline_attach_artifact` | 挂接材料引用：`provider` + `url`/`externalId`，或 `inline` 内容；可带 `summary` 摘要 | 任务负责人 |
+| `chalkline_update_artifact` | 修改当前生效材料（按 `artifactId`）：仅节点尚未通过审批且尚无审批记录；修改人限材料作者、产品 `owner`、`admin`；`kind` 不可改；实质变更归档旧版，仅改摘要不换版 | 任务负责人 / 材料作者 / 产品 owner / admin |
+| `chalkline_copy_artifact` | 拷贝归档材料（`artifactId` 取自 `artifactHistory`）为当前轮次的新材料；仅 `rejected` 节点允许，拷贝后作者为操作者 | 任务负责人 |
 | `chalkline_generate_pre_review` | 用平台 BYOK 大模型生成 AI 预评审报告并作为 `pre_review` 材料挂到节点（材料非审批，不改变节点状态）；模型未配置返回 `LLM_NOT_CONFIGURED` | 任务负责人 |
 | `chalkline_review_step` | 门禁确认或驳回 | 门禁 `roles` 声明角色的成员（`admin` 恒可）；提交人本人为合格评审人时可自审，同样走 approve 流程 |
 | `chalkline_update_product` | 修改产品基本信息：名称、描述、默认迭代/任务工作流、按任务类型的默认任务流，或归档；未传字段保持原值，产品 `key` 不可改 | 产品 `owner` / `admin` |
@@ -171,6 +173,6 @@ Agent: chalkline_get_next_action(taskId=tsk_7f3a)
 - 写接口幂等：`submit_step` 重复提交同一节点返回当前状态而非报错。
 - **材料摘要**：`submit_step` / `attach_artifact` 的 `summary` 由调用方（本地 Agent）自行生成后直接上传；若传 `generateSummary=true`，平台会为**未带 summary 的 inline 材料**调用 BYOK 模型生成摘要（已有摘要不被覆盖，模型不可用时降级为无摘要、不阻断提交）。
 - **AI 预评审**：`chalkline_generate_pre_review` 由平台模型生成 `pre_review` 报告并挂为 inline 材料；它是材料不是审批（不计入 approvals、不改变节点状态）。模型未配置时返回 `503 LLM_NOT_CONFIGURED`。
-- `awaiting_review` 期间可补挂材料；替换已进入评审的材料会重置该节点的审批收集，语义见 [workflow.md](workflow.md)「材料变更」。**台账型材料**（`meeting_minutes` 等 `ArtifactKind.Multi()` 类型）同一节点可追加多份：`submit_step` / `attach_artifact` 只追加、不覆盖，也不作废审批；完全相同条目重复提交幂等忽略。
+- `awaiting_review` 期间可补挂新类型材料；**修改既有材料**仅在节点尚未通过审批且尚无审批记录时允许，修改人限材料作者、产品 `owner`、`admin`，旧版归档到 `artifact_versions`（见 [workflow.md](workflow.md)「材料变更」）。**驳回（`rejected`）节点**可用 `chalkline_copy_artifact` 把归档文档拷贝成当前轮次的新材料，拷贝后再 `chalkline_update_artifact` 修改。**台账型材料**（`meeting_minutes` 等 `ArtifactKind.Multi()` 类型）同一节点可追加多份：`submit_step` / `attach_artifact` 只追加、不覆盖，也不作废审批；完全相同条目重复提交幂等忽略。
 - 时间字段 ISO 8601 UTC。
 - 工具名与参数一旦发布不得重命名，破坏性变更通过新工具名提供。

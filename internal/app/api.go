@@ -109,6 +109,10 @@ type API interface {
 	SubmitStep(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID string, expectedVersion int64, artifacts []ArtifactInput, note string, generateSummary bool) (NodeOpResult, error)
 	ReviewStep(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID string, decision workitem.Decision, comment string, expectedVersion int64) (NodeOpResult, error)
 	AttachArtifact(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID string, in ArtifactInput) (NodeOpResult, error)
+	// UpdateArtifact 修改当前生效材料（仅未通过审批且无审批记录；限作者 / 产品 owner / admin）。
+	UpdateArtifact(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, artifactID string, in ArtifactInput) (NodeOpResult, error)
+	// CopyArtifact 把驳回轮次的归档材料拷贝为当前轮次的新材料（拷贝后可继续修改）。
+	CopyArtifact(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, sourceArtifactID string) (NodeOpResult, error)
 	GetNextAction(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID string) (workflow.NextActionReport, error)
 	ListPendingReviews(ctx context.Context, actor Actor) ([]PendingReviewView, error)
 	GetInstanceViewByWorkItem(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID string) (InstanceView, error)
