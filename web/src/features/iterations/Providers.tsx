@@ -399,10 +399,19 @@ export function ProviderBindingFields() {
   )
 }
 
+/** 展示用连接地址：baseURL 与仓库/集合路径直接拼接，避免空格被误认为地址的一部分。 */
+function bindingAddress(baseUrl?: string, target?: string): string {
+  const base = (baseUrl ?? '').trim().replace(/\/+$/, '')
+  const t = (target ?? '').trim()
+  if (!t) return base
+  if (/^https?:\/\//.test(t)) return t
+  return `${base}/${t.replace(/^\/+/, '')}`
+}
+
 /** 单条绑定展示（provider + 连接地址 + 跳转 + 凭据状态）。 */
 export function ProviderBindingLine({ item }: { item: IterationProviderView }) {
   const meta = PROVIDER_CATEGORY_META[item.category]
-  const label = item.provider === 'inline' ? '平台内置（inline）' : `${item.baseUrl ?? ''}${item.target ? ` / ${item.target}` : ''}`
+  const label = item.provider === 'inline' ? '平台内置（inline）' : bindingAddress(item.baseUrl, item.target)
   const auth = (() => {
     if (item.provider === 'inline') return null
     if (item.personalSecretConfigured) {
@@ -635,7 +644,7 @@ export function IterationProvidersCard({
               onChange={pickCredentialTarget}
               options={externalItems.map((i) => ({
                 value: i.id,
-                label: `${i.categoryLabel} · ${i.provider}（${i.baseUrl ?? ''}${i.target ? ` / ${i.target}` : ''}）`,
+                label: `${i.categoryLabel} · ${i.provider}（${bindingAddress(i.baseUrl, i.target)}）`,
               }))}
             />
           </Form.Item>
