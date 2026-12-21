@@ -400,7 +400,7 @@ export interface ArtifactHistoryRound {
  * - 新数据按 roundNo（缺失时回退 submissionId）稳定归组；
  * - 旧数据（roundNo=0 且无 submissionId）回退按 replaced_at / archived_at 粗分组
  *   （同一提交事务内 now() 一致）；
- * - 组按轮次升序（第 1 轮、第 2 轮…依次展示），组内文档按提交时间升序、审批按评审时间升序。
+ * - 组按轮次倒序（最新轮次在前，第 N 轮、…、第 1 轮），组内文档按提交时间升序、审批按评审时间升序。
  */
 export function buildArtifactHistoryRounds(
   nodeId: string,
@@ -458,10 +458,10 @@ export function buildArtifactHistoryRounds(
     g.approvals.sort((a, b) => timeOf(a.createdAt) - timeOf(b.createdAt))
   }
   return [...map.values()].sort((a, b) => {
-    if (a.roundNo > 0 && b.roundNo > 0 && a.roundNo !== b.roundNo) return a.roundNo - b.roundNo
+    if (a.roundNo > 0 && b.roundNo > 0 && a.roundNo !== b.roundNo) return b.roundNo - a.roundNo
     if (a.roundNo > 0 && b.roundNo === 0) return -1
     if (a.roundNo === 0 && b.roundNo > 0) return 1
-    if (a.latestAt !== b.latestAt) return a.latestAt - b.latestAt
+    if (a.latestAt !== b.latestAt) return b.latestAt - a.latestAt
     return a.key.localeCompare(b.key)
   })
 }

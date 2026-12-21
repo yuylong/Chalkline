@@ -1219,9 +1219,12 @@ func (s *Service) ReviewStep(ctx context.Context, actor Actor, wtype workitem.Sc
 		if err != nil {
 			return MapError(err)
 		}
+		// State 返回节点状态指针，Review 会原地修改它；必须在评审前快照原状态，
+		// 否则「awaiting_review → rejected/passed」的封存条件永远不成立。
+		statusBefore := stBefore.Status
 		// 轮次按评审封存划分：评审结论（通过或驳回）产生即封存当前轮次，清空当前单份材料与审批；
 		// 台账型材料不参与轮次。
-		if stBefore.Status == workitem.StatusRejected {
+		if statusBefore == workitem.StatusRejected {
 			return MapError(workflow.ErrInvalidTransition)
 		}
 		nodeName = nodeNameOf(li.Inst, nodeID)
@@ -1266,7 +1269,7 @@ func (s *Service) ReviewStep(ctx context.Context, actor Actor, wtype workitem.Sc
 			return err
 		}
 		stAfter, _ := li.Inst.State(nodeID)
-		if stBefore.Status == workitem.StatusAwaitingReview &&
+		if statusBefore == workitem.StatusAwaitingReview &&
 			(stAfter.Status == workitem.StatusRejected || stAfter.Status == workitem.StatusPassed) {
 			// 评审结论（通过或驳回）即封存当前轮次：本轮全部单份文档与该轮评审记录
 			// 一并归档为一个历史轮次，并清空当前材料与审批；下一轮提交后重新开轮次。
