@@ -53,6 +53,7 @@ import type {
   CreateTaskInput,
   DisplayMode,
   ListEnvelope,
+  IterationMemberView,
   MemberView,
   ModuleView,
   NextActionReport,
@@ -105,6 +106,13 @@ export default function TaskDetailPage() {
     queryFn: () => apiGet<ListEnvelope<MemberView>>(`/products/${productId}/members`),
     enabled: productId !== '',
   })
+  // 任务成员只能从所属迭代成员中选择。
+  const iterationId = taskQuery.data?.iterationId ?? ''
+  const iterationMembersQuery = useQuery({
+    queryKey: ['iteration-members', iterationId],
+    queryFn: () => apiGet<ListEnvelope<IterationMemberView>>(`/iterations/${iterationId}/members`),
+    enabled: iterationId !== '',
+  })
   const memberNames = memberNameMap(membersQuery.data?.items ?? [])
   // 材料修改入口：当前用户是材料作者 / 产品 owner / admin（后端仍会强制校验）。
   const whoamiQuery = useQuery({
@@ -116,14 +124,16 @@ export default function TaskDetailPage() {
   const myRoles = whoamiQuery.data?.user.roles ?? []
   const myProductRole =
     (membersQuery.data?.items ?? []).find((m) => m.userId === myId)?.role ?? ''
-  const myProductMembers = membersQuery.data?.items ?? []
+  const myIterationRole =
+    (iterationMembersQuery.data?.items ?? []).find((m) => m.userId === myId)?.role ?? ''
   // 任务成员管理权限（前端只做展示开关，后端仍强制校验）：
-  // 任务负责人、产品 owner、产品成员+pm、admin（迭代 PM 成员亦可在后端放行）。
+  // 任务负责人、产品 owner、产品成员+pm、迭代 PM、admin。
   const canManageTaskMembers =
     isAdmin ||
     (taskQuery.data?.assigneeId != null && taskQuery.data.assigneeId === myId) ||
     myProductRole === 'owner' ||
-    (myProductRole === 'member' && myRoles.includes('pm'))
+    (myProductRole === 'member' && myRoles.includes('pm')) ||
+    myIterationRole === 'pm'
   const memberOptions = (membersQuery.data?.items ?? []).map((m) => ({
     value: m.userId,
     label: userLabel(m),
@@ -726,14 +736,19 @@ export default function TaskDetailPage() {
       )}
 
       <MembersCard
-        title={`任务成员（${(t.members ?? []).length}）`}
+        title={`任务成员（${(t.members ?? []).length + (t.assigneeId ? 1 : 0)}）`}
         endpoint={`/tasks/${id}/members`}
         members={t.members ?? []}
-        productMembers={myProductMembers}
+        candidateMembers={iterationMembersQuery.data?.items ?? []}
         roleOptions={TASK_MEMBER_ROLE_OPTIONS}
         canManage={canManageTaskMembers}
         onChanged={invalidate}
-        extraNote="任务成员可协作推进任务；跟踪者为访客权限（只读、不可审批）。所有成员、负责人、迭代 PM 与产品 owner 都会收到任务进展邮件。"
+        assignee={
+          t.assigneeId
+            ? { userId: t.assigneeId, label: memberNameOf(memberNames, t.assigneeId) }
+            : undefined
+        }
+        extraNote="任务成员只能从所属迭代成员中选择；负责人固定列在首位，变更请通过「编辑任务」修改（原负责人自动转为成员，新负责人若原为成员或跟踪者自动转为负责人）。跟踪者为访客权限（只读、不可审批）。"
       />
 
       <Card

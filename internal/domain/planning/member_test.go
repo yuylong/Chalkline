@@ -86,3 +86,19 @@ func TestEnsureIterationPMRetained(t *testing.T) {
 		t.Fatal("没有 PM 应拒绝")
 	}
 }
+
+func TestPlanTaskAssigneeMemberChange(t *testing.T) {
+	add, remove := PlanTaskAssigneeMemberChange("usr_old", "usr_new")
+	if add != "usr_old" || remove != "usr_new" {
+		t.Fatalf("换人应原负责人转成员、新负责人移出成员: add=%q remove=%q", add, remove)
+	}
+	if add, remove := PlanTaskAssigneeMemberChange("usr_same", "usr_same"); add != "" || remove != "" {
+		t.Fatalf("未变更不应产生成员变动: add=%q remove=%q", add, remove)
+	}
+	if add, remove := PlanTaskAssigneeMemberChange("", "usr_new"); add != "" || remove != "usr_new" {
+		t.Fatalf("仅新增负责人: add=%q remove=%q", add, remove)
+	}
+	if add, remove := PlanTaskAssigneeMemberChange("usr_old", ""); add != "usr_old" || remove != "" {
+		t.Fatalf("清空负责人应原负责人转成员: add=%q remove=%q", add, remove)
+	}
+}

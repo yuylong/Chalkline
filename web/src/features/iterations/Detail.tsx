@@ -461,7 +461,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         title={`迭代成员（${(it.members ?? []).length}）`}
         endpoint={`/iterations/${id}/members`}
         members={it.members ?? []}
-        productMembers={productMembers}
+        candidateMembers={productMembers}
         roleOptions={ITERATION_MEMBER_ROLE_OPTIONS}
         canManage={canManageIterationMembers}
         onChanged={() => queryClient.invalidateQueries({ queryKey: ['iteration', id] })}

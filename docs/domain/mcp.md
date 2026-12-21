@@ -52,9 +52,9 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_set_iteration_members` | 整组替换迭代成员：角色为 `pm` / `dev` / `test` / `watcher`（跟踪者，访客只读）；至少保留一位 PM，成员须已是产品成员 | 迭代 PM / 产品 owner / pm / admin |
 | `chalkline_set_iteration_providers` | 整组替换迭代 provider 绑定（结构配置；已提交成果物后 `409 PROVIDERS_LOCKED`） | pm / 产品 owner |
 | `chalkline_set_iteration_provider_credential` | 轮换 provider 写权限凭据（token / 用户名密码；加密落库、永不回显；**不受冻结限制**） | pm / 产品 owner |
-| `chalkline_create_task` | 建任务：`kind`（`bug` 只能作为一级任务）、父任务、多个模块、可选 `memberIds`（任务成员，初始 `member`）、可选计划起止日期（`startsOn` / `endsOn`，YYYY-MM-DD），返回分配的多级编号；`draft=true` 任意阶段可建草稿（不占编号、无工作流实例，转正后才取号） | pm / admin；迭代成员（非跟踪者）可建本迭代顶层任务 |
-| `chalkline_update_task` | 修改任务字段：标题、描述、优先级、负责人、计划起止日期（`startsOn` / `endsOn`，YYYY-MM-DD，空串清空）；未传字段保持原值；编号/父子/所属迭代不可改 | 任务负责人 / 迭代 PM / 产品 owner / pm / admin |
-| `chalkline_set_task_members` | 整组替换任务成员：角色为 `member`（协作）/ `watcher`（跟踪者，访客只读）；成员须已是产品成员 | 任务负责人 / 迭代 PM / 产品 owner / pm / admin |
+| `chalkline_create_task` | 建任务：`kind`（`bug` 只能作为一级任务）、父任务、多个模块、可选 `memberIds`（任务成员，初始 `member`，须为所属迭代成员）、可选计划起止日期（`startsOn` / `endsOn`，YYYY-MM-DD），返回分配的多级编号；`draft=true` 任意阶段可建草稿（不占编号、无工作流实例，转正后才取号） | pm / admin；迭代成员（非跟踪者）可建本迭代顶层任务 |
+| `chalkline_update_task` | 修改任务字段：标题、描述、优先级、负责人、计划起止日期（`startsOn` / `endsOn`，YYYY-MM-DD，空串清空）；未传字段保持原值；编号/父子/所属迭代不可改；负责人变更时原负责人自动转为任务成员，新负责人若原为成员 / 跟踪者自动移出成员 | 任务负责人 / 迭代 PM / 产品 owner / pm / admin |
+| `chalkline_set_task_members` | 整组替换任务成员：角色为 `member`（协作）/ `watcher`（跟踪者，访客只读）；成员须已是产品成员且属于任务所属迭代，负责人不能作为成员 | 任务负责人 / 迭代 PM / 产品 owner / pm / admin |
 | `chalkline_decompose_task` | 拆解为子任务（批量），返回 `CHK-12.3` 形式的编号；草稿父任务拆出的子任务一律是草稿 | 任务负责人 / pm |
 | `chalkline_promote_task` | 草稿转正：对草稿链顶端的草稿调用，整棵草稿子树一并转正；当前阶段须允许子树内全部类型（否则 `409 STAGE_NOT_ALLOW_TASK`） | pm / admin |
 | `chalkline_assign_task` | 指派负责人 | pm / 任务负责人 |

@@ -117,6 +117,20 @@ func (s *Service) validateMemberProduct(ctx context.Context, q store.Querier, pr
 	return nil
 }
 
+// validateTaskMemberIteration 校验任务成员须先是产品成员，且属于任务所属迭代。
+func (s *Service) validateTaskMemberIteration(ctx context.Context, q store.Querier,
+	productID, iterationID, userID string) error {
+	if err := s.validateMemberProduct(ctx, q, productID, userID); err != nil {
+		return err
+	}
+	if _, ok, err := store.IterationMemberRoleOf(ctx, q, iterationID, userID); err != nil {
+		return err
+	} else if !ok {
+		return Invalid("所选成员不是该迭代成员，请先加入迭代")
+	}
+	return nil
+}
+
 // SetIterationMembers 整组替换迭代成员。
 // 至少保留一位 PM；未提供 pm 时若创建人不是成员则自动补为 PM。
 func (s *Service) SetIterationMembers(ctx context.Context, actor Actor, iterationID string,
@@ -245,7 +259,10 @@ func (s *Service) SetTaskMembers(ctx context.Context, actor Actor, taskID string
 		}
 		rows := make([]store.MemberAssignmentRow, 0, len(dom))
 		for _, m := range dom {
-			if err := s.validateMemberProduct(ctx, q, t.ProductID, m.UserID); err != nil {
+			if t.AssigneeID != "" && m.UserID == t.AssigneeID {
+				return Invalid("任务负责人已直接列为负责人，不能同时作为任务成员")
+			}
+			if err := s.validateTaskMemberIteration(ctx, q, t.ProductID, t.IterationID, m.UserID); err != nil {
 				return err
 			}
 			rows = append(rows, store.MemberAssignmentRow{UserID: m.UserID, Role: string(m.Role)})

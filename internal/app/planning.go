@@ -704,17 +704,18 @@ func (s *Service) createTaskInTx(ctx context.Context, q store.Querier, actor Act
 	}
 
 	// 任务成员（可选）：初始均为协作成员（member）；跟踪者用 SetTaskMembers 指定。
+	// 成员须是产品成员且属于本迭代；负责人单独列示，不重复记为任务成员。
 	if len(in.MemberIDs) > 0 {
 		seen := map[string]struct{}{}
 		for _, uid := range in.MemberIDs {
-			if uid == "" {
+			if uid == "" || uid == in.AssigneeID {
 				continue
 			}
 			if _, dup := seen[uid]; dup {
 				continue
 			}
 			seen[uid] = struct{}{}
-			if err := s.validateMemberProduct(ctx, q, it.ProductID, uid); err != nil {
+			if err := s.validateTaskMemberIteration(ctx, q, it.ProductID, it.ID, uid); err != nil {
 				return TaskView{}, err
 			}
 			if err := store.UpsertTaskMember(ctx, q, dom.ID, uid, string(planning.TaskRoleMember), actor.UserID); err != nil {
@@ -847,18 +848,18 @@ func (s *Service) createDraftTaskInTx(ctx context.Context, q store.Querier, acto
 	}
 
 	// 任务成员（可选）：初始均为协作成员（member）；跟踪者用 SetTaskMembers 指定。
-	// 草稿同样记录成员，转正后即生效；成员须是产品成员。
+	// 草稿同样记录成员，转正后即生效；成员须是产品成员且属于本迭代，负责人不重复记为成员。
 	if len(in.MemberIDs) > 0 {
 		seen := map[string]struct{}{}
 		for _, uid := range in.MemberIDs {
-			if uid == "" {
+			if uid == "" || uid == in.AssigneeID {
 				continue
 			}
 			if _, dup := seen[uid]; dup {
 				continue
 			}
 			seen[uid] = struct{}{}
-			if err := s.validateMemberProduct(ctx, q, it.ProductID, uid); err != nil {
+			if err := s.validateTaskMemberIteration(ctx, q, it.ProductID, it.ID, uid); err != nil {
 				return TaskView{}, err
 			}
 			if err := store.UpsertTaskMember(ctx, q, dom.ID, uid, string(planning.TaskRoleMember), actor.UserID); err != nil {
@@ -1504,6 +1505,24 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, id string, in Tas
 			StartsOn: in.StartsOn, EndsOn: in.EndsOn,
 		}); err != nil {
 			return err
+		}
+		// 负责人变更：原负责人转为任务成员；新负责人若原为成员 / 跟踪者则移出成员。
+		if in.AssigneeID != nil {
+			addMemberID, removeMemberID := planning.PlanTaskAssigneeMemberChange(t.AssigneeID, *in.AssigneeID)
+			if addMemberID != "" {
+				if err := store.UpsertTaskMember(ctx, q, id, addMemberID, string(planning.TaskRoleMember), actor.UserID); err != nil {
+					return err
+				}
+			}
+			if removeMemberID != "" {
+				if _, ok, err := store.TaskMemberRoleOf(ctx, q, id, removeMemberID); err != nil {
+					return err
+				} else if ok {
+					if err := store.RemoveTaskMember(ctx, q, id, removeMemberID); err != nil {
+						return err
+					}
+				}
+			}
 		}
 		if in.ModuleIDs != nil {
 			if err := s.replaceTaskModules(ctx, q, t.ProductID, id, *in.ModuleIDs); err != nil {

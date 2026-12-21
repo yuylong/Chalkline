@@ -87,6 +87,21 @@ func ValidateTaskMembers(members []TaskMember) error {
 	return nil
 }
 
+// PlanTaskAssigneeMemberChange 计算任务负责人变更引发的成员变动：原负责人转为成员，
+// 新负责人若原为成员或跟踪者则移出成员（转为负责人）。两人相同或为空时对应项为空。
+func PlanTaskAssigneeMemberChange(oldAssigneeID, newAssigneeID string) (addMemberID, removeMemberID string) {
+	if oldAssigneeID == newAssigneeID {
+		return "", ""
+	}
+	if oldAssigneeID != "" {
+		addMemberID = oldAssigneeID
+	}
+	if newAssigneeID != "" {
+		removeMemberID = newAssigneeID
+	}
+	return addMemberID, removeMemberID
+}
+
 // EnsureIterationPMMember 保证迭代至少有一位 PM：成员列表里没有 pm 时把创建人
 // 加入（或把创建人已有角色提升）为 pm。返回新的列表，不修改入参。
 func EnsureIterationPMMember(createdBy string, members []IterationMember) []IterationMember {

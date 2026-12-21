@@ -502,7 +502,7 @@ func (d Deps) registerReadTools(s *mcp.Server) {
 		TaskID string `json:"taskId"`
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_list_task_members",
-		Description: "任务成员与角色（member / watcher——跟踪者为访客只读）。",
+		Description: "任务成员与角色（member / watcher——跟踪者为访客只读）；负责人单独列示，不在 members 中。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		TaskID string `json:"taskId"`
 	}) (*mcp.CallToolResult, any, error) {
@@ -595,7 +595,7 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		Members []memberAssignmentArg `json:"members"`
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_set_task_members",
-		Description: "整组替换任务成员：角色为 member（协作）/ watcher（跟踪者，访客只读）；成员须已是产品成员。需任务负责人 / 产品 owner / pm / 迭代 PM / admin。",
+		Description: "整组替换任务成员：角色为 member（协作）/ watcher（跟踪者，访客只读）；成员须已是产品成员且属于任务所属迭代，负责人不能作为成员列在 members 中。需任务负责人 / 产品 owner / pm / 迭代 PM / admin。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		TaskID  string                `json:"taskId"`
 		Members []memberAssignmentArg `json:"members"`
@@ -685,7 +685,7 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 
 	mcp.AddTool[taskCreateArg, any](s, &mcp.Tool{
 		Name:        "chalkline_create_task",
-		Description: "建任务（parentTaskId 非空即拆解）：编号由服务端分配并返回；不传 draft 时只能在迭代当前阶段 allows_task_kinds 白名单包含该类型的节点调用；draft=true 任意阶段可建草稿（不占编号、无工作流实例，须在允许节点经 chalkline_promote_task 转正）；bug 只能作为一级任务。",
+		Description: "建任务（parentTaskId 非空即拆解）：编号由服务端分配并返回；不传 draft 时只能在迭代当前阶段 allows_task_kinds 白名单包含该类型的节点调用；draft=true 任意阶段可建草稿（不占编号、无工作流实例，须在允许节点经 chalkline_promote_task 转正）；bug 只能作为一级任务。可选 memberIds 须为所属迭代成员（初始角色 member）；assigneeId 不重复列为成员。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in taskCreateArg) (*mcp.CallToolResult, any, error) {
 		svc, actor, err := d.svc(ctx)
 		if err != nil {
@@ -808,7 +808,7 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		EndsOn   *string `json:"endsOn,omitempty"`
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_update_task",
-		Description: "修改任务字段：标题、描述、优先级、负责人、计划起止日期（startsOn / endsOn，YYYY-MM-DD，空串清空）。未传字段保持原值；编号、父子、所属迭代不可改。",
+		Description: "修改任务字段：标题、描述、优先级、负责人、计划起止日期（startsOn / endsOn，YYYY-MM-DD，空串清空）。未传字段保持原值；编号、父子、所属迭代不可改。负责人变更时原负责人自动转为任务成员，新负责人若原为成员 / 跟踪者自动移出成员。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		TaskID      string  `json:"taskId"`
 		Title       *string `json:"title,omitempty"`
@@ -854,7 +854,7 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		AssigneeID string `json:"assigneeId"`
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_assign_task",
-		Description: "指派负责人（唯一负责人；空串表示待认领）。",
+		Description: "指派负责人（唯一负责人；空串表示待认领）。原负责人自动转为任务成员，新负责人若原为成员 / 跟踪者自动移出成员。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		TaskID     string `json:"taskId"`
 		AssigneeID string `json:"assigneeId"`

@@ -145,13 +145,14 @@ AuditLog（全量留痕）
 
 ### Task 成员（任务级人员设置）
 
-任务可在创建时传 `memberIds`（初始均为 `member`），也可在任务详情页整组维护（`PUT /api/v1/tasks/{id}/members`）。成员须先是该产品的 `product_members`。
+任务可在创建时传 `memberIds`（初始均为 `member`），也可在任务详情页整组维护（`PUT /api/v1/tasks/{id}/members`）。成员须先是该产品的 `product_members`，且必须是任务所属迭代的成员；负责人单独列示，不作为成员行（`PUT /tasks/{id}/members` 不接受负责人）。
 
 | 角色 | 说明 |
 | --- | --- |
 | `member` | 协作成员：可推进该任务、上传材料 |
 | `watcher` | 跟踪者：**访客权限**——只读、不可写、不可审批 |
 
+- 负责人只能在任务元数据（`PATCH /api/v1/tasks/{id}` 的 `assigneeId`）中修改：修改后原负责人自动转为 `member`；新负责人若原为任务成员或跟踪者，自动从成员中移出（转为负责人）。
 - 任务成员（非跟踪者）与所属迭代成员（非跟踪者）可推进该任务；任务跟踪者或迭代跟踪者只读。
 - 任务进展邮件发送给任务负责人、任务成员（含跟踪者）、所属迭代全部成员（含 PM）与产品 owner。
 - 任务成员由任务负责人、迭代 PM、产品 owner / pm 或 admin 维护。

@@ -26,7 +26,7 @@ REST（M1）：
 | `GET /api/v1/iterations/{id}/members` | 迭代成员与角色（`pm` / `dev` / `test` / `watcher` 跟踪者只读） | 该产品成员 |
 | `PUT /api/v1/iterations/{id}/members` | 整组替换迭代成员（至少保留一位 PM；成员须是产品成员） | 迭代 PM / 产品 owner / 产品成员持 `pm` / `admin` |
 | `GET /api/v1/tasks/{id}/members` | 任务成员与角色（`member` / `watcher` 跟踪者只读） | 该产品成员 |
-| `PUT /api/v1/tasks/{id}/members` | 整组替换任务成员（成员须是产品成员） | 任务负责人 / 迭代 PM / 产品 owner / 产品成员持 `pm` / `admin` |
+| `PUT /api/v1/tasks/{id}/members` | 整组替换任务成员（成员须是产品成员且属于该迭代；负责人单独列示，不能作为成员） | 任务负责人 / 迭代 PM / 产品 owner / 产品成员持 `pm` / `admin` |
 | `GET /api/v1/iterations/{id}/providers` | 迭代 provider 绑定与冻结状态 | 该产品成员 |
 | `PUT /api/v1/iterations/{id}/providers` | 整组替换绑定（结构配置；已提交成果物后 `409 PROVIDERS_LOCKED`） | 产品成员持 `pm` / owner / `admin` |
 | `PUT /api/v1/iterations/{id}/providers/{providerId}/credential` | 轮换写权限凭据（加密落库、永不回显；不受冻结限制） | 产品成员持 `pm` / owner / `admin` |
@@ -55,7 +55,7 @@ MCP：`create_iteration`（含 `providers`）/ `update_iteration` / `create_task
 - **任务状态**：不存独立 `status` 字段做真相；读时由 workflow 实例的终态节点投影（`done` / `cancelled`，含实例级中止），未到终态为 `open`；草稿为 `draft`（`is_draft` 投影）。
 - **删任务**：草稿可删（整棵草稿子树随 `parent_id` 外键级联，无实例无历史负担，审计 `task.delete`）；正式任务一律 409 `TASK_NOT_DELETABLE`（历史保留，不变量 24），终止走中止流程。
 - **移除迭代（收口）**：迭代进入终态前，其下未终结任务必须显式转移或取消（不变量 10，由 workflow 迭代收口节点 `require_iteration_tasks_done` 拦截）。
-- **迭代/任务成员**：`PUT /iterations/{id}/members`（`pm` / `dev` / `test` / `watcher`）与 `PUT /tasks/{id}/members`（`member` / `watcher`）整组替换；成员必须先是产品成员（`validateMemberProduct`）；迭代至少保留一位 `pm`（`EnsureIterationPMRetained`），创建迭代未指定 PM 时 `EnsureIterationPMMember` 自动补创建人；`watcher` 为访客权限：`canWorkTaskIn` / `canWorkIterationIn` / `canManageIteration` / `canCreateTaskInIteration` / `ReviewStep` / `ReviewTaskCancel` 均对跟踪者返回 403；任务成员与迭代成员（非跟踪者）可协作推进任务，迭代成员（非跟踪者）可推进迭代与建顶层任务。审计 `iteration.members.set` / `task.members.set`。
+- **迭代/任务成员**：`PUT /iterations/{id}/members`（`pm` / `dev` / `test` / `watcher`）与 `PUT /tasks/{id}/members`（`member` / `watcher`）整组替换；成员必须先是产品成员（`validateMemberProduct`），任务成员还须属于任务所属迭代（`validateTaskMemberIteration`）；负责人单独列示、不能作为任务成员；负责人变更时原负责人自动转为成员，新负责人若原为成员 / 跟踪者自动移出成员；迭代至少保留一位 `pm`（`EnsureIterationPMRetained`），创建迭代未指定 PM 时 `EnsureIterationPMMember` 自动补创建人；`watcher` 为访客权限：`canWorkTaskIn` / `canWorkIterationIn` / `canManageIteration` / `canCreateTaskInIteration` / `ReviewStep` / `ReviewTaskCancel` 均对跟踪者返回 403；任务成员与迭代成员（非跟踪者）可协作推进任务，迭代成员（非跟踪者）可推进迭代与建顶层任务。审计 `iteration.members.set` / `task.members.set`。
 - **当前迭代（个人偏好）**：每人至多一条「当前迭代」，登录后控制台首页直接渲染该迭代看板，省去「产品 → 迭代」逐级点击。设置时校验对该迭代所属产品可见（非成员 404）且迭代非终态；取消幂等。迭代被删除时随外键级联清理；若已失去可见性（成员被移除），读接口按「未设置」返回而不报错。
 
 ## 数据
