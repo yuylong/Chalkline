@@ -185,6 +185,29 @@ func TestRenderEventEmailPerEvent(t *testing.T) {
 	}
 }
 
+// TestRenderIterationCreated 迭代创建：通知产品全体成员，正文含产品与迭代引用。
+func TestRenderIterationCreated(t *testing.T) {
+	ev := store.OutboxRow{ID: 4, EventType: "iteration.created", SubjectType: "iteration",
+		SubjectID: "itr_9", Payload: map[string]any{"number": "CHK-IT9", "name": "十二月迭代"},
+		CreatedAt: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	d := sampleData()
+	d.WorkItemType, d.WorkItemID = "iteration", "itr_9"
+	d.WorkItemTitle, d.WorkItemNumber = "十二月迭代", "CHK-IT9"
+	_, body, err := renderEventEmail(ev, "迭代已创建", d, true)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	html := string(body)
+	for _, want := range []string{"新建了迭代", "迭代 CHK-IT9「十二月迭代」", "墨线平台（CHK）"} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("正文应含 %q: %q", want, html)
+		}
+	}
+	if strings.Contains(html, "itr_9）") {
+		t.Fatalf("正文不应展示内部 ID: %q", html)
+	}
+}
+
 // TestRenderIterationClosed 迭代收尾：类型为迭代、状态展示中文。
 func TestRenderIterationClosed(t *testing.T) {
 	ev := store.OutboxRow{ID: 2, EventType: "iteration.closed", SubjectType: "iteration",

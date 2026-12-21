@@ -33,11 +33,15 @@ type notifyAudience struct {
 	// Members 工作项的参与成员：任务 = 任务成员（含跟踪者）+ 所属迭代全部成员（含 PM、跟踪者）；
 	// 迭代 = 迭代全部成员（PM / dev / test / 跟踪者）。所有进展流转都发给全部相关成员。
 	Members bool
+	// ProductMembers 产品全体成员（owner / member / guest，启用状态）：
+	// 仅用于迭代创建通知——新建迭代告知所有产品成员。
+	ProductMembers bool
 }
 
 // notifyAudiences 是事件 → 相关用户映射（与 notify 包可发邮件的事件集合一致）。
 // 每个事件都会通知工作项相关的全部成员（迭代成员与任务成员，含跟踪者）。
 var notifyAudiences = map[string]notifyAudience{
+	"iteration.created":     {ProductMembers: true},
 	"node.ready":            {Responsible: true, Members: true},
 	"node.passed":           {Responsible: true, Owners: true, Members: true},
 	"node.rejected":         {Responsible: true, Owners: true, Members: true},
@@ -109,6 +113,15 @@ func (s *Service) NotifyRecipients(ctx context.Context, ev store.OutboxRow) ([]s
 	}
 	if aud.Admins {
 		list, err := store.ListUserIDsWithRole(ctx, q, identity.RoleAdmin)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, list...)
+	}
+	if aud.ProductMembers {
+		list, err := store.ListProductMemberUserIDs(ctx, q, productID, []string{
+			string(product.MemberOwner), string(product.MemberMember), string(product.MemberGuest),
+		})
 		if err != nil {
 			return nil, err
 		}

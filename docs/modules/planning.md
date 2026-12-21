@@ -47,7 +47,7 @@ MCP：`create_iteration`（含 `providers`）/ `update_iteration` / `create_task
 
 ## 核心流程
 
-- **建迭代**：事务内校验调用者是产品成员 + `pm`/`admin` → 分配 `CHK-IT<n>` 编号 → 写 `iterations` → 调 workflow 实例化生命周期模板（写 `workflow_instances` + 起始节点 `ready`）→ 写迭代 provider 绑定（成果物必选，见 [integrations.md](../domain/integrations.md)「迭代 Provider」）→ 审计。
+- **建迭代**：事务内校验调用者是产品成员 + `pm`/`admin` → 分配 `CHK-IT<n>` 编号 → 写 `iterations` → 调 workflow 实例化生命周期模板（写 `workflow_instances` + 起始节点 `ready`）→ 写迭代 provider 绑定（成果物必选，见 [integrations.md](../domain/integrations.md)「迭代 Provider」）→ 写迭代成员 → 审计 → 写 outbox `iteration.created`（通知产品全体成员；后续迭代操作只通知迭代成员与责任人）。
 - **改迭代基本信息**：名称、目标（简介）、计划日期创建后仍可修改（`PATCH`，权限/门禁同建迭代）；编号、所属产品、生命周期模板（工作流指定）创建时固化，不在可更新字段内；校验 `ends_on >= starts_on` 与名称非空 → 更新 → 审计 `iteration.update`。
 - **建任务/拆子任务**：正式任务校验当前迭代所处节点的 `allows_task_kinds` 白名单包含该类型（不变量 5，向 workflow 查实例当前节点）→ 校验子任务与父同产品同迭代（不变量 2）→ `bug` 只能作为一级任务、不可拆解 → 按父级维度分配编号（并发不重复）→ 写 `tasks` → 继承父任务模板/模块（无继承时回退产品按类型默认 `task_workflow_defaults`，再回退产品默认）→ 实例化任务工作流 → 审计。
 - **建草稿/转正**：`draft=true` 任意非终态阶段可建：不占编号（`number` 存 `draft:<id>` 占位）、不实例化、不建票、不发指派通知；草稿父任务的子任务一律草稿。转正（`promote`）只对草稿链顶端调用：校验当前节点允许子树内每种类型 → 整棵草稿树按父先子后取号 → 逐个实例化任务流并清除草稿标记 → 建票/指派通知/审计（`task.promote`）。

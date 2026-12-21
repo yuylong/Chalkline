@@ -38,9 +38,15 @@ func TestWorkItemMemberInfo(t *testing.T) {
 	}
 }
 
-// notifyAudiences 已覆盖在所有邮件事件上启用成员受众（含跟踪者）。
+// notifyAudiences 覆盖：迭代创建事件通知产品全体成员，其余事件通知工作项成员（含跟踪者）。
 func TestNotifyAudiencesAllIncludeMembers(t *testing.T) {
 	for event, aud := range notifyAudiences {
+		if event == "iteration.created" {
+			if !aud.ProductMembers {
+				t.Fatal("迭代创建事件应通知产品全体成员")
+			}
+			continue
+		}
 		if !aud.Members {
 			t.Fatalf("事件 %s 应向工作项成员发送（含 PM / 跟踪者）", event)
 		}

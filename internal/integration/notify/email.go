@@ -73,6 +73,7 @@ const (
 
 // eventAccents 事件类型 → 横幅配色。
 var eventAccents = map[string]string{
+	"iteration.created":     emailAccentInfo,
 	"node.ready":            emailAccentInfo,
 	"node.passed":           emailAccentSuccess,
 	"node.rejected":         emailAccentDanger,
@@ -326,6 +327,8 @@ func (d EmailData) ctaFor(eventType string) emailCTA {
 		}
 	case "task.assigned":
 		label = "查看任务详情"
+	case "iteration.created":
+		label = "查看迭代详情"
 	case "iteration.closed":
 		label = "查看迭代详情"
 	}
@@ -521,6 +524,15 @@ const emailTemplateSrc = `
 {{define "evt_task_cancel_rejected"}}
 {{template "frame_head" .}}
 <p>{{template "ref" .Data.WorkItemRef}} 的中止请求被驳回，请查看驳回理由；如仍需终止可修正后重新发起。</p>
+{{template "facts" .Rows}}
+{{template "overview" .}}
+{{template "cta" .CTA}}
+{{template "frame_foot" .}}
+{{end}}
+
+{{define "evt_iteration_created"}}
+{{template "frame_head" .}}
+<p>产品 {{template "ref" .Data.ProductRef}} 新建了迭代 {{template "ref" .Data.WorkItemRef}}，请前往控制台查看。</p>
 {{template "facts" .Rows}}
 {{template "overview" .}}
 {{template "cta" .CTA}}

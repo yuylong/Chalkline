@@ -157,6 +157,11 @@ func (s *Service) CreateIteration(ctx context.Context, actor Actor, productID st
 			map[string]any{"number": number, "workflowId": wfID, "providers": len(in.Providers)}); err != nil {
 			return err
 		}
+		// 迭代创建通知：发给产品全体成员（后续迭代操作仅通知迭代成员与责任人）。
+		if err := store.InsertOutbox(ctx, q, "iteration.created", "iteration", dom.ID,
+			map[string]any{"number": number, "name": in.Name}); err != nil {
+			return err
+		}
 		out = viewIteration(row)
 		return nil
 	})

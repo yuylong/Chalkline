@@ -71,6 +71,7 @@ type SMTPRuntime struct {
 // notifyEvents 是发送邮件的事件集合（其余事件只走 webhook）；
 // 具体收件人由 app 层按事件语义解析为相关成员。
 var notifyEvents = map[string]string{
+	"iteration.created":     "迭代已创建",
 	"node.ready":            "节点可开始",
 	"node.passed":           "节点已通过",
 	"node.rejected":         "节点被驳回",

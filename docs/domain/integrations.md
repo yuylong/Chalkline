@@ -181,6 +181,7 @@ Redmine 明确**不反向回写状态**：流程状态的唯一事实来源是 C
 
 | 事件 | 触发 |
 | --- | --- |
+| `iteration.created` | 新建迭代，通知产品全体成员（owner / member / guest） |
 | `node.ready` | 节点可开始 |
 | `node.passed` | 门禁通过 |
 | `node.rejected` | 门禁驳回 |
@@ -195,7 +196,7 @@ Redmine 明确**不反向回写状态**：流程状态的唯一事实来源是 C
 
 投递规则：
 
-- **邮件收件人按事件解析**：投递器注入 `notify.SMTP.Recipients`（server 组装层调 `app.Service.NotifyRecipients`），按事件语义取相关成员邮箱：**所有工作项相关成员**（迭代全部成员含 PM / 开发 / 测试 / 跟踪者；任务成员含跟踪者 + 所属迭代全部成员）都会收到进展与流转邮件；节点进展 → 工作项责任人 + 相关成员；`gate.pending` / `gate.overdue` → 责任人 + 当前节点合格评审人 + 相关成员（按实例模板 `gate.roles`）；`node.passed` / `node.rejected` → 另加产品 owner；`gate.escalated` → 另加 admin；`task.assigned` → 被指派人 + 相关成员；`task.cancel_requested` / `task.cancelled` → 责任人 + 产品 owner + 相关成员；`task.cancel_rejected` → 责任人 + 相关成员；`iteration.closed` → 创建人 + 产品 owner + 迭代内任务负责人 + 迭代全部成员。解析不出时回退 `CHALKLINE_NOTIFY_EMAILS`（兜底收件人，可留空）。
+- **邮件收件人按事件解析**：投递器注入 `notify.SMTP.Recipients`（server 组装层调 `app.Service.NotifyRecipients`），按事件语义取相关成员邮箱：**`iteration.created` 通知产品全体成员（owner / member / guest）**，用于新建迭代告知全产品；**其余迭代/任务事件仅通知迭代/任务相关人员**——**所有工作项相关成员**（迭代全部成员含 PM / 开发 / 测试 / 跟踪者；任务成员含跟踪者 + 所属迭代全部成员）都会收到进展与流转邮件；节点进展 → 工作项责任人 + 相关成员；`gate.pending` / `gate.overdue` → 责任人 + 当前节点合格评审人 + 相关成员（按实例模板 `gate.roles`）；`node.passed` / `node.rejected` → 另加产品 owner；`gate.escalated` → 另加 admin；`task.assigned` → 被指派人 + 相关成员；`task.cancel_requested` / `task.cancelled` → 责任人 + 产品 owner + 相关成员；`task.cancel_rejected` → 责任人 + 相关成员；`iteration.closed` → 创建人 + 产品 owner + 迭代内任务负责人 + 迭代全部成员。解析不出时回退 `CHALKLINE_NOTIFY_EMAILS`（兜底收件人，可留空）。
 - **邮件正文按 HTML 模板渲染**：投递器注入 `notify.SMTP.Data`（server 组装层调 `app.Service.NotifyEmailData`），发送前把动态信息填入模板——产品名与产品编号前缀（如 `CHK`）、工作项编号与标题、节点名、评审人/被指派人显示名与登录名、超期时长、收尾状态、工作项摘要（任务描述 / 迭代目标）与节点材料摘要。展示一律以**显示名与业务编号**为准，括号内是产品编号前缀（如「墨线平台（CHK）」）或人员登录名（如「张三（zhangsan）」），**不展示内部 ID**（`prd_` / `tsk_` / `itr_` / `node_` / `usr_`）；摘要最多 3 行预览（空行折叠、超长以 `...` 省略），不携带材料正文全文；全部动态值经 `html/template` 转义。每类邮件事件一个正文模板（`notify/email.go`），共用统一布局（品牌头 + 语义配色横幅 + 事实表 + 摘要块 + 页脚）；信体为 `multipart/alternative`（HTML + 降级纯文本），主题按 RFC 2047 编码。主体已删除或解析失败时回退通用模板（只展示事件类型，不暴露内部 ID），不阻断投递。
 - 静态通道（环境变量 `CHALKLINE_WEBHOOK_URL` / SMTP）：指数退避重试，最多 5 次，超过标记 `failed` 并在控制台告警。SMTP 发件服务器与账号可经管理台「邮箱配置」维护（见下节），环境变量仍是默认值与回退来源。
 - **Webhook 订阅（M3）**：投递器每轮读取 `webhook_subscriptions` 中 `active` 的订阅，按 `event_types` 过滤后 POST 到各自 URL，带 `X-Chalkline-Subscription-Id` 与 `X-Chalkline-Signature` 头；**尽力而为**——单个订阅失败只记在该订阅行（`last_error`），不阻断事件流转，也不触发事件重试。
@@ -226,7 +227,7 @@ admin 在控制台「邮箱配置」页（位于 Webhook 订阅之前）或 REST
 - **认证方式**：`authMethod` ∈ `auto`（默认，按服务器 EHLO 声明的 AUTH 机制选择：优先 `PLAIN`，其次 `LOGIN`，再 `CRAM-MD5`；未声明时回退 `PLAIN`）/ `plain`（简单密码）/ `login`（简单密码，常见于 163 / QQ / Exchange 等只支持 AUTH LOGIN 的服务）/ `cram-md5`（质询响应）。服务器声明不全时可显式指定；认证失败错误会带出所用机制与服务器声明列表，便于切换。
 - **合并语义**：未保存过或字段留空 = 沿用环境变量默认值（`CHALKLINE_SMTP_*`，TLS 默认值来自 `CHALKLINE_SMTP_TLS` / `CHALKLINE_SMTP_TLS_SKIP_VERIFY`，认证方式来自 `CHALKLINE_SMTP_AUTH_METHOD`，控制台地址来自 `CHALKLINE_CONSOLE_URL`）；`enabled=false` 即整体停发；密码提交空串 = 清除库内密码（回退环境变量）；`tlsMode` / `authMethod` / `consoleUrl` 提交空串 = 清除库内设置（回退环境变量）。
 - **控制台地址与邮件链接**：`consoleUrl` 是控制台对外地址（如 `https://chalkline.example.com`，http(s) 绝对地址，保存时去尾斜杠），决定邮件里链接的根。配置后产品、任务、迭代、节点都渲染为可点击链接（任务 → `/tasks/:id`，迭代 → `/iterations/:id`，迭代节点 → `/iterations/:id/node/:nodeId`，产品 → `/products/:id`），正文底部给主行动按钮（门禁类事件「前往审批」），页脚给控制台入口；未配置时只展示文字，不留死链。
-- **收件人**：不再群发固定列表，按事件语义解析为**相关成员**，地址取自成员设置里的邮箱（`users.email`）——节点进展通知工作项责任人，**并通知工作项相关成员**（迭代全部成员含 PM / 开发 / 测试 / 跟踪者；任务成员含跟踪者 + 所属迭代全部成员）；`gate.pending` / `gate.overdue` 通知当前节点的合格评审人，`node.passed` / `node.rejected` / `iteration.closed` 另通知产品 owner，`gate.escalated` 升级给产品 owner 与 admin。`CHALKLINE_NOTIFY_EMAILS` 保留为**兜底收件人**（只在解析不出任何相关成员时使用），页面只读展示。
+- **收件人**：不再群发固定列表，按事件语义解析为**相关成员**，地址取自成员设置里的邮箱（`users.email`）——`iteration.created` 通知**产品全体成员**（owner / member / guest）；节点进展通知工作项责任人，**并通知工作项相关成员**（迭代全部成员含 PM / 开发 / 测试 / 跟踪者；任务成员含跟踪者 + 所属迭代全部成员）；`gate.pending` / `gate.overdue` 通知当前节点的合格评审人，`node.passed` / `node.rejected` / `iteration.closed` 另通知产品 owner，`gate.escalated` 升级给产品 owner 与 admin。`CHALKLINE_NOTIFY_EMAILS` 保留为**兜底收件人**（只在解析不出任何相关成员时使用），页面只读展示。
 - **正文模板**：邮件正文按 HTML 模板渲染（`notify/email.go`）：统一布局（品牌头 + 按事件语义配色的横幅 + 事实表 + 摘要块 + 页脚），每类邮件事件一个正文模板；发送前填入动态信息（`app.Service.NotifyEmailData` 解析产品名与编号前缀、工作项编号与标题、节点名、操作者显示名与登录名、超期时长、收尾状态、任务描述/迭代目标与节点材料摘要），展示以显示名与业务编号为准、不展示内部 ID（括号内是产品编号前缀或登录名），摘要最多 3 行预览（空行折叠、超长以 `...` 省略），动态值全部经 `html/template` 转义；**关键对象（产品 / 任务 / 迭代 / 节点）与底部主按钮为控制台深层链接**（根地址取生效配置的 `consoleUrl`）；信体 `multipart/alternative`（HTML + 降级纯文本，链接文字保留可读），主题 RFC 2047 编码；主体已删除或解析失败回退通用模板（不暴露内部 ID），不阻断投递。
 - **测试邮件**：`POST /api/v1/integration/smtp/test`（admin，控制台「发送测试邮件」按钮）用当前生效配置向**当前登录账号的邮箱**发送一封测试邮件，即时验证连通性；失败返回可展示的错误（拨号/握手/认证/TLS 各阶段），并写审计 `integration.smtp.test`。
 - **生效时机**：投递器每轮投递前重新解析生效配置，保存后无需重启；密钥变更导致解密失败时按「密码未配置」降级并告警，不阻断投递。
