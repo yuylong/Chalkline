@@ -691,7 +691,11 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		if err != nil {
 			return fail(err)
 		}
-		out, err := svc.CreateTask(ctx, actor, in.toInput())
+		input, err := in.toInput()
+		if err != nil {
+			return fail(err)
+		}
+		out, err := svc.CreateTask(ctx, actor, input)
 		if err != nil {
 			return fail(err)
 		}
@@ -714,7 +718,10 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		}
 		children := make([]app.CreateTaskInput, 0, len(in.Children))
 		for _, c := range in.Children {
-			ci := c.toInput()
+			ci, err := c.toInput()
+			if err != nil {
+				return fail(err)
+			}
 			ci.ParentTaskID = in.TaskID
 			children = append(children, ci)
 		}
@@ -784,6 +791,58 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		out, err := svc.ReviewTaskCancel(ctx, actor, in.TaskID, app.TaskCancelReviewInput{
 			Decision: in.Decision, Comment: in.Comment,
 		})
+		if err != nil {
+			return fail(err)
+		}
+		return nil, out, nil
+	})
+
+	mcp.AddTool[struct {
+		TaskID      string  `json:"taskId"`
+		Title       *string `json:"title,omitempty"`
+		Description *string `json:"description,omitempty"`
+		AssigneeID  *string `json:"assigneeId,omitempty"`
+		Priority    *string `json:"priority,omitempty"`
+		// StartsOn / EndsOn：只传一端时另一端沿用现值；空串 = 清空该日期。
+		StartsOn *string `json:"startsOn,omitempty"`
+		EndsOn   *string `json:"endsOn,omitempty"`
+	}, any](s, &mcp.Tool{
+		Name:        "chalkline_update_task",
+		Description: "修改任务字段：标题、描述、优先级、负责人、计划起止日期（startsOn / endsOn，YYYY-MM-DD，空串清空）。未传字段保持原值；编号、父子、所属迭代不可改。",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		TaskID      string  `json:"taskId"`
+		Title       *string `json:"title,omitempty"`
+		Description *string `json:"description,omitempty"`
+		AssigneeID  *string `json:"assigneeId,omitempty"`
+		Priority    *string `json:"priority,omitempty"`
+		StartsOn    *string `json:"startsOn,omitempty"`
+		EndsOn      *string `json:"endsOn,omitempty"`
+	}) (*mcp.CallToolResult, any, error) {
+		svc, actor, err := d.svc(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		upd := app.TaskUpdateInput{
+			Title: in.Title, Description: in.Description, AssigneeID: in.AssigneeID,
+		}
+		if in.Priority != nil {
+			p := planning.Priority(*in.Priority)
+			if !p.Valid() {
+				return fail(app.Invalid("优先级 %q 非法", *in.Priority))
+			}
+			upd.Priority = &p
+		}
+		if t, set, err := parseOptionalDate(in.StartsOn); err != nil {
+			return fail(err)
+		} else if set {
+			upd.StartsOn = t
+		}
+		if t, set, err := parseOptionalDate(in.EndsOn); err != nil {
+			return fail(err)
+		} else if set {
+			upd.EndsOn = t
+		}
+		out, err := svc.UpdateTask(ctx, actor, in.TaskID, upd)
 		if err != nil {
 			return fail(err)
 		}
@@ -1218,12 +1277,15 @@ type taskCreateArg struct {
 	ModuleIDs    []string `json:"moduleIds,omitempty"`
 	MemberIDs    []string `json:"memberIds,omitempty"`
 	WorkflowID   string   `json:"workflowId,omitempty"`
+	// StartsOn / EndsOn 是任务计划起止日期（YYYY-MM-DD，可空）。
+	StartsOn string `json:"startsOn,omitempty"`
+	EndsOn   string `json:"endsOn,omitempty"`
 	// Draft 建为草稿：任意阶段可建，不占编号、无工作流实例；
 	// 在允许节点经 chalkline_promote_task 转正。
 	Draft bool `json:"draft,omitempty"`
 }
 
-func (a taskCreateArg) toInput() app.CreateTaskInput {
+func (a taskCreateArg) toInput() (app.CreateTaskInput, error) {
 	kind := planning.TaskKind(a.Kind)
 	if kind == "" {
 		kind = planning.KindDev
@@ -1232,13 +1294,44 @@ func (a taskCreateArg) toInput() app.CreateTaskInput {
 	if priority == "" {
 		priority = planning.PriorityNormal
 	}
-	return app.CreateTaskInput{
+	in := app.CreateTaskInput{
 		IterationID: a.IterationID, ParentTaskID: a.ParentTaskID,
 		Title: a.Title, Description: a.Description,
 		Kind: kind, Priority: priority, AssigneeID: a.AssigneeID,
 		ModuleIDs: a.ModuleIDs, MemberIDs: a.MemberIDs,
 		WorkflowID: a.WorkflowID, Draft: a.Draft,
 	}
+	if a.StartsOn != "" {
+		t, err := parseDate(a.StartsOn)
+		if err != nil {
+			return app.CreateTaskInput{}, err
+		}
+		in.StartsOn = &t
+	}
+	if a.EndsOn != "" {
+		t, err := parseDate(a.EndsOn)
+		if err != nil {
+			return app.CreateTaskInput{}, err
+		}
+		in.EndsOn = &t
+	}
+	return in, nil
+}
+
+// parseOptionalDate 解析可选日期入参：nil 表示未传（不改）；nil 指针指向空串表示清空（零值）。
+func parseOptionalDate(s *string) (*time.Time, bool, error) {
+	if s == nil {
+		return nil, false, nil
+	}
+	if *s == "" {
+		zero := time.Time{}
+		return &zero, true, nil
+	}
+	t, err := parseDate(*s)
+	if err != nil {
+		return nil, false, err
+	}
+	return &t, true, nil
 }
 
 // parseDate 解析 YYYY-MM-DD。

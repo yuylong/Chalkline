@@ -173,7 +173,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
   // 新建一级任务（POST /iterations/{id}/tasks）：模块树与任务流模板仅在弹窗
   // 打开时拉取；是否允许建该类型任务由后端按当前阶段 allows_task_kinds 白名单校验。
   const [taskOpen, setTaskOpen] = useState(false)
-  const [taskForm] = Form.useForm<CreateTaskInput>()
+  const [taskForm] = Form.useForm<CreateTaskInput & { range?: [dayjs.Dayjs, dayjs.Dayjs] }>()
   const modulesQuery = useQuery({
     queryKey: ['modules', productId],
     queryFn: () => apiGet<ListEnvelope<ModuleView>>(`/products/${productId}/modules`),
@@ -185,7 +185,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
     enabled: taskOpen,
   })
   const createTaskMut = useMutation({
-    mutationFn: (v: CreateTaskInput) =>
+    mutationFn: (v: CreateTaskInput & { range?: [dayjs.Dayjs, dayjs.Dayjs] }) =>
       apiPost<TaskView>(`/iterations/${id}/tasks`, {
         title: v.title,
         description: v.description ?? '',
@@ -195,6 +195,8 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         moduleIds: v.moduleIds ?? [],
         memberIds: v.memberIds ?? [],
         workflowId: v.workflowId ?? '',
+        startsOn: v.range?.[0] ? v.range[0].format('YYYY-MM-DD') : '',
+        endsOn: v.range?.[1] ? v.range[1].format('YYYY-MM-DD') : '',
         draft: v.draft ?? false,
       }),
     onSuccess: (res) => {
@@ -516,7 +518,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         <Form
           form={taskForm}
           layout="vertical"
-          onFinish={(v: CreateTaskInput) => createTaskMut.mutate(v)}
+          onFinish={(v) => createTaskMut.mutate(v)}
           style={{ marginTop: 16 }}
         >
           <Form.Item
@@ -558,6 +560,9 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
               />
             </Form.Item>
           </Space>
+          <Form.Item name="range" label="计划开始与结束日期（可选）">
+            <DatePicker.RangePicker style={{ width: '100%' }} />
+          </Form.Item>
           <Form.Item name="moduleIds" label="关联模块（可选）">
             <TreeSelect
               multiple

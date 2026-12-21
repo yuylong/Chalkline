@@ -188,6 +188,7 @@ AuditLog（全量留痕）
 | `assignee_id` | 唯一负责人，可为空（待认领） |
 | `priority` | `low` / `normal` / `high` / `urgent` |
 | `status` | `draft` / `open` / `done` / `cancelled`，由工作流终态驱动（`draft` 是 `is_draft` 列的投影） |
+| `starts_on` / `ends_on` | 计划起止日期（可空，`DATE`）；同时设置时 `ends_on >= starts_on`；供燃尽图规划线使用 |
 | `workflow_id` | 子任务默认继承父任务模板，可按 `kind` 覆盖 |
 | `depth` | 由 `parent_id` 推导，上限 3 层 |
 | `is_draft` | 草稿任务：任意阶段可建，不占编号、不实例化任务流、不建票；转正后才受「不可删除、只能中止」约束 |

@@ -4,6 +4,7 @@ package api
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/yuylong/Chalkline/internal/app"
 	"github.com/yuylong/Chalkline/internal/domain/planning"
@@ -309,6 +310,9 @@ type createTaskReq struct {
 	MemberIDs    []string `json:"memberIds"`
 	WorkflowID   string   `json:"workflowId"`
 	ParentTaskID string   `json:"parentTaskId"`
+	// StartsOn / EndsOn 是任务计划起止日期（YYYY-MM-DD，可空）。
+	StartsOn string `json:"startsOn"`
+	EndsOn   string `json:"endsOn"`
 	// Draft 建为草稿：任意阶段可建，转正时才取号与实例化。
 	Draft bool `json:"draft"`
 }
@@ -328,13 +332,28 @@ func toTaskInput(req createTaskReq, iterationID string) (app.CreateTaskInput, er
 	if !priority.Valid() {
 		return app.CreateTaskInput{}, app.Invalid("优先级 %q 非法", req.Priority)
 	}
-	return app.CreateTaskInput{
+	in := app.CreateTaskInput{
 		IterationID: iterationID, ParentTaskID: req.ParentTaskID,
 		Title: req.Title, Description: req.Description,
 		Kind: kind, Priority: priority, AssigneeID: req.AssigneeID,
 		ModuleIDs: req.ModuleIDs, MemberIDs: req.MemberIDs,
 		WorkflowID: req.WorkflowID, Draft: req.Draft,
-	}, nil
+	}
+	if req.StartsOn != "" {
+		t, err := parseDate(req.StartsOn)
+		if err != nil {
+			return app.CreateTaskInput{}, err
+		}
+		in.StartsOn = &t
+	}
+	if req.EndsOn != "" {
+		t, err := parseDate(req.EndsOn)
+		if err != nil {
+			return app.CreateTaskInput{}, err
+		}
+		in.EndsOn = &t
+	}
+	return in, nil
 }
 
 // listIterationMembers 列迭代成员（产品成员或 admin）。
@@ -513,6 +532,9 @@ type updateTaskReq struct {
 	AssigneeID  *string   `json:"assigneeId"`
 	Priority    *string   `json:"priority"`
 	ModuleIDs   *[]string `json:"moduleIds"`
+	// StartsOn / EndsOn：空串表示清空日期，未传（nil）不改。
+	StartsOn *string `json:"startsOn"`
+	EndsOn   *string `json:"endsOn"`
 }
 
 func (h *handlers) updateTask(w http.ResponseWriter, r *http.Request) {
@@ -536,6 +558,32 @@ func (h *handlers) updateTask(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		in.Priority = &p
+	}
+	if req.StartsOn != nil {
+		if *req.StartsOn == "" {
+			zero := time.Time{}
+			in.StartsOn = &zero
+		} else {
+			t, err := parseDate(*req.StartsOn)
+			if err != nil {
+				writeAppError(w, err)
+				return
+			}
+			in.StartsOn = &t
+		}
+	}
+	if req.EndsOn != nil {
+		if *req.EndsOn == "" {
+			zero := time.Time{}
+			in.EndsOn = &zero
+		} else {
+			t, err := parseDate(*req.EndsOn)
+			if err != nil {
+				writeAppError(w, err)
+				return
+			}
+			in.EndsOn = &t
+		}
 	}
 	view, err := h.svc().UpdateTask(r.Context(), actor, pathParam(r, "id"), in)
 	if err != nil {

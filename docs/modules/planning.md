@@ -39,7 +39,7 @@ REST（M1）：
 | `POST /api/v1/tasks/{id}/promote` | 草稿转正：整棵草稿子树一并转正（当前阶段须允许子树内全部类型） | `pm` / `admin` / 产品成员 |
 | `POST /api/v1/tasks/{id}/cancel-request` | 发起中止请求（理由必填；同一任务同时至多一条待审批，409 `CANCEL_REQUEST_PENDING`） | 任务负责人 / `pm` |
 | `POST /api/v1/tasks/{id}/cancel-review` | 审批中止请求（approve 经引擎置位实例级中止；reject 必填理由） | 产品 owner / `pm` / `admin` |
-| `PATCH /api/v1/tasks/{id}` | 改标题、描述、优先级、负责人、关联模块（`moduleIds` 非空即整体替换） | 任务负责人 / `pm` |
+| `PATCH /api/v1/tasks/{id}` | 改标题、描述、优先级、负责人、关联模块（`moduleIds` 非空即整体替换）、计划起止日期（`startsOn` / `endsOn`，空串清空） | 任务负责人 / 迭代 PM / 产品 owner / pm / admin |
 | `DELETE /api/v1/tasks/{id}` | 删草稿（整棵草稿子树级联）；正式任务不可删（409 `TASK_NOT_DELETABLE`，终止走中止流程） | 任务负责人 / `pm` |
 | `POST /api/v1/tasks/{id}/modules` | 增删模块关联 | 任务负责人 / `pm` |
 
@@ -63,7 +63,7 @@ MCP：`create_iteration`（含 `providers`）/ `update_iteration` / `create_task
 M1 新建迁移：
 
 - `iterations`：`id` / `product_id` / `name` / `goal` / `number`（`CHK-IT<n>`）/ `starts_on` / `ends_on` / `status` / `workflow_instance_id` / 时间戳；`(product_id, number)` 唯一；名称 / 目标 / 计划日期可改，编号与 `workflow_id`（生命周期模板）创建时固化。
-- `tasks`：`id` / `product_id` / `iteration_id` / `number`（多级）/ `parent_id` / `title` / `description` / `kind` / `assignee_id` / `priority` / `workflow_instance_id` / `is_draft`（0023）/ 时间戳；编号不可变（草稿以 `draft:<id>` 占位，转正时改写为正式编号）。
+- `tasks`：`id` / `product_id` / `iteration_id` / `number`（多级）/ `parent_id` / `title` / `description` / `kind` / `assignee_id` / `priority` / `workflow_id` / `starts_on` / `ends_on`（计划起止日期，可空，0037 追加）/ `workflow_instance_id` / `is_draft`（0023）/ 时间戳；编号不可变（草稿以 `draft:<id>` 占位，转正时改写为正式编号）。
 - `task_cancel_requests`（0023）：`task_id` / `reason` / `requested_by` / `status`（`pending` / `approved` / `rejected`）/ `decided_by` / `comment` / `decided_at` / `created_at`；中止请求与审批留痕。
 - `iteration_members`（0037）：`iteration_id` + `user_id` 联合主键 / `role`（`pm` / `dev` / `test` / `watcher`）/ `created_by` / `created_at`；成员须先是产品成员（产品隔离唯一依据）；至少保留一位 `pm`。
 - `task_members`（0037）：`task_id` + `user_id` 联合主键 / `role`（`member` / `watcher`）/ `created_by` / `created_at`；成员须先是产品成员。

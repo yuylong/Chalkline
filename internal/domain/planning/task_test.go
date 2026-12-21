@@ -3,7 +3,47 @@ package planning
 import (
 	"errors"
 	"testing"
+	"time"
 )
+
+// 任务计划日期：可空；同时设置时 ends_on 不得早于 starts_on。
+func TestValidateSchedule(t *testing.T) {
+	day := func(s string) time.Time {
+		v, err := time.Parse(time.DateOnly, s)
+		if err != nil {
+			t.Fatalf("parse %s: %v", s, err)
+		}
+		return v
+	}
+	if err := ValidateSchedule(time.Time{}, time.Time{}); err != nil {
+		t.Fatalf("两端为空应合法: %v", err)
+	}
+	if err := ValidateSchedule(day("2026-12-01"), time.Time{}); err != nil {
+		t.Fatalf("只设开始应合法: %v", err)
+	}
+	if err := ValidateSchedule(time.Time{}, day("2026-12-01")); err != nil {
+		t.Fatalf("只设结束应合法: %v", err)
+	}
+	if err := ValidateSchedule(day("2026-12-01"), day("2026-12-01")); err != nil {
+		t.Fatalf("同一天应合法: %v", err)
+	}
+	if err := ValidateSchedule(day("2026-12-02"), day("2026-12-01")); err == nil {
+		t.Fatal("结束早于开始应被拒绝")
+	} else if !errors.Is(err, ErrValidation) {
+		t.Fatalf("错误应包装 ErrValidation: %v", err)
+	}
+
+	var task Task
+	if err := task.SetSchedule(day("2026-12-01"), day("2026-12-05")); err != nil {
+		t.Fatalf("SetSchedule 合法区间应通过: %v", err)
+	}
+	if task.StartsOn.IsZero() || task.EndsOn.IsZero() {
+		t.Fatalf("SetSchedule 应写入字段: %+v", task)
+	}
+	if err := task.SetSchedule(day("2026-12-05"), day("2026-12-01")); err == nil {
+		t.Fatal("SetSchedule 非法区间应被拒绝")
+	}
+}
 
 // bug 类型规则（docs/domain/model.md「任务拆解规则」）：
 // bug 只能作为一级任务、不可拆解；修复是原子工作。

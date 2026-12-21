@@ -310,6 +310,10 @@ export interface TaskView {
   workflowId: string
   /** 任务关联模块的轻量展示信息；详情响应提供完整模块信息。 */
   modules?: TaskModuleView[]
+  /** 任务计划开始日期（YYYY-MM-DD）；未设置时为空。 */
+  startsOn?: string
+  /** 任务计划结束日期（YYYY-MM-DD）；未设置时为空。 */
+  endsOn?: string
   /** 草稿任务：无编号（转正时才取号）、无工作流实例；可随意删除。 */
   draft: boolean
 }
@@ -798,6 +802,10 @@ export interface CreateTaskInput {
   memberIds?: string[]
   workflowId?: string
   parentTaskId?: string
+  /** 任务计划开始日期（YYYY-MM-DD，可空）。 */
+  startsOn?: string
+  /** 任务计划结束日期（YYYY-MM-DD，可空）；设置时须不早于 startsOn。 */
+  endsOn?: string
   /** 建为草稿：任意阶段可建，转正时才取号与实例化。 */
   draft?: boolean
 }

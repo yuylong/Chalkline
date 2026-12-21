@@ -406,8 +406,18 @@ type TaskView struct {
 	Status      string           `json:"status"`
 	WorkflowID  string           `json:"workflowId"`
 	Modules     []TaskModuleView `json:"modules,omitempty"`
+	// StartsOn / EndsOn 是任务计划起止日期（YYYY-MM-DD）；未设置时为空。
+	StartsOn string `json:"startsOn,omitempty"`
+	EndsOn   string `json:"endsOn,omitempty"`
 	// Draft 草稿任务：number 为空（转正时才取号）、status 为 draft、无工作流实例。
 	Draft bool `json:"draft"`
+}
+
+func taskDateString(t *time.Time) string {
+	if t == nil || t.IsZero() {
+		return ""
+	}
+	return t.Format("2006-01-02")
 }
 
 // TaskModuleView 是列表中任务关联模块的轻量展示视图。
@@ -423,6 +433,7 @@ func (s *Service) viewTask(ctx context.Context, q store.Querier, t store.TaskRow
 		Number: t.Number, Title: t.Title, Description: t.Description,
 		Kind: string(t.Kind), AssigneeID: t.AssigneeID, Priority: string(t.Priority),
 		Status: string(planning.TaskOpen), WorkflowID: t.WorkflowID,
+		StartsOn: taskDateString(t.StartsOn), EndsOn: taskDateString(t.EndsOn),
 	}
 	if t.ParentID != nil {
 		v.ParentID = *t.ParentID
@@ -477,6 +488,9 @@ type CreateTaskInput struct {
 	ModuleIDs    []string
 	MemberIDs    []string // 可选：任务成员（初始记 member 角色；跟踪者由 SetTaskMembers 指定）
 	WorkflowID   string   // 可选；子任务默认继承父任务模板
+	// StartsOn / EndsOn 是任务计划起止日期（可空）；设置时须 endsOn >= startsOn。
+	StartsOn *time.Time
+	EndsOn   *time.Time
 	// Draft 建为草稿：任意阶段可建，不占编号、不实例化任务流、不建票；
 	// 在 allows_task_kinds 白名单节点经 PromoteTask 转正。草稿父任务的子任务只能是草稿。
 	Draft bool
@@ -621,11 +635,16 @@ func (s *Service) createTaskInTx(ctx context.Context, q store.Querier, actor Act
 		return TaskView{}, MapError(err)
 	}
 
+	// 计划日期校验（可空；同时设置时 ends_on >= starts_on）。
+	if err := planning.ValidateSchedule(timeVal(in.StartsOn), timeVal(in.EndsOn)); err != nil {
+		return TaskView{}, MapError(err)
+	}
 	row := store.TaskRow{
 		ID: dom.ID, ProductID: dom.ProductID, IterationID: dom.IterationID,
 		ParentID: nil, Number: string(dom.Number), Title: dom.Title, Description: in.Description,
 		Kind: dom.Kind, AssigneeID: in.AssigneeID, Priority: dom.Priority,
 		WorkflowID: wfID, CreatedBy: actor.UserID,
+		StartsOn: in.StartsOn, EndsOn: in.EndsOn,
 	}
 	if parent != nil {
 		pid := parent.ID
@@ -719,6 +738,7 @@ func (s *Service) createTaskInTx(ctx context.Context, q store.Querier, actor Act
 		ParentID: in.ParentTaskID, Number: string(number), Title: dom.Title,
 		Description: in.Description, Kind: string(kind), AssigneeID: in.AssigneeID,
 		Priority: string(priority), Status: string(planning.TaskOpen), WorkflowID: wfID,
+		StartsOn: taskDateString(in.StartsOn), EndsOn: taskDateString(in.EndsOn),
 	}, nil
 }
 
@@ -773,6 +793,9 @@ func (s *Service) createDraftTaskInTx(ctx context.Context, q store.Querier, acto
 	if priority == "" {
 		priority = planning.PriorityNormal
 	}
+	if err := planning.ValidateSchedule(timeVal(in.StartsOn), timeVal(in.EndsOn)); err != nil {
+		return TaskView{}, MapError(err)
+	}
 	dom, err := planning.NewDraftTask(s.newID("tsk"), it.ProductID, it.ID, parentDom,
 		in.Title, kind, priority, wfID)
 	if err != nil {
@@ -784,6 +807,7 @@ func (s *Service) createDraftTaskInTx(ctx context.Context, q store.Querier, acto
 		ParentID: nil, Number: "draft:" + dom.ID, Title: dom.Title, Description: in.Description,
 		Kind: dom.Kind, AssigneeID: in.AssigneeID, Priority: dom.Priority,
 		WorkflowID: wfID, CreatedBy: actor.UserID, IsDraft: true,
+		StartsOn: in.StartsOn, EndsOn: in.EndsOn,
 	}
 	if parent != nil {
 		pid := parent.ID
@@ -854,8 +878,25 @@ func (s *Service) createDraftTaskInTx(ctx context.Context, q store.Querier, acto
 		ParentID: in.ParentTaskID, Title: dom.Title,
 		Description: in.Description, Kind: string(kind), AssigneeID: in.AssigneeID,
 		Priority: string(priority), Status: string(planning.TaskStatusDraft), WorkflowID: wfID,
-		Draft: true,
+		Draft: true, StartsOn: taskDateString(in.StartsOn), EndsOn: taskDateString(in.EndsOn),
 	}, nil
+}
+
+// timeVal 解引用可选时间；nil 返回零值（未设置）。
+func timeVal(t *time.Time) time.Time {
+	if t == nil {
+		return time.Time{}
+	}
+	return *t
+}
+
+// dateOrNil 把零值时间归一化为 nil（表示清空日期），非零值原样保留。
+func dateOrNil(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	v := t.UTC()
+	return &v
 }
 
 // draftDomainOf 把草稿任务行还原为领域形态（含沿父链推导的草稿深度）。
@@ -1388,6 +1429,7 @@ func (s *Service) viewTaskWithoutInstance(t store.TaskRow) TaskView {
 		ID: t.ID, ProductID: t.ProductID, IterationID: t.IterationID,
 		Number: t.Number, Title: t.Title, Description: t.Description,
 		Kind: string(t.Kind), AssigneeID: t.AssigneeID, Priority: string(t.Priority),
+		StartsOn: taskDateString(t.StartsOn), EndsOn: taskDateString(t.EndsOn),
 		Status: string(planning.TaskOpen), WorkflowID: t.WorkflowID,
 	}
 	if t.ParentID != nil {
@@ -1409,6 +1451,9 @@ type TaskUpdateInput struct {
 	Priority    *planning.Priority
 	// ModuleIDs 为 nil 表示不改关联；非 nil（含空切片）整体替换任务×模块关联。
 	ModuleIDs *[]string
+	// StartsOn / EndsOn：nil 表示不改；指向零值 time.Time 表示清空日期。
+	StartsOn *time.Time
+	EndsOn   *time.Time
 }
 
 // UpdateTask 改任务字段/指派：任务负责人、产品 owner、pm、admin（不变量 4：唯一负责人）。
@@ -1426,6 +1471,17 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, id string, in Tas
 		if err := s.canWorkTaskIn(ctx, q, actor, mc, t); err != nil {
 			return err
 		}
+		// 计划日期：nil 不改；零值清空；改动后（未传的另一端沿用现值）校验顺序。
+		nextStarts, nextEnds := t.StartsOn, t.EndsOn
+		if in.StartsOn != nil {
+			nextStarts = dateOrNil(*in.StartsOn)
+		}
+		if in.EndsOn != nil {
+			nextEnds = dateOrNil(*in.EndsOn)
+		}
+		if err := planning.ValidateSchedule(timeVal(nextStarts), timeVal(nextEnds)); err != nil {
+			return MapError(err)
+		}
 		if in.AssigneeID != nil && *in.AssigneeID != "" && *in.AssigneeID != t.AssigneeID {
 			if _, err := store.UserByID(ctx, q, *in.AssigneeID); err != nil {
 				return wrapNotFound(err, "指派目标成员不存在")
@@ -1440,6 +1496,7 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, id string, in Tas
 		}
 		if err := store.UpdateTask(ctx, q, id, store.TaskUpdate{
 			Title: in.Title, Description: in.Description, AssigneeID: in.AssigneeID, Priority: in.Priority,
+			StartsOn: in.StartsOn, EndsOn: in.EndsOn,
 		}); err != nil {
 			return err
 		}

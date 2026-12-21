@@ -26,5 +26,10 @@ CREATE TABLE task_members (
 
 CREATE INDEX idx_task_members_user ON task_members(user_id);
 
+-- 任务计划起止日期（可空；单设一个也可，两个都设时要求 ends_on >= starts_on）。
+ALTER TABLE tasks
+    ADD COLUMN starts_on DATE,
+    ADD COLUMN ends_on   DATE;
+
 -- +goose Down
 -- 只前进，不自动回滚（docs/tech.md）。

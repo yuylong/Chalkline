@@ -6,6 +6,7 @@ import {
   App,
   Button,
   Card,
+  DatePicker,
   Descriptions,
   Empty,
   Form,
@@ -22,6 +23,7 @@ import {
   TreeSelect,
   Typography,
 } from 'antd'
+import dayjs from 'dayjs'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../../shared/api'
@@ -29,6 +31,7 @@ import { Markdown } from '../../shared/markdown'
 import { DISPLAY_MODE_OPTIONS, useUserPreferences } from '../../shared/preferences'
 import {
   ACTIONABLE_STATUSES,
+  fmtDate,
   fmtTime,
   memberNameMap,
   memberNameOf,
@@ -237,6 +240,7 @@ export default function TaskDetailPage() {
     priority: string
     assigneeId?: string
     moduleIds?: string[]
+    range?: [dayjs.Dayjs, dayjs.Dayjs]
   }>()
   const updateMut = useMutation({
     mutationFn: (v: {
@@ -245,6 +249,7 @@ export default function TaskDetailPage() {
       priority: string
       assigneeId?: string
       moduleIds?: string[]
+      range?: [dayjs.Dayjs, dayjs.Dayjs]
     }) =>
       apiPatch<TaskView>(`/tasks/${id}`, {
         title: v.title,
@@ -252,6 +257,8 @@ export default function TaskDetailPage() {
         priority: v.priority,
         assigneeId: v.assigneeId ?? '',
         moduleIds: v.moduleIds ?? [],
+        startsOn: v.range?.[0] ? v.range[0].format('YYYY-MM-DD') : '',
+        endsOn: v.range?.[1] ? v.range[1].format('YYYY-MM-DD') : '',
       }),
     onSuccess: () => {
       message.success('任务已更新')
@@ -351,6 +358,13 @@ export default function TaskDetailPage() {
                   priority: t.priority,
                   assigneeId: t.assigneeId || undefined,
                   moduleIds: (t.modules ?? []).map((m) => m.id),
+                  range:
+                    t.startsOn || t.endsOn
+                      ? [
+                          dayjs(t.startsOn || t.endsOn),
+                          dayjs(t.endsOn || t.startsOn),
+                        ]
+                      : undefined,
                 })
                 setEditOpen(true)
               }}
@@ -418,6 +432,14 @@ export default function TaskDetailPage() {
                 key: 'workflow',
                 label: '任务流模板',
                 children: t.workflowId,
+              },
+              {
+                key: 'period',
+                label: '计划起止',
+                children:
+                  t.startsOn || t.endsOn
+                    ? `${t.startsOn ? fmtDate(t.startsOn) : '未定'} ~ ${t.endsOn ? fmtDate(t.endsOn) : '未定'}`
+                    : '—',
               },
               // 流程记录票：任务在 Redmine 等流程记录系统上的票号与直达链接。
               ...(t.ticket
@@ -1074,6 +1096,9 @@ export default function TaskDetailPage() {
               style={{ width: '100%' }}
               treeData={moduleTreeData(modulesQuery.data?.items ?? [])}
             />
+          </Form.Item>
+          <Form.Item name="range" label="计划开始与结束日期（可选）">
+            <DatePicker.RangePicker style={{ width: '100%' }} />
           </Form.Item>
         </Form>
       </Modal>

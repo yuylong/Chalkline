@@ -78,6 +78,9 @@ type Task struct {
 	Status      TaskStatus
 	WorkflowID  string // 子任务默认继承父任务模板，可按 kind 覆盖
 	CreatedAt   time.Time
+	// StartsOn / EndsOn 是任务计划起止日期（可空；零值表示未设置）。
+	StartsOn time.Time
+	EndsOn   time.Time
 	// IsDraft 草稿任务：任意阶段可建，不占编号、不实例化任务流、不建票；
 	// 只能在迭代 allows_task_kinds 白名单节点转正（PromoteTask），草稿可随意删除。
 	IsDraft bool
@@ -146,6 +149,24 @@ func ensureDraftDecomposable(parent *Task, child *Task) error {
 		return fmt.Errorf("%w: 父草稿已在第 %d 层，不可再拆（上限 %d）",
 			ErrValidation, parent.DraftDepth, MaxTaskDepth)
 	}
+	return nil
+}
+
+// ValidateSchedule 校验任务计划起止日期：均可为空（零值）；同时设置时 ends_on 不得早于 starts_on。
+func ValidateSchedule(startsOn, endsOn time.Time) error {
+	if !startsOn.IsZero() && !endsOn.IsZero() && endsOn.Before(startsOn) {
+		return fmt.Errorf("%w: ends_on 早于 starts_on", ErrValidation)
+	}
+	return nil
+}
+
+// SetSchedule 设置任务计划起止日期（可只设一端或清空为零值），并校验先后顺序。
+func (t *Task) SetSchedule(startsOn, endsOn time.Time) error {
+	if err := ValidateSchedule(startsOn, endsOn); err != nil {
+		return err
+	}
+	t.StartsOn = startsOn
+	t.EndsOn = endsOn
 	return nil
 }
 
@@ -233,6 +254,9 @@ func (t Task) Validate() error {
 	}
 	if !t.Priority.Valid() {
 		return fmt.Errorf("%w: 未知优先级 %q", ErrValidation, t.Priority)
+	}
+	if err := ValidateSchedule(t.StartsOn, t.EndsOn); err != nil {
+		return err
 	}
 	return nil
 }

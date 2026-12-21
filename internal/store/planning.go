@@ -199,28 +199,41 @@ type TaskRow struct {
 	WorkflowInstanceID string
 	CreatedBy          string
 	CreatedAt          time.Time
+	// StartsOn / EndsOn 是任务计划起止日期（NULL = 未设置）。
+	StartsOn *time.Time
+	EndsOn   *time.Time
 	// IsDraft 草稿任务：number 存 draft:<id> 占位（转正时更新为正式编号），无工作流实例。
 	IsDraft bool
 }
 
-const taskCols = `id, product_id, iteration_id, parent_id, number, title, description, kind, assignee_id, priority, workflow_id, workflow_instance_id, created_by, created_at, is_draft`
+const taskCols = `id, product_id, iteration_id, parent_id, number, title, description, kind, assignee_id, priority, workflow_id, workflow_instance_id, created_by, created_at, starts_on, ends_on, is_draft`
 
 func scanTask(row rowScanner) (TaskRow, error) {
 	var t TaskRow
 	err := row.Scan(&t.ID, &t.ProductID, &t.IterationID, &t.ParentID, &t.Number, &t.Title,
 		&t.Description, &t.Kind, &t.AssigneeID, &t.Priority, &t.WorkflowID, &t.WorkflowInstanceID,
-		&t.CreatedBy, &t.CreatedAt, &t.IsDraft)
+		&t.CreatedBy, &t.CreatedAt, &t.StartsOn, &t.EndsOn, &t.IsDraft)
 	return t, err
 }
 
 // InsertTask 写入任务。
 func InsertTask(ctx context.Context, q Querier, t TaskRow) error {
 	_, err := q.Exec(ctx,
-		`INSERT INTO tasks (id, product_id, iteration_id, parent_id, number, title, description, kind, assignee_id, priority, workflow_id, created_by, is_draft)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+		`INSERT INTO tasks (id, product_id, iteration_id, parent_id, number, title, description, kind, assignee_id, priority, workflow_id, created_by, starts_on, ends_on, is_draft)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
 		t.ID, t.ProductID, t.IterationID, t.ParentID, t.Number, t.Title, t.Description,
-		string(t.Kind), t.AssigneeID, string(t.Priority), t.WorkflowID, t.CreatedBy, t.IsDraft)
+		string(t.Kind), t.AssigneeID, string(t.Priority), t.WorkflowID, t.CreatedBy,
+		datePtr(t.StartsOn), datePtr(t.EndsOn), t.IsDraft)
 	return err
+}
+
+// datePtr 归一化日期指针：零值转 nil（写库为 NULL）。
+func datePtr(t *time.Time) *time.Time {
+	if t == nil || t.IsZero() {
+		return nil
+	}
+	v := t.UTC()
+	return &v
 }
 
 // PromoteTask 草稿转正：更新为正式编号并清除草稿标记（实例绑定由调用方另行写回）。
@@ -298,6 +311,9 @@ type TaskUpdate struct {
 	Description *string
 	AssigneeID  *string
 	Priority    *planning.Priority
+	// StartsOn / EndsOn：nil 即不改；指向零值 time.Time 表示清空（列置 NULL）。
+	StartsOn *time.Time
+	EndsOn   *time.Time
 }
 
 // UpdateTask 更新任务字段。
@@ -308,9 +324,12 @@ func UpdateTask(ctx context.Context, q Querier, id string, u TaskUpdate) error {
 		   description = COALESCE($3, description),
 		   assignee_id = COALESCE($4, assignee_id),
 		   priority = COALESCE($5, priority),
+		   starts_on = CASE WHEN $6::boolean THEN $7::date ELSE starts_on END,
+		   ends_on = CASE WHEN $8::boolean THEN $9::date ELSE ends_on END,
 		   updated_at = now()
 		 WHERE id = $1`,
-		id, u.Title, u.Description, u.AssigneeID, priorityPtr(u.Priority))
+		id, u.Title, u.Description, u.AssigneeID, priorityPtr(u.Priority),
+		u.StartsOn != nil, datePtr(u.StartsOn), u.EndsOn != nil, datePtr(u.EndsOn))
 	if err != nil {
 		return err
 	}

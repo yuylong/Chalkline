@@ -158,11 +158,12 @@ func TestToolsListContract(t *testing.T) {
 		"chalkline_list_workflows": false, "chalkline_get_pending_reviews": false,
 		"chalkline_list_product_members": false, "chalkline_list_iteration_members": false,
 		"chalkline_list_task_members": false, "chalkline_get_iteration_providers": false,
-		// 写（25）
+		// 写（24）
 		"chalkline_create_iteration": false, "chalkline_update_iteration": false,
 		"chalkline_set_iteration_members": false, "chalkline_set_task_members": false,
 		"chalkline_create_task":    false,
 		"chalkline_decompose_task": false, "chalkline_assign_task": false,
+		"chalkline_update_task":  false,
 		"chalkline_promote_task": false, "chalkline_request_task_cancel": false,
 		"chalkline_review_task_cancel": false,
 		"chalkline_create_module":      false,

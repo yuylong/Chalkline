@@ -1,5 +1,6 @@
-// 迭代进度可视化：燃尽（按任务完成数近似）、状态分布、成员负载。
+// 迭代进度可视化：燃尽（剩余任务数 · 理想线 · 规划线）、状态分布、成员负载。
 // 完成时间取各任务工作流终态节点的 completedAt；无实例信息的按当日计。
+// 规划线按任务计划结束日期（endsOn）绘制：到该日即视为计划完成。
 import dayjs from 'dayjs'
 import {
   Bar,
@@ -51,6 +52,7 @@ interface BurndownPoint {
   date: string
   remaining: number
   ideal: number
+  planned: number
 }
 
 function buildBurndown(
@@ -66,8 +68,15 @@ function buildBurndown(
   const today = dayjs().startOf('day')
   const horizon = end.isValid() && end.isAfter(today) ? end : today
   if (horizon.isBefore(start)) return []
+  // 计划线可能晚于今日：若任务结束日期更晚，延伸横轴到最大规划结束日。
+  let plannedHorizon = horizon
+  for (const t of tasks) {
+    if (!t.endsOn) continue
+    const d = dayjs(t.endsOn).startOf('day')
+    if (d.isValid() && d.isAfter(plannedHorizon)) plannedHorizon = d
+  }
   const duration = Math.max(1, end.isValid() ? end.diff(start, 'day') : 14)
-  const days = Math.min(horizon.diff(start, 'day') + 1, 365)
+  const days = Math.min(plannedHorizon.diff(start, 'day') + 1, 365)
 
   const doneAt: dayjs.Dayjs[] = []
   for (const t of tasks) {
@@ -76,15 +85,31 @@ function buildBurndown(
     const ts = wf ? maxCompletedAt(wf) : undefined
     doneAt.push(ts && dayjs(ts).isValid() ? dayjs(ts) : today)
   }
+  const planEnds: dayjs.Dayjs[] = []
+  for (const t of tasks) {
+    if (!t.endsOn) continue
+    const d = dayjs(t.endsOn).startOf('day')
+    if (d.isValid()) planEnds.push(d)
+  }
+  // 无计划结束日期的任务：按迭代结束日（或今日）估作计划完成。
+  const fallbackPlan = end.isValid() ? end.startOf('day') : today
 
   const points: BurndownPoint[] = []
   for (let i = 0; i < days; i++) {
-    const dayEnd = start.add(i, 'day').endOf('day')
+    const day = start.add(i, 'day')
+    const dayEnd = day.endOf('day')
     const done = doneAt.filter((d) => !d.isAfter(dayEnd)).length
+    let plannedDone = 0
+    for (const d of planEnds) {
+      if (!d.isAfter(day)) plannedDone++
+    }
+    const unscheduled = total - planEnds.length
+    if (!fallbackPlan.isAfter(day)) plannedDone += unscheduled
     points.push({
-      date: start.add(i, 'day').format('MM-DD'),
+      date: day.format('MM-DD'),
       remaining: total - done,
       ideal: Math.max(0, Math.round(total * (1 - i / duration))),
+      planned: Math.max(0, total - plannedDone),
     })
   }
   return points
@@ -114,7 +139,7 @@ export default function IterationCharts({ tasks, workflows, members, startsOn, e
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
       <div style={{ background: '#fff', padding: 12, border: '1px solid #f0f0f0', borderRadius: 8 }}>
-        <h4 style={{ margin: '4px 0 12px' }}>燃尽图（剩余任务数 · 理想线）</h4>
+        <h4 style={{ margin: '4px 0 12px' }}>燃尽图（剩余任务数 · 理想 / 实际 / 规划）</h4>
         {burndown.length === 0 ? (
           <div style={{ color: '#999', padding: 24 }}>暂无可绘制的迭代数据</div>
         ) : (
@@ -125,13 +150,21 @@ export default function IterationCharts({ tasks, workflows, members, startsOn, e
               <YAxis allowDecimals={false} fontSize={11} />
               <Tooltip />
               <Legend />
-              <Line type="monotone" dataKey="remaining" name="剩余" stroke="#1677ff" dot={false} />
+              <Line type="monotone" dataKey="remaining" name="实际（剩余）" stroke="#1677ff" dot={false} />
               <Line
                 type="monotone"
                 dataKey="ideal"
                 name="理想"
                 stroke="#d46b08"
                 strokeDasharray="6 4"
+                dot={false}
+              />
+              <Line
+                type="monotone"
+                dataKey="planned"
+                name="规划（按任务结束日期）"
+                stroke="#52c41a"
+                strokeDasharray="2 3"
                 dot={false}
               />
             </LineChart>
