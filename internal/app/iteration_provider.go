@@ -104,7 +104,7 @@ func (s *Service) SetIterationProviders(ctx context.Context, actor Actor, iterat
 		if err != nil {
 			return err
 		}
-		if err := canCreateInProduct(mc, actor); err != nil {
+		if err := s.canWorkIterationIn(ctx, q, actor, mc, iterationID); err != nil {
 			return err
 		}
 		if err := ensureProvidersMutable(ctx, q, it); err != nil {
@@ -179,7 +179,8 @@ func (s *Service) iterationProvidersViewFor(ctx context.Context, q store.Querier
 	// 权限标记：成员没有 pm 时只能维护「我的凭据」，界面据此隐藏公共 Key 入口。
 	if viewer.UserID != "" {
 		if mc, merr := s.memberCtx(ctx, q, viewer, it.ProductID); merr == nil {
-			canManage := canCreateInProduct(mc, viewer) == nil
+			canManage := canCreateInProduct(mc, viewer) == nil &&
+				s.ensureNotIterationWatcher(ctx, q, viewer, it.ID) == nil
 			view.CanManageCredential = canManage
 			view.CanManageBinding = canManage && view.Editable
 		}
@@ -373,6 +374,9 @@ func (s *Service) SetIterationProviderCredential(ctx context.Context, actor Acto
 			return err
 		}
 		if err := canCreateInProduct(mc, actor); err != nil {
+			return err
+		}
+		if err := s.ensureNotIterationWatcher(ctx, q, actor, iterationID); err != nil {
 			return err
 		}
 		row, err := store.IterationProviderByID(ctx, q, iterationID, providerID)

@@ -1,0 +1,88 @@
+package planning
+
+import "testing"
+
+func TestIterationMemberRole(t *testing.T) {
+	for _, r := range []IterationMemberRole{IterationRolePM, IterationRoleDev, IterationRoleTest, IterationRoleWatcher} {
+		if !r.Valid() {
+			t.Fatalf("角色 %q 应合法", r)
+		}
+	}
+	if IterationMemberRole("guest").Valid() {
+		t.Fatal("未知角色不应合法")
+	}
+	if IterationRoleWatcher.CanWrite() {
+		t.Fatal("watcher 应为只读")
+	}
+	for _, r := range []IterationMemberRole{IterationRolePM, IterationRoleDev, IterationRoleTest} {
+		if !r.CanWrite() {
+			t.Fatalf("%q 应可写", r)
+		}
+	}
+}
+
+func TestTaskMemberRole(t *testing.T) {
+	if !TaskRoleMember.Valid() || !TaskRoleWatcher.Valid() {
+		t.Fatal("member / watcher 应合法")
+	}
+	if TaskMemberRole("pm").Valid() {
+		t.Fatal("未知任务成员角色不应合法")
+	}
+	if TaskRoleWatcher.CanWrite() || !TaskRoleMember.CanWrite() {
+		t.Fatal("watcher 只读，member 可写")
+	}
+}
+
+func TestValidateIterationMembers(t *testing.T) {
+	if err := ValidateIterationMembers([]IterationMember{
+		{UserID: "usr_1", Role: IterationRolePM},
+		{UserID: "usr_2", Role: IterationRoleWatcher},
+	}); err != nil {
+		t.Fatalf("合法成员列表不应报错: %v", err)
+	}
+	if err := ValidateIterationMembers([]IterationMember{{UserID: "", Role: IterationRolePM}}); err == nil {
+		t.Fatal("空 user_id 应报错")
+	}
+	if err := ValidateIterationMembers([]IterationMember{{UserID: "usr_1", Role: "bogus"}}); err == nil {
+		t.Fatal("非法角色应报错")
+	}
+	if err := ValidateIterationMembers([]IterationMember{
+		{UserID: "usr_1", Role: IterationRolePM},
+		{UserID: "usr_1", Role: IterationRoleDev},
+	}); err == nil {
+		t.Fatal("重复成员应报错")
+	}
+}
+
+func TestEnsureIterationPMMember(t *testing.T) {
+	// 创建人自动补为 PM（列表里没有 pm）。
+	got := EnsureIterationPMMember("usr_creator", []IterationMember{
+		{UserID: "usr_2", Role: IterationRoleDev},
+	})
+	if len(got) != 2 || got[1].UserID != "usr_creator" || got[1].Role != IterationRolePM {
+		t.Fatalf("应追加创建人为 PM: %+v", got)
+	}
+	// 创建人已在列表中但角色不是 pm：提升为 pm。
+	got = EnsureIterationPMMember("usr_creator", []IterationMember{
+		{UserID: "usr_creator", Role: IterationRoleWatcher},
+	})
+	if len(got) != 1 || got[0].Role != IterationRolePM {
+		t.Fatalf("创建人应被提升为 PM: %+v", got)
+	}
+	// 已有 pm 时不改动。
+	got = EnsureIterationPMMember("usr_creator", []IterationMember{
+		{UserID: "usr_pm", Role: IterationRolePM},
+	})
+	if len(got) != 1 || got[0].UserID != "usr_pm" {
+		t.Fatalf("已有 PM 不应改动: %+v", got)
+	}
+}
+
+func TestEnsureIterationPMRetained(t *testing.T) {
+	if err := EnsureIterationPMRetained([]IterationMember{{UserID: "usr_1", Role: IterationRolePM}}); err != nil {
+		t.Fatalf("有 PM 应放行: %v", err)
+	}
+	if err := EnsureIterationPMRetained([]IterationMember{{UserID: "usr_1", Role: IterationRoleDev}}); err == nil {
+		t.Fatal("没有 PM 应拒绝")
+	}
+}

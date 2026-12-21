@@ -47,12 +47,12 @@ func (s *Service) PromoteTask(ctx context.Context, actor Actor, taskID string) (
 		if err != nil {
 			return err
 		}
-		if err := canCreateInProduct(mc, actor); err != nil {
-			return err
-		}
 		it, err := store.IterationByID(ctx, q, t.IterationID)
 		if err != nil {
 			return wrapNotFound(err, "迭代不存在或不可见")
+		}
+		if err := s.canCreateTaskInIteration(ctx, q, actor, mc, it.ID); err != nil {
+			return err
 		}
 		if it.ProductID != t.ProductID {
 			return Invalid("任务与迭代产品不一致（不变量 2）")
@@ -248,7 +248,7 @@ func (s *Service) RequestTaskCancel(ctx context.Context, actor Actor, taskID, re
 		if err != nil {
 			return err
 		}
-		if err := canWorkTask(mc, actor, t.AssigneeID); err != nil {
+		if err := s.canWorkTaskIn(ctx, q, actor, mc, t); err != nil {
 			return err
 		}
 		if t.IsDraft {
@@ -322,6 +322,12 @@ func (s *Service) ReviewTaskCancel(ctx context.Context, actor Actor, taskID stri
 		}
 		if err := canReviewCancel(mc, actor); err != nil {
 			return err
+		}
+		// 跟踪者（访客只读）不可审批中止请求（与审批门禁同源）。
+		if watcher, werr := s.isWatcherOfWorkItem(ctx, q, actor, workitem.ScopeTask, taskID); werr != nil {
+			return werr
+		} else if watcher {
+			return RoleRequired("跟踪者（访客）只读，不可审批中止请求")
 		}
 		req, err := store.PendingCancelRequestByTask(ctx, q, taskID)
 		if err != nil {

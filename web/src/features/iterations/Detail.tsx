@@ -54,9 +54,11 @@ import type {
   ModuleView,
   NextActionReport,
   TaskView,
+  WhoamiView,
   WorkflowView,
 } from '../../shared/types'
 import { CurrentNodeSummary } from '../gates/CurrentNodePanel'
+import { ITERATION_MEMBER_ROLE_OPTIONS, MembersCard } from '../../shared/members'
 import TaskBoard from './Board'
 import IterationCharts from './Charts'
 import { IterationProvidersCard } from './Providers'
@@ -149,6 +151,23 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
     enabled: productId !== '',
   })
 
+  // 迭代成员管理权限（前端只做展示开关，后端仍强制校验）：
+  // 迭代 PM 成员、产品 owner、产品成员+pm、admin。
+  const whoamiQuery = useQuery({
+    queryKey: ['whoami'],
+    queryFn: () => apiGet<WhoamiView>('/auth/me'),
+  })
+  const productMembers = membersQuery.data?.items ?? []
+  const myId = whoamiQuery.data?.user.id ?? ''
+  const myProductRole = productMembers.find((m) => m.userId === myId)?.role ?? ''
+  const myRoles = whoamiQuery.data?.user.roles ?? []
+  const myIterationRole = (itQuery.data?.members ?? []).find((m) => m.userId === myId)?.role ?? ''
+  const canManageIterationMembers =
+    myRoles.includes('admin') ||
+    myProductRole === 'owner' ||
+    (myProductRole === 'member' && myRoles.includes('pm')) ||
+    myIterationRole === 'pm'
+
   const tasks = tasksQuery.data?.items ?? []
 
   // 新建一级任务（POST /iterations/{id}/tasks）：模块树与任务流模板仅在弹窗
@@ -174,6 +193,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         priority: v.priority ?? 'normal',
         assigneeId: v.assigneeId ?? '',
         moduleIds: v.moduleIds ?? [],
+        memberIds: v.memberIds ?? [],
         workflowId: v.workflowId ?? '',
         draft: v.draft ?? false,
       }),
@@ -435,6 +455,17 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
       </Card>
 
       {/* Provider 配置放在页面最下方：属于初始化配置，不需要日常关注。 */}
+      <MembersCard
+        title={`迭代成员（${(it.members ?? []).length}）`}
+        endpoint={`/iterations/${id}/members`}
+        members={it.members ?? []}
+        productMembers={productMembers}
+        roleOptions={ITERATION_MEMBER_ROLE_OPTIONS}
+        canManage={canManageIterationMembers}
+        onChanged={() => queryClient.invalidateQueries({ queryKey: ['iteration', id] })}
+        extraNote="迭代 PM 管理本迭代并推进阶段；开发 / 测试可协作推进；跟踪者为访客权限（只读、不可审批）。所有成员都会收到节点流转与进展邮件。"
+      />
+
       <IterationProvidersCard
         providers={it.providers}
         onChanged={() => queryClient.invalidateQueries({ queryKey: ['iteration', id] })}

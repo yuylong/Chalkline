@@ -46,6 +46,8 @@ type CreateIterationInput struct {
 	WorkflowID string // 可选，缺省取产品默认生命周期模板
 	// Providers 是迭代级 provider 绑定：成果物必选且唯一，流程记录至多一个，代码库可多个。
 	Providers []IterationProviderInput
+	// Members 是迭代成员分配（pm / dev / test / watcher）；未指定 PM 时创建人自动补为 PM。
+	Members []MemberAssignment
 }
 
 // CreateIteration 建迭代：产品成员持 pm 或 admin；分配 CHK-IT<n>；
@@ -131,6 +133,26 @@ func (s *Service) CreateIteration(ctx context.Context, actor Actor, productID st
 			return err
 		}
 
+		// 迭代成员：校验角色与产品成员身份，未指定 PM 时创建人自动补为 PM。
+		membersDom := make([]planning.IterationMember, 0, len(in.Members)+1)
+		for _, m := range in.Members {
+			membersDom = append(membersDom, planning.IterationMember{UserID: m.UserID, Role: planning.IterationMemberRole(m.Role)})
+		}
+		if err := planning.ValidateIterationMembers(membersDom); err != nil {
+			return MapError(err)
+		}
+		membersDom = planning.EnsureIterationPMMember(actor.UserID, membersDom)
+		memberRows := make([]store.MemberAssignmentRow, 0, len(membersDom))
+		for _, m := range membersDom {
+			if err := s.validateMemberProduct(ctx, q, productID, m.UserID); err != nil {
+				return err
+			}
+			memberRows = append(memberRows, store.MemberAssignmentRow{UserID: m.UserID, Role: string(m.Role)})
+		}
+		if err := store.ReplaceIterationMembers(ctx, q, dom.ID, memberRows, actor.UserID); err != nil {
+			return err
+		}
+
 		if err := audit(ctx, q, actor, "iteration.create", "iteration", dom.ID,
 			map[string]any{"number": number, "workflowId": wfID, "providers": len(in.Providers)}); err != nil {
 			return err
@@ -162,7 +184,7 @@ func (s *Service) UpdateIteration(ctx context.Context, actor Actor, id string, i
 		if err != nil {
 			return err
 		}
-		if err := canCreateInProduct(mc, actor); err != nil {
+		if err := s.canManageIteration(ctx, q, actor, mc, id); err != nil {
 			return err
 		}
 		dom := iterationFromRow(it)
@@ -228,6 +250,7 @@ type IterationDetail struct {
 	OpenTasks    int64                  `json:"openTasks"`
 	WorkflowName string                 `json:"workflowName"`
 	Providers    IterationProvidersView `json:"providers"`
+	Members      []IterationMemberView  `json:"members"`
 	Workflow     *InstanceView          `json:"workflow,omitempty"`
 }
 
@@ -257,6 +280,14 @@ func (s *Service) GetIteration(ctx context.Context, actor Actor, id string) (Ite
 		return detail, err
 	}
 	detail.Providers = providers
+	members, err := store.ListIterationMembers(ctx, q, id)
+	if err != nil {
+		return detail, err
+	}
+	detail.Members = make([]IterationMemberView, 0, len(members))
+	for _, m := range members {
+		detail.Members = append(detail.Members, viewIterationMember(m))
+	}
 	open, err := store.CountUnfinishedTasksInIteration(ctx, q, id)
 	if err != nil {
 		return detail, err
@@ -444,7 +475,8 @@ type CreateTaskInput struct {
 	Priority     planning.Priority
 	AssigneeID   string // 可选
 	ModuleIDs    []string
-	WorkflowID   string // 可选；子任务默认继承父任务模板
+	MemberIDs    []string // 可选：任务成员（初始记 member 角色；跟踪者由 SetTaskMembers 指定）
+	WorkflowID   string   // 可选；子任务默认继承父任务模板
 	// Draft 建为草稿：任意阶段可建，不占编号、不实例化任务流、不建票；
 	// 在 allows_task_kinds 白名单节点经 PromoteTask 转正。草稿父任务的子任务只能是草稿。
 	Draft bool
@@ -490,12 +522,12 @@ func (s *Service) createTaskInTx(ctx context.Context, q store.Querier, actor Act
 		if p.ProductID != it.ProductID || p.IterationID != it.ID {
 			return TaskView{}, Invalid("父任务与迭代不一致（不变量 2：子任务须与父任务同产品同迭代）")
 		}
-		if err := canWorkTask(mc, actor, p.AssigneeID); err != nil {
+		if err := s.canWorkTaskIn(ctx, q, actor, mc, p); err != nil {
 			return TaskView{}, err
 		}
 		parent = &p
 	} else {
-		if err := canCreateInProduct(mc, actor); err != nil {
+		if err := s.canCreateTaskInIteration(ctx, q, actor, mc, it.ID); err != nil {
 			return TaskView{}, err
 		}
 	}
@@ -647,6 +679,26 @@ func (s *Service) createTaskInTx(ctx context.Context, q store.Querier, actor Act
 		}
 	}
 
+	// 任务成员（可选）：初始均为协作成员（member）；跟踪者用 SetTaskMembers 指定。
+	if len(in.MemberIDs) > 0 {
+		seen := map[string]struct{}{}
+		for _, uid := range in.MemberIDs {
+			if uid == "" {
+				continue
+			}
+			if _, dup := seen[uid]; dup {
+				continue
+			}
+			seen[uid] = struct{}{}
+			if err := s.validateMemberProduct(ctx, q, it.ProductID, uid); err != nil {
+				return TaskView{}, err
+			}
+			if err := store.UpsertTaskMember(ctx, q, dom.ID, uid, string(planning.TaskRoleMember), actor.UserID); err != nil {
+				return TaskView{}, err
+			}
+		}
+	}
+
 	// 指派人存在性。
 	if in.AssigneeID != "" {
 		if _, err := store.UserByID(ctx, q, in.AssigneeID); err != nil {
@@ -762,6 +814,27 @@ func (s *Service) createDraftTaskInTx(ctx context.Context, q store.Querier, acto
 		}
 		if err := store.AddTaskModule(ctx, q, dom.ID, mid); err != nil {
 			return TaskView{}, err
+		}
+	}
+
+	// 任务成员（可选）：初始均为协作成员（member）；跟踪者用 SetTaskMembers 指定。
+	// 草稿同样记录成员，转正后即生效；成员须是产品成员。
+	if len(in.MemberIDs) > 0 {
+		seen := map[string]struct{}{}
+		for _, uid := range in.MemberIDs {
+			if uid == "" {
+				continue
+			}
+			if _, dup := seen[uid]; dup {
+				continue
+			}
+			seen[uid] = struct{}{}
+			if err := s.validateMemberProduct(ctx, q, it.ProductID, uid); err != nil {
+				return TaskView{}, err
+			}
+			if err := store.UpsertTaskMember(ctx, q, dom.ID, uid, string(planning.TaskRoleMember), actor.UserID); err != nil {
+				return TaskView{}, err
+			}
 		}
 	}
 
@@ -901,9 +974,10 @@ func (s *Service) DecomposeTask(ctx context.Context, actor Actor, parentTaskID s
 // TaskDetail 是任务详情：子树、模块、工作流状态、中止请求、流程记录票。
 type TaskDetail struct {
 	TaskView
-	Children []TaskView    `json:"children"`
-	Modules  []ModuleView  `json:"modules"`
-	Workflow *InstanceView `json:"workflow,omitempty"`
+	Children []TaskView       `json:"children"`
+	Modules  []ModuleView     `json:"modules"`
+	Members  []TaskMemberView `json:"members"`
+	Workflow *InstanceView    `json:"workflow,omitempty"`
 	// CancelRequest 最近一条中止请求（无则空）：待审批时供 owner / pm / admin 裁决。
 	CancelRequest *TaskCancelRequestView `json:"cancelRequest,omitempty"`
 	// Ticket 任务在流程记录 provider（如 Redmine）上的票；未配置流程记录或尚未建票时为空。
@@ -1023,6 +1097,14 @@ func (s *Service) GetTask(ctx context.Context, actor Actor, id string) (TaskDeta
 	}
 	for _, m := range mods {
 		detail.Modules = append(detail.Modules, viewModule(m))
+	}
+	taskMembers, err := store.ListTaskMembers(ctx, q, id)
+	if err != nil {
+		return detail, err
+	}
+	detail.Members = make([]TaskMemberView, 0, len(taskMembers))
+	for _, m := range taskMembers {
+		detail.Members = append(detail.Members, viewTaskMember(m))
 	}
 
 	instRow, err := store.InstanceByWorkItem(ctx, q, workitem.ScopeTask, id)
@@ -1341,7 +1423,7 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, id string, in Tas
 		if err != nil {
 			return err
 		}
-		if err := canWorkTask(mc, actor, t.AssigneeID); err != nil {
+		if err := s.canWorkTaskIn(ctx, q, actor, mc, t); err != nil {
 			return err
 		}
 		if in.AssigneeID != nil && *in.AssigneeID != "" && *in.AssigneeID != t.AssigneeID {
@@ -1426,7 +1508,7 @@ func (s *Service) DeleteTask(ctx context.Context, actor Actor, id string) error 
 		if err != nil {
 			return err
 		}
-		if err := canWorkTask(mc, actor, t.AssigneeID); err != nil {
+		if err := s.canWorkTaskIn(ctx, q, actor, mc, t); err != nil {
 			return err
 		}
 		if !t.IsDraft {
@@ -1454,7 +1536,7 @@ func (s *Service) LinkModule(ctx context.Context, actor Actor, taskID, moduleID 
 		if err != nil {
 			return err
 		}
-		if err := canWorkTask(mc, actor, t.AssigneeID); err != nil {
+		if err := s.canWorkTaskIn(ctx, q, actor, mc, t); err != nil {
 			return err
 		}
 		m, err := store.ModuleByID(ctx, q, moduleID)

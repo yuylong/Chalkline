@@ -765,22 +765,23 @@ func (s *Service) UpsertDocument(ctx context.Context, actor Actor, in UpsertDocu
 		if err != nil {
 			return err
 		}
-		// 写文档按「修改对象字段」权限：owner / pm 成员 / admin。
+		// 写文档按「修改对象字段」权限：owner / pm 成员 / admin；
+		// 迭代/任务按成员身份判定（跟踪者只读）。
 		switch in.OwnerType {
 		case "product":
 			if err := canManageProduct(mc); err != nil {
 				return err
 			}
-		case "iteration", "task":
-			assignee := ""
-			if in.OwnerType == "task" {
-				t, err := store.TaskByID(ctx, q, in.OwnerID)
-				if err != nil {
-					return wrapNotFound(err, "对象不存在或不可见")
-				}
-				assignee = t.AssigneeID
+		case "iteration":
+			if err := s.canWorkIterationIn(ctx, q, actor, mc, in.OwnerID); err != nil {
+				return err
 			}
-			if err := canWorkTask(mc, actor, assignee); err != nil {
+		case "task":
+			t, err := store.TaskByID(ctx, q, in.OwnerID)
+			if err != nil {
+				return wrapNotFound(err, "对象不存在或不可见")
+			}
+			if err := s.canWorkTaskIn(ctx, q, actor, mc, t); err != nil {
 				return err
 			}
 		default:

@@ -39,17 +39,21 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_list_workflows` | 可用模板列表（按 scope 过滤，含内置模板） |
 | `chalkline_get_pending_reviews` | 我是评审人、待我确认的门禁；条目含 `awaitingSince` 与 `overdue`（超过评审 SLA，M3） |
 | `chalkline_list_product_members` | 产品成员与各自的产品角色 |
+| `chalkline_list_iteration_members` | 迭代成员与角色（`pm` / `dev` / `test` / `watcher` 跟踪者只读） |
+| `chalkline_list_task_members` | 任务成员与角色（`member` / `watcher` 跟踪者只读） |
 | `chalkline_get_iteration_providers` | 迭代 provider 绑定（成果物 / 流程记录 / 代码库）与冻结状态 |
 
 ### 写
 
 | 工具 | 说明 | 权限 |
 | --- | --- | --- |
-| `chalkline_create_iteration` | 建迭代（一条新生命周期），指定模板与 `providers`（成果物必选且唯一，流程记录可选，代码库可选可多个） | pm |
-| `chalkline_update_iteration` | 改迭代基本信息：名称、目标（简介）、计划日期（未传字段保持原值）；编号与生命周期模板不可改 | 产品成员持 pm / admin |
+| `chalkline_create_iteration` | 建迭代（一条新生命周期），指定模板、`providers`（成果物必选且唯一，流程记录可选，代码库可选可多个）与可选 `members`（`pm` / `dev` / `test` / `watcher`；未指定 PM 时创建人自动补为 PM） | pm |
+| `chalkline_update_iteration` | 改迭代基本信息：名称、目标（简介）、计划日期（未传字段保持原值）；编号与生命周期模板不可改 | 迭代 PM 成员 / 产品成员持 pm / admin |
+| `chalkline_set_iteration_members` | 整组替换迭代成员：角色为 `pm` / `dev` / `test` / `watcher`（跟踪者，访客只读）；至少保留一位 PM，成员须已是产品成员 | 迭代 PM / 产品 owner / pm / admin |
 | `chalkline_set_iteration_providers` | 整组替换迭代 provider 绑定（结构配置；已提交成果物后 `409 PROVIDERS_LOCKED`） | pm / 产品 owner |
 | `chalkline_set_iteration_provider_credential` | 轮换 provider 写权限凭据（token / 用户名密码；加密落库、永不回显；**不受冻结限制**） | pm / 产品 owner |
-| `chalkline_create_task` | 建任务：`kind`（`bug` 只能作为一级任务）、父任务、多个模块，返回分配的多级编号；`draft=true` 任意阶段可建草稿（不占编号、无工作流实例，转正后才取号） | pm / admin |
+| `chalkline_create_task` | 建任务：`kind`（`bug` 只能作为一级任务）、父任务、多个模块、可选 `memberIds`（任务成员，初始 `member`），返回分配的多级编号；`draft=true` 任意阶段可建草稿（不占编号、无工作流实例，转正后才取号） | pm / admin；迭代成员（非跟踪者）可建本迭代顶层任务 |
+| `chalkline_set_task_members` | 整组替换任务成员：角色为 `member`（协作）/ `watcher`（跟踪者，访客只读）；成员须已是产品成员 | 任务负责人 / 迭代 PM / 产品 owner / pm / admin |
 | `chalkline_decompose_task` | 拆解为子任务（批量），返回 `CHK-12.3` 形式的编号；草稿父任务拆出的子任务一律是草稿 | 任务负责人 / pm |
 | `chalkline_promote_task` | 草稿转正：对草稿链顶端的草稿调用，整棵草稿子树一并转正；当前阶段须允许子树内全部类型（否则 `409 STAGE_NOT_ALLOW_TASK`） | pm / admin |
 | `chalkline_assign_task` | 指派负责人 | pm / 任务负责人 |
@@ -68,7 +72,7 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_update_product` | 修改产品基本信息：名称、描述、默认迭代/任务工作流、按任务类型的默认任务流，或归档；未传字段保持原值，产品 `key` 不可改 | 产品 `owner` / `admin` |
 | `chalkline_upsert_product_member` | 加入成员或调整产品角色（`owner` / `member` / `guest`） | 产品 `owner` / `admin` |
 | `chalkline_remove_product_member` | 移除成员，要求其未终结任务已转派 | 产品 `owner` / `admin` |
-
+**跟踪者（`watcher`）** 为访客权限：只读、不可写、不可审批（`review_step` / 审批入口返回 403）。
 权限列与 [model.md](model.md) 的对象级权限表一致，在服务端强制执行：越权写返回 `403`，访问未加入的产品返回 `404`；`get_next_action` 对无权执行的成员不返回该工具。
 
 **材料来源受迭代绑定约束**（不变量 22）：材料提交时 `provider=inline` 表示内容交给 Chalkline，由绑定的成果物 provider 决定落点（外部 provider 只回填摘要与链接）；`pr` 必须来自绑定的代码库；附件（`file` / `url`）不受限。来源与绑定冲突时 `submit_step` / `attach_artifact` 返回 `422 INVALID_ARTIFACT_REF`。

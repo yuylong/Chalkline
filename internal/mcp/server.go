@@ -104,6 +104,20 @@ func (a artifactArg) toInput() app.ArtifactInput {
 		ExternalID: a.ExternalID, Title: a.Title, Summary: a.Summary, Content: a.Content}
 }
 
+// memberAssignmentArg 是迭代/任务成员整组替换入参行。
+type memberAssignmentArg struct {
+	UserID string `json:"userId"`
+	Role   string `json:"role"`
+}
+
+func toMemberAssignments(in []memberAssignmentArg) []app.MemberAssignment {
+	out := make([]app.MemberAssignment, 0, len(in))
+	for _, m := range in {
+		out = append(out, app.MemberAssignment{UserID: m.UserID, Role: m.Role})
+	}
+	return out
+}
+
 // providerBindingArg 是迭代级 provider 绑定入参（成果物 / 流程记录 / 代码库）。
 type providerBindingArg struct {
 	Category     string `json:"category"` // artifact | process | code
@@ -464,31 +478,72 @@ func (d Deps) registerReadTools(s *mcp.Server) {
 		}
 		return nil, map[string]any{"items": out}, nil
 	})
+
+	mcp.AddTool[struct {
+		IterationID string `json:"iterationId"`
+	}, any](s, &mcp.Tool{
+		Name:        "chalkline_list_iteration_members",
+		Description: "迭代成员与角色（pm / dev / test / watcher——跟踪者为访客只读）。",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		IterationID string `json:"iterationId"`
+	}) (*mcp.CallToolResult, any, error) {
+		svc, actor, err := d.svc(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		out, err := svc.ListIterationMembers(ctx, actor, in.IterationID)
+		if err != nil {
+			return fail(err)
+		}
+		return nil, map[string]any{"items": out}, nil
+	})
+
+	mcp.AddTool[struct {
+		TaskID string `json:"taskId"`
+	}, any](s, &mcp.Tool{
+		Name:        "chalkline_list_task_members",
+		Description: "任务成员与角色（member / watcher——跟踪者为访客只读）。",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		TaskID string `json:"taskId"`
+	}) (*mcp.CallToolResult, any, error) {
+		svc, actor, err := d.svc(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		out, err := svc.ListTaskMembers(ctx, actor, in.TaskID)
+		if err != nil {
+			return fail(err)
+		}
+		return nil, map[string]any{"items": out}, nil
+	})
 }
 
 // ---- 写工具 ----
 
 func (d Deps) registerWriteTools(s *mcp.Server) {
 	mcp.AddTool[struct {
-		ProductID  string               `json:"productId"`
-		Name       string               `json:"name"`
-		Goal       string               `json:"goal,omitempty"`
-		StartsOn   string               `json:"startsOn"`
-		EndsOn     string               `json:"endsOn"`
-		WorkflowID string               `json:"workflowId,omitempty"`
-		Providers  []providerBindingArg `json:"providers"`
+		ProductID  string                `json:"productId"`
+		Name       string                `json:"name"`
+		Goal       string                `json:"goal,omitempty"`
+		StartsOn   string                `json:"startsOn"`
+		EndsOn     string                `json:"endsOn"`
+		WorkflowID string                `json:"workflowId,omitempty"`
+		Providers  []providerBindingArg  `json:"providers"`
+		Members    []memberAssignmentArg `json:"members,omitempty"`
 	}, any](s, &mcp.Tool{
 		Name: "chalkline_create_iteration",
 		Description: "建迭代（一条新生命周期），返回服务端分配的 <key>-IT<n> 编号并实例化生命周期工作流。" +
-			"必须携带 providers：成果物 provider 必选且唯一（inline/outline/git/svn），流程记录（redmine）可选，代码库（git/svn）可选可多个。",
+			"必须携带 providers：成果物 provider 必选且唯一（inline/outline/git/svn），流程记录（redmine）可选，代码库（git/svn）可选可多个。" +
+			"可选 members 指定迭代成员（pm / dev / test / watcher；watcher 为跟踪者只读），未指定 PM 时创建人自动补为 PM。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
-		ProductID  string               `json:"productId"`
-		Name       string               `json:"name"`
-		Goal       string               `json:"goal,omitempty"`
-		StartsOn   string               `json:"startsOn"`
-		EndsOn     string               `json:"endsOn"`
-		WorkflowID string               `json:"workflowId,omitempty"`
-		Providers  []providerBindingArg `json:"providers"`
+		ProductID  string                `json:"productId"`
+		Name       string                `json:"name"`
+		Goal       string                `json:"goal,omitempty"`
+		StartsOn   string                `json:"startsOn"`
+		EndsOn     string                `json:"endsOn"`
+		WorkflowID string                `json:"workflowId,omitempty"`
+		Providers  []providerBindingArg  `json:"providers"`
+		Members    []memberAssignmentArg `json:"members,omitempty"`
 	}) (*mcp.CallToolResult, any, error) {
 		svc, actor, err := d.svc(ctx)
 		if err != nil {
@@ -505,11 +560,55 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		out, err := svc.CreateIteration(ctx, actor, in.ProductID, app.CreateIterationInput{
 			Name: in.Name, Goal: in.Goal, StartsOn: starts, EndsOn: ends, WorkflowID: in.WorkflowID,
 			Providers: toProviderBindingInputs(in.Providers),
+			Members:   toMemberAssignments(in.Members),
 		})
 		if err != nil {
 			return fail(err)
 		}
 		return nil, out, nil
+	})
+
+	mcp.AddTool[struct {
+		IterationID string                `json:"iterationId"`
+		Members     []memberAssignmentArg `json:"members"`
+	}, any](s, &mcp.Tool{
+		Name: "chalkline_set_iteration_members",
+		Description: "整组替换迭代成员：角色为 pm / dev / test / watcher（跟踪者，访客只读）；" +
+			"至少保留一位 PM，成员须已是产品成员。需产品 owner / pm / 迭代 PM / admin。",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		IterationID string                `json:"iterationId"`
+		Members     []memberAssignmentArg `json:"members"`
+	}) (*mcp.CallToolResult, any, error) {
+		svc, actor, err := d.svc(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		out, err := svc.SetIterationMembers(ctx, actor, in.IterationID, toMemberAssignments(in.Members))
+		if err != nil {
+			return fail(err)
+		}
+		return nil, map[string]any{"items": out}, nil
+	})
+
+	mcp.AddTool[struct {
+		TaskID  string                `json:"taskId"`
+		Members []memberAssignmentArg `json:"members"`
+	}, any](s, &mcp.Tool{
+		Name:        "chalkline_set_task_members",
+		Description: "整组替换任务成员：角色为 member（协作）/ watcher（跟踪者，访客只读）；成员须已是产品成员。需任务负责人 / 产品 owner / pm / 迭代 PM / admin。",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		TaskID  string                `json:"taskId"`
+		Members []memberAssignmentArg `json:"members"`
+	}) (*mcp.CallToolResult, any, error) {
+		svc, actor, err := d.svc(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		out, err := svc.SetTaskMembers(ctx, actor, in.TaskID, toMemberAssignments(in.Members))
+		if err != nil {
+			return fail(err)
+		}
+		return nil, map[string]any{"items": out}, nil
 	})
 
 	mcp.AddTool[struct {
@@ -1117,6 +1216,7 @@ type taskCreateArg struct {
 	Priority     string   `json:"priority,omitempty"`
 	AssigneeID   string   `json:"assigneeId,omitempty"`
 	ModuleIDs    []string `json:"moduleIds,omitempty"`
+	MemberIDs    []string `json:"memberIds,omitempty"`
 	WorkflowID   string   `json:"workflowId,omitempty"`
 	// Draft 建为草稿：任意阶段可建，不占编号、无工作流实例；
 	// 在允许节点经 chalkline_promote_task 转正。
@@ -1136,7 +1236,8 @@ func (a taskCreateArg) toInput() app.CreateTaskInput {
 		IterationID: a.IterationID, ParentTaskID: a.ParentTaskID,
 		Title: a.Title, Description: a.Description,
 		Kind: kind, Priority: priority, AssigneeID: a.AssigneeID,
-		ModuleIDs: a.ModuleIDs, WorkflowID: a.WorkflowID, Draft: a.Draft,
+		ModuleIDs: a.ModuleIDs, MemberIDs: a.MemberIDs,
+		WorkflowID: a.WorkflowID, Draft: a.Draft,
 	}
 }
 

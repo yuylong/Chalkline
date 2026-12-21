@@ -1219,6 +1219,12 @@ func (s *Service) ReviewStep(ctx context.Context, actor Actor, wtype workitem.Sc
 				return RoleRequired("guest 不可审批（不变量 16）")
 			}
 		}
+		// 跟踪者（任一层级为 watcher）只读、不可审批（与写权限判定同源）。
+		if watcher, err := s.isWatcherOfWorkItem(ctx, q, actor, wtype, workItemID); err != nil {
+			return err
+		} else if watcher {
+			return RoleRequired("跟踪者（访客）只读，不可审批")
+		}
 
 		d := workitem.ReviewDecision{
 			NodeID: nodeID, ReviewerID: actor.UserID, Decision: decision, Comment: comment,
@@ -1293,7 +1299,8 @@ func roleNames(roles []identity.Role) []string {
 	return out
 }
 
-// stepPermission 统一节点写权限：任务=负责人/owner/pm/admin；迭代=成员+pm/owner/admin。
+// stepPermission 统一节点写权限：任务=负责人/成员/owner/pm/admin（跟踪者只读）；
+// 迭代=迭代成员+pm/owner/admin（跟踪者只读）。
 func (s *Service) stepPermission(ctx context.Context, q store.Querier, actor Actor, wtype workitem.Scope, workItemID string) (memberContext, string, error) {
 	switch wtype {
 	case workitem.ScopeTask:
@@ -1305,7 +1312,7 @@ func (s *Service) stepPermission(ctx context.Context, q store.Querier, actor Act
 		if err != nil {
 			return memberContext{}, "", err
 		}
-		if err := canWorkTask(mc, actor, t.AssigneeID); err != nil {
+		if err := s.canWorkTaskIn(ctx, q, actor, mc, t); err != nil {
 			return memberContext{}, "", err
 		}
 		return mc, t.AssigneeID, nil
@@ -1318,7 +1325,7 @@ func (s *Service) stepPermission(ctx context.Context, q store.Querier, actor Act
 		if err != nil {
 			return memberContext{}, "", err
 		}
-		if err := canCreateInProduct(mc, actor); err != nil {
+		if err := s.canWorkIterationIn(ctx, q, actor, mc, workItemID); err != nil {
 			return memberContext{}, "", err
 		}
 		return mc, "", nil
@@ -1553,7 +1560,7 @@ func (s *Service) GetNextAction(ctx context.Context, actor Actor, wtype workitem
 	return report, nil
 }
 
-// canOperateWorkItem 判定 actor 能否推进该工作项（用于 next_action 过滤）。
+// canOperateWorkItem 判定 actor 能否推进该工作项（用于 next_action 过滤；跟踪者只读不可推进）。
 func (s *Service) canOperateWorkItem(ctx context.Context, q store.Querier, actor Actor, mc memberContext, wtype workitem.Scope, workItemID string) bool {
 	switch wtype {
 	case workitem.ScopeTask:
@@ -1561,9 +1568,9 @@ func (s *Service) canOperateWorkItem(ctx context.Context, q store.Querier, actor
 		if err != nil {
 			return false
 		}
-		return canWorkTask(mc, actor, t.AssigneeID) == nil
+		return s.canWorkTaskIn(ctx, q, actor, mc, t) == nil
 	case workitem.ScopeIteration:
-		return canCreateInProduct(mc, actor) == nil
+		return s.canWorkIterationIn(ctx, q, actor, mc, workItemID) == nil
 	}
 	return false
 }

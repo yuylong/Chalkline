@@ -67,6 +67,12 @@ type API interface {
 	SetIterationProviders(ctx context.Context, actor Actor, iterationID string, inputs []IterationProviderInput) (IterationProvidersView, error)
 	// SetIterationProviderCredential 轮换写权限凭据（不受绑定冻结限制）。
 	SetIterationProviderCredential(ctx context.Context, actor Actor, iterationID, providerID string, in ProviderCredentialInput) (IterationProvidersView, error)
+	// 迭代成员：pm / dev / test / watcher（访客只读）。
+	ListIterationMembers(ctx context.Context, actor Actor, iterationID string) ([]IterationMemberView, error)
+	SetIterationMembers(ctx context.Context, actor Actor, iterationID string, assignments []MemberAssignment) ([]IterationMemberView, error)
+	// 任务成员：member / watcher（访客只读）。
+	ListTaskMembers(ctx context.Context, actor Actor, taskID string) ([]TaskMemberView, error)
+	SetTaskMembers(ctx context.Context, actor Actor, taskID string, assignments []MemberAssignment) ([]TaskMemberView, error)
 	// 个人「当前迭代」偏好：首页直接展示该迭代看板。
 	GetCurrentIteration(ctx context.Context, actor Actor) (CurrentIterationView, error)
 	SetCurrentIteration(ctx context.Context, actor Actor, iterationID string) (IterationDetail, error)

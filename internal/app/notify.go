@@ -30,21 +30,25 @@ type notifyAudience struct {
 	Admins bool
 	// IterationAssignees 迭代内全部任务的负责人（迭代收尾时通知参与者）。
 	IterationAssignees bool
+	// Members 工作项的参与成员：任务 = 任务成员（含跟踪者）+ 所属迭代全部成员（含 PM、跟踪者）；
+	// 迭代 = 迭代全部成员（PM / dev / test / 跟踪者）。所有进展流转都发给全部相关成员。
+	Members bool
 }
 
 // notifyAudiences 是事件 → 相关用户映射（与 notify 包可发邮件的事件集合一致）。
+// 每个事件都会通知工作项相关的全部成员（迭代成员与任务成员，含跟踪者）。
 var notifyAudiences = map[string]notifyAudience{
-	"node.ready":            {Responsible: true},
-	"node.passed":           {Responsible: true, Owners: true},
-	"node.rejected":         {Responsible: true, Owners: true},
-	"gate.pending":          {Responsible: true, Reviewers: true},
-	"gate.overdue":          {Responsible: true, Reviewers: true},
-	"gate.escalated":        {Responsible: true, Reviewers: true, Owners: true, Admins: true},
-	"task.assigned":         {Responsible: true},
-	"task.cancel_requested": {Responsible: true, Owners: true},
-	"task.cancelled":        {Responsible: true, Owners: true},
-	"task.cancel_rejected":  {Responsible: true},
-	"iteration.closed":      {Responsible: true, Owners: true, IterationAssignees: true},
+	"node.ready":            {Responsible: true, Members: true},
+	"node.passed":           {Responsible: true, Owners: true, Members: true},
+	"node.rejected":         {Responsible: true, Owners: true, Members: true},
+	"gate.pending":          {Responsible: true, Reviewers: true, Members: true},
+	"gate.overdue":          {Responsible: true, Reviewers: true, Members: true},
+	"gate.escalated":        {Responsible: true, Reviewers: true, Owners: true, Admins: true, Members: true},
+	"task.assigned":         {Responsible: true, Members: true},
+	"task.cancel_requested": {Responsible: true, Owners: true, Members: true},
+	"task.cancelled":        {Responsible: true, Owners: true, Members: true},
+	"task.cancel_rejected":  {Responsible: true, Members: true},
+	"iteration.closed":      {Responsible: true, Owners: true, IterationAssignees: true, Members: true},
 }
 
 // NotifyRecipients 按事件解析邮件收件人邮箱；空结果表示没有相关用户。
@@ -69,6 +73,13 @@ func (s *Service) NotifyRecipients(ctx context.Context, ev store.OutboxRow) ([]s
 	var ids []string
 	if aud.Responsible {
 		list, err := s.notifyResponsibleIDs(ctx, q, wtype, ev)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, list...)
+	}
+	if aud.Members {
+		list, err := s.notifyMemberIDs(ctx, q, wtype, ev.SubjectID)
 		if err != nil {
 			return nil, err
 		}
@@ -361,6 +372,40 @@ func (s *Service) notifyReviewerIDs(ctx context.Context, q store.Querier,
 		out = append(out, c.UserID)
 	}
 	return out, nil
+}
+
+// notifyMemberIDs 解析工作项的相关成员：
+//   - 迭代：迭代全部成员（PM / dev / test / 跟踪者）；
+//   - 任务：任务成员（含跟踪者）+ 所属迭代全部成员（含 PM）。
+//
+// 这样节点流转与进展邮件能覆盖迭代内的 PM、开发、测试、跟踪者与任务责任人。
+func (s *Service) notifyMemberIDs(ctx context.Context, q store.Querier,
+	wtype workitem.Scope, workItemID string) ([]string, error) {
+	switch wtype {
+	case workitem.ScopeIteration:
+		return store.ListIterationMemberUserIDs(ctx, q, workItemID, nil)
+	case workitem.ScopeTask:
+		t, err := store.TaskByID(ctx, q, workItemID)
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				return nil, nil
+			}
+			return nil, err
+		}
+		var ids []string
+		taskMembers, err := store.ListTaskMemberUserIDs(ctx, q, workItemID, nil)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, taskMembers...)
+		iterMembers, err := store.ListIterationMemberUserIDs(ctx, q, t.IterationID, nil)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, iterMembers...)
+		return ids, nil
+	}
+	return nil, nil
 }
 
 // payloadString 读 outbox 载荷里的字符串字段（JSON 解出为 string）。

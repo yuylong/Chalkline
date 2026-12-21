@@ -42,6 +42,7 @@ import {
   userLabel,
 } from '../../shared/status'
 import { BlockerList, DetailError, PageLoading, moduleTreeData } from '../../shared/ui'
+import { TASK_MEMBER_ROLE_OPTIONS, MembersCard } from '../../shared/members'
 import type {
   ArtifactRef,
   Blocker,
@@ -109,8 +110,17 @@ export default function TaskDetailPage() {
   })
   const myId = whoamiQuery.data?.user.id ?? ''
   const isAdmin = whoamiQuery.data?.user.roles.includes('admin') ?? false
+  const myRoles = whoamiQuery.data?.user.roles ?? []
   const myProductRole =
     (membersQuery.data?.items ?? []).find((m) => m.userId === myId)?.role ?? ''
+  const myProductMembers = membersQuery.data?.items ?? []
+  // 任务成员管理权限（前端只做展示开关，后端仍强制校验）：
+  // 任务负责人、产品 owner、产品成员+pm、admin（迭代 PM 成员亦可在后端放行）。
+  const canManageTaskMembers =
+    isAdmin ||
+    (taskQuery.data?.assigneeId != null && taskQuery.data.assigneeId === myId) ||
+    myProductRole === 'owner' ||
+    (myProductRole === 'member' && myRoles.includes('pm'))
   const memberOptions = (membersQuery.data?.items ?? []).map((m) => ({
     value: m.userId,
     label: userLabel(m),
@@ -692,6 +702,17 @@ export default function TaskDetailPage() {
           />
         </Card>
       )}
+
+      <MembersCard
+        title={`任务成员（${(t.members ?? []).length}）`}
+        endpoint={`/tasks/${id}/members`}
+        members={t.members ?? []}
+        productMembers={myProductMembers}
+        roleOptions={TASK_MEMBER_ROLE_OPTIONS}
+        canManage={canManageTaskMembers}
+        onChanged={invalidate}
+        extraNote="任务成员可协作推进任务；跟踪者为访客权限（只读、不可审批）。所有成员、负责人、迭代 PM 与产品 owner 都会收到任务进展邮件。"
+      />
 
       <Card
         title={

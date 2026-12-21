@@ -16,6 +16,22 @@ type createIterationReq struct {
 	EndsOn     string                 `json:"endsOn"`
 	WorkflowID string                 `json:"workflowId"`
 	Providers  []providerBindingInput `json:"providers"`
+	// Members 迭代成员分配（pm / dev / test / watcher）；不传 PM 时创建人自动补为 PM。
+	Members []memberAssignmentReq `json:"members"`
+}
+
+// memberAssignmentReq 是成员整组替换的入参行（userId + role）。
+type memberAssignmentReq struct {
+	UserID string `json:"userId"`
+	Role   string `json:"role"`
+}
+
+func toMemberAssignments(in []memberAssignmentReq) []app.MemberAssignment {
+	out := make([]app.MemberAssignment, 0, len(in))
+	for _, m := range in {
+		out = append(out, app.MemberAssignment{UserID: m.UserID, Role: m.Role})
+	}
+	return out
 }
 
 // providerBindingInput 是迭代级 provider 绑定入参（连接信息随迭代固化）。
@@ -68,6 +84,7 @@ func (h *handlers) createIteration(w http.ResponseWriter, r *http.Request) {
 	view, err := h.svc().CreateIteration(r.Context(), actor, pathParam(r, "pid"), app.CreateIterationInput{
 		Name: req.Name, Goal: req.Goal, StartsOn: starts, EndsOn: ends, WorkflowID: req.WorkflowID,
 		Providers: toProviderInputs(req.Providers),
+		Members:   toMemberAssignments(req.Members),
 	})
 	if err != nil {
 		writeAppError(w, err)
@@ -289,6 +306,7 @@ type createTaskReq struct {
 	Priority     string   `json:"priority"`
 	AssigneeID   string   `json:"assigneeId"`
 	ModuleIDs    []string `json:"moduleIds"`
+	MemberIDs    []string `json:"memberIds"`
 	WorkflowID   string   `json:"workflowId"`
 	ParentTaskID string   `json:"parentTaskId"`
 	// Draft 建为草稿：任意阶段可建，转正时才取号与实例化。
@@ -314,8 +332,85 @@ func toTaskInput(req createTaskReq, iterationID string) (app.CreateTaskInput, er
 		IterationID: iterationID, ParentTaskID: req.ParentTaskID,
 		Title: req.Title, Description: req.Description,
 		Kind: kind, Priority: priority, AssigneeID: req.AssigneeID,
-		ModuleIDs: req.ModuleIDs, WorkflowID: req.WorkflowID, Draft: req.Draft,
+		ModuleIDs: req.ModuleIDs, MemberIDs: req.MemberIDs,
+		WorkflowID: req.WorkflowID, Draft: req.Draft,
 	}, nil
+}
+
+// listIterationMembers 列迭代成员（产品成员或 admin）。
+func (h *handlers) listIterationMembers(w http.ResponseWriter, r *http.Request) {
+	actor, err := h.actor(r)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	items, err := h.svc().ListIterationMembers(r.Context(), actor, pathParam(r, "id"))
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+type setMembersReq struct {
+	Members []memberAssignmentReq `json:"members"`
+}
+
+// setIterationMembers 整组替换迭代成员（pm / dev / test / watcher；至少保留一位 PM）。
+func (h *handlers) setIterationMembers(w http.ResponseWriter, r *http.Request) {
+	actor, err := h.actor(r)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	var req setMembersReq
+	if err := decode(r, &req); err != nil {
+		writeAppError(w, err)
+		return
+	}
+	items, err := h.svc().SetIterationMembers(r.Context(), actor, pathParam(r, "id"),
+		toMemberAssignments(req.Members))
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// listTaskMembers 列任务成员（产品成员或 admin）。
+func (h *handlers) listTaskMembers(w http.ResponseWriter, r *http.Request) {
+	actor, err := h.actor(r)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	items, err := h.svc().ListTaskMembers(r.Context(), actor, pathParam(r, "id"))
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// setTaskMembers 整组替换任务成员（member / watcher；watcher 为跟踪者只读）。
+func (h *handlers) setTaskMembers(w http.ResponseWriter, r *http.Request) {
+	actor, err := h.actor(r)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	var req setMembersReq
+	if err := decode(r, &req); err != nil {
+		writeAppError(w, err)
+		return
+	}
+	items, err := h.svc().SetTaskMembers(r.Context(), actor, pathParam(r, "id"),
+		toMemberAssignments(req.Members))
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 // createTask 建任务（挂在迭代下；parentTaskId 非空即拆解）。

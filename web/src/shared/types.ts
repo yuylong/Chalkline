@@ -242,6 +242,33 @@ export interface IterationDetail extends IterationView {
   openTasks: number
   workflowName: string
   providers: IterationProvidersView
+  members: IterationMemberView[]
+}
+
+/** 迭代成员（pm / dev / test / watcher）。 */
+export interface IterationMemberView {
+  userId: string
+  username: string
+  displayName: string
+  role: string
+  createdBy?: string
+  createdAt: string
+}
+
+/** 任务成员（member / watcher）。 */
+export interface TaskMemberView {
+  userId: string
+  username: string
+  displayName: string
+  role: string
+  createdBy?: string
+  createdAt: string
+}
+
+/** 成员整组替换入参行。 */
+export interface MemberAssignment {
+  userId: string
+  role: string
 }
 
 /** 个人「当前迭代」：登录后首页直接展示该迭代看板；未设置为 null。 */
@@ -296,6 +323,7 @@ export interface TaskModuleView {
 export interface TaskDetail extends TaskView {
   children: TaskView[]
   modules: ModuleView[]
+  members: TaskMemberView[]
   workflow?: InstanceView
   /** 最近一条中止请求（正式任务；无则空）。 */
   cancelRequest?: CancelRequestView
@@ -766,6 +794,8 @@ export interface CreateTaskInput {
   priority?: string
   assigneeId?: string
   moduleIds?: string[]
+  /** 任务成员（初始记 member 角色）；跟踪者由任务成员设置单独指定。 */
+  memberIds?: string[]
   workflowId?: string
   parentTaskId?: string
   /** 建为草稿：任意阶段可建，转正时才取号与实例化。 */

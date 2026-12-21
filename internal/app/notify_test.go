@@ -16,17 +16,17 @@ func TestNotifyAudiences(t *testing.T) {
 		event string
 		want  notifyAudience
 	}{
-		{"node.ready", notifyAudience{Responsible: true}},
-		{"node.passed", notifyAudience{Responsible: true, Owners: true}},
-		{"node.rejected", notifyAudience{Responsible: true, Owners: true}},
-		{"gate.pending", notifyAudience{Responsible: true, Reviewers: true}},
-		{"gate.overdue", notifyAudience{Responsible: true, Reviewers: true}},
-		{"gate.escalated", notifyAudience{Responsible: true, Reviewers: true, Owners: true, Admins: true}},
-		{"task.assigned", notifyAudience{Responsible: true}},
-		{"task.cancel_requested", notifyAudience{Responsible: true, Owners: true}},
-		{"task.cancelled", notifyAudience{Responsible: true, Owners: true}},
-		{"task.cancel_rejected", notifyAudience{Responsible: true}},
-		{"iteration.closed", notifyAudience{Responsible: true, Owners: true, IterationAssignees: true}},
+		{"node.ready", notifyAudience{Responsible: true, Members: true}},
+		{"node.passed", notifyAudience{Responsible: true, Owners: true, Members: true}},
+		{"node.rejected", notifyAudience{Responsible: true, Owners: true, Members: true}},
+		{"gate.pending", notifyAudience{Responsible: true, Reviewers: true, Members: true}},
+		{"gate.overdue", notifyAudience{Responsible: true, Reviewers: true, Members: true}},
+		{"gate.escalated", notifyAudience{Responsible: true, Reviewers: true, Owners: true, Admins: true, Members: true}},
+		{"task.assigned", notifyAudience{Responsible: true, Members: true}},
+		{"task.cancel_requested", notifyAudience{Responsible: true, Owners: true, Members: true}},
+		{"task.cancelled", notifyAudience{Responsible: true, Owners: true, Members: true}},
+		{"task.cancel_rejected", notifyAudience{Responsible: true, Members: true}},
+		{"iteration.closed", notifyAudience{Responsible: true, Owners: true, IterationAssignees: true, Members: true}},
 	}
 	if got := len(notifyAudiences); got != len(cases) {
 		t.Fatalf("邮件事件数应为 %d，实际 %d", len(cases), got)

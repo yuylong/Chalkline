@@ -22,7 +22,11 @@ REST（M1）：
 | `GET /api/v1/products/{pid}/iterations` | 迭代列表，可按状态过滤 | 该产品成员 |
 | `POST /api/v1/products/{pid}/iterations` | 建迭代（实例化工作流 + 写入 provider 绑定） | `pm` / `admin` |
 | `GET /api/v1/iterations/{id}` | 迭代详情 + 当前阶段进度 + provider 绑定 | 该产品成员 |
-| `PATCH /api/v1/iterations/{id}` | 改迭代基本信息（名称、目标/简介、计划日期）；编号与生命周期模板不可改 | 产品成员持 `pm` / `admin` |
+| `PATCH /api/v1/iterations/{id}` | 改迭代基本信息（名称、目标/简介、计划日期）；编号与生命周期模板不可改 | 迭代 PM 成员 / 产品成员持 `pm` / 产品 owner / `admin`（跟踪者只读） |
+| `GET /api/v1/iterations/{id}/members` | 迭代成员与角色（`pm` / `dev` / `test` / `watcher` 跟踪者只读） | 该产品成员 |
+| `PUT /api/v1/iterations/{id}/members` | 整组替换迭代成员（至少保留一位 PM；成员须是产品成员） | 迭代 PM / 产品 owner / 产品成员持 `pm` / `admin` |
+| `GET /api/v1/tasks/{id}/members` | 任务成员与角色（`member` / `watcher` 跟踪者只读） | 该产品成员 |
+| `PUT /api/v1/tasks/{id}/members` | 整组替换任务成员（成员须是产品成员） | 任务负责人 / 迭代 PM / 产品 owner / 产品成员持 `pm` / `admin` |
 | `GET /api/v1/iterations/{id}/providers` | 迭代 provider 绑定与冻结状态 | 该产品成员 |
 | `PUT /api/v1/iterations/{id}/providers` | 整组替换绑定（结构配置；已提交成果物后 `409 PROVIDERS_LOCKED`） | 产品成员持 `pm` / owner / `admin` |
 | `PUT /api/v1/iterations/{id}/providers/{providerId}/credential` | 轮换写权限凭据（加密落库、永不回显；不受冻结限制） | 产品成员持 `pm` / owner / `admin` |
@@ -51,6 +55,7 @@ MCP：`create_iteration`（含 `providers`）/ `update_iteration` / `create_task
 - **任务状态**：不存独立 `status` 字段做真相；读时由 workflow 实例的终态节点投影（`done` / `cancelled`，含实例级中止），未到终态为 `open`；草稿为 `draft`（`is_draft` 投影）。
 - **删任务**：草稿可删（整棵草稿子树随 `parent_id` 外键级联，无实例无历史负担，审计 `task.delete`）；正式任务一律 409 `TASK_NOT_DELETABLE`（历史保留，不变量 24），终止走中止流程。
 - **移除迭代（收口）**：迭代进入终态前，其下未终结任务必须显式转移或取消（不变量 10，由 workflow 迭代收口节点 `require_iteration_tasks_done` 拦截）。
+- **迭代/任务成员**：`PUT /iterations/{id}/members`（`pm` / `dev` / `test` / `watcher`）与 `PUT /tasks/{id}/members`（`member` / `watcher`）整组替换；成员必须先是产品成员（`validateMemberProduct`）；迭代至少保留一位 `pm`（`EnsureIterationPMRetained`），创建迭代未指定 PM 时 `EnsureIterationPMMember` 自动补创建人；`watcher` 为访客权限：`canWorkTaskIn` / `canWorkIterationIn` / `canManageIteration` / `canCreateTaskInIteration` / `ReviewStep` / `ReviewTaskCancel` 均对跟踪者返回 403；任务成员与迭代成员（非跟踪者）可协作推进任务，迭代成员（非跟踪者）可推进迭代与建顶层任务。审计 `iteration.members.set` / `task.members.set`。
 - **当前迭代（个人偏好）**：每人至多一条「当前迭代」，登录后控制台首页直接渲染该迭代看板，省去「产品 → 迭代」逐级点击。设置时校验对该迭代所属产品可见（非成员 404）且迭代非终态；取消幂等。迭代被删除时随外键级联清理；若已失去可见性（成员被移除），读接口按「未设置」返回而不报错。
 
 ## 数据
@@ -60,6 +65,8 @@ M1 新建迁移：
 - `iterations`：`id` / `product_id` / `name` / `goal` / `number`（`CHK-IT<n>`）/ `starts_on` / `ends_on` / `status` / `workflow_instance_id` / 时间戳；`(product_id, number)` 唯一；名称 / 目标 / 计划日期可改，编号与 `workflow_id`（生命周期模板）创建时固化。
 - `tasks`：`id` / `product_id` / `iteration_id` / `number`（多级）/ `parent_id` / `title` / `description` / `kind` / `assignee_id` / `priority` / `workflow_instance_id` / `is_draft`（0023）/ 时间戳；编号不可变（草稿以 `draft:<id>` 占位，转正时改写为正式编号）。
 - `task_cancel_requests`（0023）：`task_id` / `reason` / `requested_by` / `status`（`pending` / `approved` / `rejected`）/ `decided_by` / `comment` / `decided_at` / `created_at`；中止请求与审批留痕。
+- `iteration_members`（0037）：`iteration_id` + `user_id` 联合主键 / `role`（`pm` / `dev` / `test` / `watcher`）/ `created_by` / `created_at`；成员须先是产品成员（产品隔离唯一依据）；至少保留一位 `pm`。
+- `task_members`（0037）：`task_id` + `user_id` 联合主键 / `role`（`member` / `watcher`）/ `created_by` / `created_at`；成员须先是产品成员。
 - `workflow_instances.cancelled_at`（0023）：实例级中止时间（NULL = 未中止），由引擎 `Cancel` 置位、app 层写回。
 - `task_modules`：`task_id` + `module_id` 联合主键；模块必须与任务同产品（不变量 2）。
 - `user_current_iterations`（0010）：`user_id` 主键（每人一条）/ `iteration_id`（外键级联删除）/ `updated_at`。
@@ -79,6 +86,7 @@ M1 新建迁移：
 - 任务深度 ≤ 3（不变量 1）；模块深度 ≤ 5 归 catalog。
 - 任务进入终态前全部子任务 `done`（不变量 9，由 workflow `require_children_done` 拦截，本模块提供子任务终结状态查询）。
 - 迭代收口前未终结任务须转移/取消；终态后不可回退（不变量 10 / 11）。
+- 迭代成员与任务成员须先是产品成员；迭代至少保留一位 `pm` 角色；`watcher`（跟踪者）为访客权限，只读、不可写、不可审批（跟踪者只读由 `canWorkTaskIn` / `canWorkIterationIn` / 审批入口统一拦截）。
 - 同产品可多 `active` 迭代并行（不变量 12）。
 
 ## 验收标准
