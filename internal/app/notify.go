@@ -9,6 +9,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/yuylong/Chalkline/internal/domain/identity"
 	"github.com/yuylong/Chalkline/internal/domain/product"
@@ -35,15 +36,15 @@ type notifyAudience struct {
 var notifyAudiences = map[string]notifyAudience{
 	"node.ready":            {Responsible: true},
 	"node.passed":           {Responsible: true, Owners: true},
-	"node.rejected":          {Responsible: true, Owners: true},
-	"gate.pending":           {Responsible: true, Reviewers: true},
-	"gate.overdue":           {Responsible: true, Reviewers: true},
-	"gate.escalated":         {Responsible: true, Reviewers: true, Owners: true, Admins: true},
-	"task.assigned":          {Responsible: true},
-	"task.cancel_requested":  {Responsible: true, Owners: true},
-	"task.cancelled":         {Responsible: true, Owners: true},
-	"task.cancel_rejected":   {Responsible: true},
-	"iteration.closed":       {Responsible: true, Owners: true, IterationAssignees: true},
+	"node.rejected":         {Responsible: true, Owners: true},
+	"gate.pending":          {Responsible: true, Reviewers: true},
+	"gate.overdue":          {Responsible: true, Reviewers: true},
+	"gate.escalated":        {Responsible: true, Reviewers: true, Owners: true, Admins: true},
+	"task.assigned":         {Responsible: true},
+	"task.cancel_requested": {Responsible: true, Owners: true},
+	"task.cancelled":        {Responsible: true, Owners: true},
+	"task.cancel_rejected":  {Responsible: true},
+	"iteration.closed":      {Responsible: true, Owners: true, IterationAssignees: true},
 }
 
 // NotifyRecipients 按事件解析邮件收件人邮箱；空结果表示没有相关用户。
@@ -107,20 +108,31 @@ func (s *Service) NotifyRecipients(ctx context.Context, ev store.OutboxRow) ([]s
 
 // EmailData 是一封事件邮件的动态信息（app 层解析形态；notify 包有同名字段集，
 // server 组装层做转换——依赖倒置：app 不 import integration）。
-// 字段以显示名为主；内部 ID 由 notify 模板拼进括号展示。
+// 字段以显示名与业务编号为主；内部 ID 不用于展示（链接路径仍需内部 ID）。
 type EmailData struct {
 	ProductName     string
+	ProductKey      string // 产品编号前缀（如 CHK），括号内展示
 	ProductID       string
 	WorkItemTitle   string // 任务标题 / 迭代名
 	WorkItemNumber  string // CHK-12 / CHK-IT3
 	WorkItemType    string // task | iteration
 	WorkItemID      string
+	WorkItemSummary string // 任务描述 / 迭代目标（摘要原文；模板做三行预览）
 	NodeName        string
 	NodeID          string
 	ActorName       string // 评审人 / 被指派人显示名
+	ActorUsername   string // 评审人 / 被指派人登录名（括号内展示）
 	ActorID         string
 	OverdueHours    float64 // gate.overdue / gate.escalated 的超期时长
 	IterationStatus string  // iteration.closed 的收尾状态
+	Artifacts       []EmailArtifactSummary
+}
+
+// EmailArtifactSummary 是节点当前材料的摘要信息（邮件正文展示用）。
+type EmailArtifactSummary struct {
+	Title   string
+	Kind    string // 材料类型展示名
+	Summary string // 摘要原文（为空时已回退正文）
 }
 
 // NotifyEmailData 按事件解析邮件动态信息（产品名、工作项标题、节点名、
@@ -138,7 +150,7 @@ func (s *Service) NotifyEmailData(ctx context.Context, ev store.OutboxRow) (Emai
 	}
 	d := EmailData{ProductID: productID, WorkItemType: ev.SubjectType, WorkItemID: ev.SubjectID}
 	if p, err := store.ProductByID(ctx, q, productID); err == nil {
-		d.ProductName = p.Name
+		d.ProductName, d.ProductKey = p.Name, p.Key
 	}
 	switch wtype {
 	case workitem.ScopeTask:
@@ -147,17 +159,20 @@ func (s *Service) NotifyEmailData(ctx context.Context, ev store.OutboxRow) (Emai
 			return EmailData{}, false
 		}
 		d.WorkItemTitle, d.WorkItemNumber = t.Title, t.Number
+		d.WorkItemSummary = t.Description
 	case workitem.ScopeIteration:
 		it, err := store.IterationByID(ctx, q, ev.SubjectID)
 		if err != nil {
 			return EmailData{}, false
 		}
 		d.WorkItemTitle, d.WorkItemNumber = it.Name, it.Number
+		d.WorkItemSummary = it.Goal
 		d.IterationStatus = payloadString(ev.Payload, "status")
 	}
 	if nodeID := payloadString(ev.Payload, "node"); nodeID != "" {
 		d.NodeID = nodeID
 		d.NodeName = s.nodeNameOfSubject(ctx, q, wtype, ev.SubjectID, nodeID)
+		d.Artifacts = s.notifyNodeArtifacts(ctx, q, wtype, ev.SubjectID, nodeID)
 	}
 	actorID := payloadString(ev.Payload, "reviewer")
 	if ev.EventType == "task.assigned" {
@@ -166,7 +181,7 @@ func (s *Service) NotifyEmailData(ctx context.Context, ev store.OutboxRow) (Emai
 	if actorID != "" {
 		d.ActorID = actorID
 		if u, err := store.UserByID(ctx, q, actorID); err == nil {
-			d.ActorName = u.DisplayName
+			d.ActorName, d.ActorUsername = u.DisplayName, u.Username
 		}
 	}
 	if hours, ok := payloadFloat(ev.Payload, "hours_overdue"); ok {
@@ -175,21 +190,106 @@ func (s *Service) NotifyEmailData(ctx context.Context, ev store.OutboxRow) (Emai
 	return d, true
 }
 
-// nodeNameOfSubject 解析事件主体当前实例里某节点的显示名（缺失退化为节点 id）。
+// nodeNameOfSubject 解析事件主体当前实例里某节点的显示名；解析不到时返回空串
+// （不向收件人展示内部节点 ID，由模板退化为「当前节点」）。
 func (s *Service) nodeNameOfSubject(ctx context.Context, q store.Querier,
 	wtype workitem.Scope, workItemID, nodeID string) string {
 	row, err := store.InstanceByWorkItem(ctx, q, wtype, workItemID)
 	if err != nil {
-		return nodeID
+		return ""
 	}
 	def, err := workflow.ParseJSON(row.DefinitionJSON)
 	if err != nil {
-		return nodeID
+		return ""
 	}
-	if n, ok := def.Node(nodeID); ok && n.Name != "" {
+	if n, ok := def.Node(nodeID); ok && strings.TrimSpace(n.Name) != "" {
 		return n.Name
 	}
-	return nodeID
+	return ""
+}
+
+// notifyNodeArtifacts 收集节点当前材料的摘要（节点进展与门禁类事件）。
+// 节点被驳回后当前材料已归档到最近一轮历史，故当前为空时回退最近一轮归档材料。
+func (s *Service) notifyNodeArtifacts(ctx context.Context, q store.Querier,
+	wtype workitem.Scope, workItemID, nodeID string) []EmailArtifactSummary {
+	inst, err := store.InstanceByWorkItem(ctx, q, wtype, workItemID)
+	if err != nil {
+		return nil
+	}
+	var refs []workitem.ArtifactRef
+	rows, err := store.ListArtifacts(ctx, q, inst.ID)
+	if err == nil {
+		for _, r := range rows {
+			if r.Ref.NodeID == nodeID {
+				refs = append(refs, r.Ref)
+			}
+		}
+	}
+	if len(refs) == 0 {
+		versions, err := store.ListArtifactVersions(ctx, q, inst.ID)
+		if err == nil {
+			refs = latestArchivedNodeRefs(versions, nodeID)
+		}
+	}
+	if len(refs) == 0 {
+		return nil
+	}
+	cat := workitem.BuiltinKindCatalog()
+	if loaded, err := s.kindCatalog(ctx, q); err == nil {
+		cat = loaded
+	}
+	out := make([]EmailArtifactSummary, 0, len(refs))
+	for _, ref := range refs {
+		kindLabel := string(ref.Kind)
+		if spec, ok := cat.Spec(ref.Kind); ok && spec.Label != "" {
+			kindLabel = spec.Label
+		}
+		title := strings.TrimSpace(ref.Title)
+		summary := strings.TrimSpace(ref.Summary)
+		if summary == "" {
+			summary = strings.TrimSpace(ref.Content)
+		}
+		if title == "" && summary == "" {
+			continue
+		}
+		out = append(out, EmailArtifactSummary{Title: title, Kind: kindLabel, Summary: summary})
+	}
+	return out
+}
+
+// latestArchivedNodeRefs 从归档版本里取节点最近一轮的材料引用（按评审轮次；旧数据按替换时间）。
+func latestArchivedNodeRefs(versions []store.ArtifactVersionRow, nodeID string) []workitem.ArtifactRef {
+	filtered := make([]store.ArtifactVersionRow, 0, len(versions))
+	for _, v := range versions {
+		if v.Ref.NodeID == nodeID {
+			filtered = append(filtered, v)
+		}
+	}
+	if len(filtered) == 0 {
+		return nil
+	}
+	refs := make([]workitem.ArtifactRef, 0, len(filtered))
+	maxRound := 0
+	for _, v := range filtered {
+		if v.RoundNo > maxRound {
+			maxRound = v.RoundNo
+		}
+	}
+	if maxRound > 0 {
+		for _, v := range filtered {
+			if v.RoundNo == maxRound {
+				refs = append(refs, v.Ref)
+			}
+		}
+		return refs
+	}
+	latest := filtered[0].ReplacedAt
+	for _, v := range filtered {
+		if v.ReplacedAt.Equal(latest) {
+			refs = append(refs, v.Ref)
+		}
+	}
+	return refs
 }
 
 // payloadFloat 读 outbox 载荷里的数值字段（JSON 解出为 float64）。

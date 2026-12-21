@@ -2,9 +2,10 @@ package notify
 
 // email.go：事件邮件的 HTML 模板与渲染（docs/domain/integrations.md「投递规则」）。
 // 每类邮件事件一个正文模板（evt_<event>），共用统一布局（frame_head / frame_foot）
-// 与事实表（facts）。发送前把动态信息填入模板：展示一律以显示信息为准，内部 ID
-// 放在括号里（如「设计评审」（node_review））；全部动态值经 html/template 自动
-// 转义。正文只含业务事实的展示形态，不携带材料内容。
+// 与事实表（facts）。发送前把动态信息填入模板：展示一律用显示名与业务编号
+// （产品括号内是 key 如 CHK，人员括号内是登录名），不展示内部 ID；全部动态值经
+// html/template 自动转义。正文附带操作对象的三行摘要（任务描述/迭代目标、
+// 节点材料摘要），超过三行以 ... 省略，不携带材料正文全文。
 // 关键对象（产品 / 工作项 / 节点）与正文底部主按钮渲染为控制台深层链接，收件人
 // 点一下就跳到对应页面；ConsoleURL 未配置时自动退化为纯文本（不留死链）。
 
@@ -20,22 +21,33 @@ import (
 )
 
 // EmailData 是一封事件邮件的动态信息（app 层按事件解析，server 组装层注入）。
-// 字段以显示名为主；内部 ID 由各 Ref 方法拼进括号。
+// 字段以显示名与业务编号为主；内部 ID 仅用于生成链接路径，不用于展示。
 type EmailData struct {
 	ProductName     string
+	ProductKey      string // 产品编号前缀（如 CHK），展示在括号内
 	ProductID       string
 	WorkItemTitle   string // 任务标题 / 迭代名
 	WorkItemNumber  string // CHK-12 / CHK-IT3
 	WorkItemType    string // task | iteration
 	WorkItemID      string
+	WorkItemSummary string // 任务描述 / 迭代目标（摘要原文，模板做三行预览）
 	NodeName        string
 	NodeID          string
 	ActorName       string // 评审人 / 被指派人显示名
+	ActorUsername   string // 评审人 / 被指派人登录名（括号内展示）
 	ActorID         string
 	OverdueHours    float64 // gate.overdue / gate.escalated 的超期时长
 	IterationStatus string  // iteration.closed 的收尾状态
+	Artifacts       []EmailArtifactSummary
 	// ConsoleURL 是控制台对外地址（CHALKLINE_CONSOLE_URL 或管理台保存值）；空 = 不生成链接。
 	ConsoleURL string
+}
+
+// EmailArtifactSummary 是邮件里展示的节点材料摘要项。
+type EmailArtifactSummary struct {
+	Title   string
+	Kind    string // 材料类型展示名
+	Summary string // 摘要原文（为空时 app 层已回退到正文）
 }
 
 // emailRef 是正文里的一处引用：Text 为展示串（模板负责转义），URL 为空则只展示文字。
@@ -81,16 +93,54 @@ func eventAccent(eventType string) string {
 	return emailAccentInfo
 }
 
-// withID 展示串 + 括号内内部 ID；显示名缺失退化为 ID，显示名即 ID 时不重复。
-func withID(display, id string) string {
+// withLabel 展示串 + 括号内业务编号/登录名；两者均缺时返回空串。
+// 内部 ID 不作为括号内容展示（收件人只关心业务编号与人员姓名）。
+func withLabel(display, label string) string {
+	display = strings.TrimSpace(display)
+	label = strings.TrimSpace(label)
 	switch {
 	case display == "":
-		return id
-	case id == "" || display == id:
+		return label
+	case label == "" || display == label:
 		return display
 	default:
-		return display + "（" + id + "）"
+		return display + "（" + label + "）"
 	}
+}
+
+// summaryPreviewRunesPerLine 是三行摘要预览的单行字符预算（600px 容器、13px 字体近似值）。
+const summaryPreviewRunesPerLine = 38
+
+// summaryPreview 把摘要规范为最多 3 行：折叠硬回车与多余空白（与控制台列表一致，
+// 避免硬回车白占行高），超过三行预算则截断并以 "..." 省略。
+func summaryPreview(raw string) string {
+	lines := strings.Split(raw, "\n")
+	parts := make([]string, 0, len(lines))
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		parts = append(parts, line)
+	}
+	text := strings.Join(strings.Fields(strings.Join(parts, " ")), " ")
+	if text == "" {
+		return ""
+	}
+	limit := summaryPreviewRunesPerLine * 3
+	r := []rune(text)
+	if len(r) <= limit {
+		return text
+	}
+	// 回退到最近的空格，避免截断在英文单词中间；找不到空格时直接按字符截断。
+	cut := r[:limit]
+	if idx := strings.LastIndex(string(cut), " "); idx > 0 {
+		trimmed := strings.TrimSpace(string(cut)[:idx])
+		if len([]rune(trimmed)) > 0 {
+			return trimmed + "..."
+		}
+	}
+	return strings.TrimSpace(string(cut)) + "..."
 }
 
 // TypeLabel 工作项类型中文名（默认任务）。
@@ -146,34 +196,51 @@ func (d EmailData) ProductURL() string {
 	return d.link("/products/" + url.PathEscape(d.ProductID))
 }
 
-// ProductRef 产品展示串：墨线平台（prd_1）。
+// ProductRef 产品展示串：墨线平台（CHK）。括号内为产品编号前缀（key），不用内部 ID。
 func (d EmailData) ProductRef() emailRef {
-	return emailRef{Text: withID(d.ProductName, d.ProductID), URL: d.ProductURL()}
+	return emailRef{Text: withLabel(d.ProductName, d.ProductKey), URL: d.ProductURL()}
 }
 
-// WorkItemRef 工作项展示串：任务 CHK-12「用户登录开发」（tsk_1）。
+// WorkItemRef 工作项展示串：任务 CHK-12「用户登录开发」。
 func (d EmailData) WorkItemRef() emailRef {
-	if d.WorkItemTitle == "" && d.WorkItemID == "" {
+	if d.WorkItemTitle == "" && d.WorkItemNumber == "" {
 		return emailRef{}
 	}
 	name := d.WorkItemTitle
 	if name != "" {
 		name = "「" + name + "」"
 	}
-	ref := withID(name, d.WorkItemID)
-	if d.WorkItemNumber != "" {
-		ref = d.WorkItemNumber + ref
+	ref := d.WorkItemNumber + name
+	if ref == "" {
+		ref = d.WorkItemTitle
 	}
-	return emailRef{Text: d.TypeLabel() + " " + ref, URL: d.WorkItemURL()}
+	return emailRef{Text: strings.TrimSpace(d.TypeLabel() + " " + ref), URL: d.WorkItemURL()}
 }
 
-// NodeRef 节点展示串：设计评审（node_review）。
+// NodeRef 节点展示串：设计评审。节点名无法解析时给「当前节点」，不暴露内部 ID。
 func (d EmailData) NodeRef() emailRef {
-	return emailRef{Text: withID(d.NodeName, d.NodeID), URL: d.NodeURL()}
+	name := strings.TrimSpace(d.NodeName)
+	if name == "" && d.NodeID != "" {
+		name = "当前节点"
+	}
+	return emailRef{Text: name, URL: d.NodeURL()}
 }
 
-// ActorRef 操作者展示串：张三（usr_1）。控制台没有成员详情页，故不加链接。
-func (d EmailData) ActorRef() emailRef { return emailRef{Text: withID(d.ActorName, d.ActorID)} }
+// ActorRef 操作者展示串：张三（zhangsan）。括号内为登录名，控制台无成员详情页故不加链接。
+func (d EmailData) ActorRef() emailRef {
+	return emailRef{Text: withLabel(d.ActorName, d.ActorUsername)}
+}
+
+// WorkItemSummaryPreview 工作项摘要（任务描述 / 迭代目标）三行预览。
+func (d EmailData) WorkItemSummaryPreview() string { return summaryPreview(d.WorkItemSummary) }
+
+// SummaryTitle 摘要块标题：迭代为「迭代目标摘要」，任务为「任务摘要」。
+func (d EmailData) SummaryTitle() string {
+	if d.WorkItemType == "iteration" {
+		return "迭代目标摘要"
+	}
+	return "任务摘要"
+}
 
 // OverdueRef 超期时长展示串（无数值时为空，模板据此省略）。
 func (d EmailData) OverdueRef() string {
@@ -189,6 +256,27 @@ func (d EmailData) StatusLabel() string {
 		return "已取消"
 	}
 	return "已收尾"
+}
+
+// artifactSummaryView 是模板里的一条材料摘要（三行预览 + 标题/类型）。
+type artifactSummaryView struct {
+	Title   string
+	Kind    string
+	Preview string
+}
+
+// ArtifactSummaries 返回节点材料摘要视图（正文渲染用；空摘要项省略）。
+func (d EmailData) ArtifactSummaries() []artifactSummaryView {
+	out := make([]artifactSummaryView, 0, len(d.Artifacts))
+	for _, a := range d.Artifacts {
+		preview := summaryPreview(a.Summary)
+		title := strings.TrimSpace(a.Title)
+		if preview == "" && title == "" {
+			continue
+		}
+		out = append(out, artifactSummaryView{Title: title, Kind: strings.TrimSpace(a.Kind), Preview: preview})
+	}
+	return out
 }
 
 // factRow 是事实表的一行（K/V 均为展示串，模板负责转义；V 可带控制台链接）。
@@ -261,6 +349,11 @@ type emailView struct {
 	Rows []factRow // 事实表行
 	CTA  emailCTA  // 正文底部主按钮（URL 为空则不渲染）
 
+	// 摘要预览（最多三行；空则不渲染对应块）。
+	SummaryTitle    string
+	WorkItemSummary string
+	Artifacts       []artifactSummaryView
+
 	// HomeURL 是控制台首页地址（页脚「登录控制台」链接；空则不渲染链接）。
 	HomeURL string
 }
@@ -317,10 +410,38 @@ const emailTemplateSrc = `
 {{end}}
 {{end}}
 
+{{define "overview"}}
+{{if .WorkItemSummary}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:12px;">
+<tr>
+<td style="padding:10px 14px;background-color:#f8fafc;border-left:3px solid #94a3b8;border-radius:4px;">
+<div style="margin:0 0 4px 0;font-size:12px;line-height:18px;color:#64748b;">{{.SummaryTitle}}</div>
+<div style="margin:0;font-size:13px;line-height:20px;color:#33383f;word-break:break-word;">{{.WorkItemSummary}}</div>
+</td>
+</tr>
+</table>
+{{end}}
+{{if .Artifacts}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:12px;">
+<tr>
+<td style="padding:10px 14px;background-color:#f8fafc;border-left:3px solid #94a3b8;border-radius:4px;">
+<div style="margin:0 0 6px 0;font-size:12px;line-height:18px;color:#64748b;">节点材料摘要</div>
+{{range $i, $a := .Artifacts}}
+{{if $i}}<div style="margin:10px 0 6px 0;border-top:1px solid #e2e8f0;"></div>{{end}}
+<div style="margin:0 0 2px 0;font-size:13px;line-height:20px;color:#1f2d3d;font-weight:bold;word-break:break-word;">{{if $a.Title}}{{$a.Title}}{{else}}未命名材料{{end}}{{if $a.Kind}} <span style="font-weight:normal;font-size:12px;color:#8a94a0;">· {{$a.Kind}}</span>{{end}}</div>
+{{if $a.Preview}}<div style="margin:0;font-size:13px;line-height:20px;color:#475569;word-break:break-word;">{{$a.Preview}}</div>{{end}}
+{{end}}
+</td>
+</tr>
+</table>
+{{end}}
+{{end}}
+
 {{define "evt_node_ready"}}
 {{template "frame_head" .}}
 <p>{{template "ref" .Data.WorkItemRef}} 的节点 {{template "ref" .Data.NodeRef}} 已就绪，现在可以开始推进。</p>
 {{template "facts" .Rows}}
+{{template "overview" .}}
 {{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
@@ -329,6 +450,7 @@ const emailTemplateSrc = `
 {{template "frame_head" .}}
 <p>{{template "ref" .Data.WorkItemRef}} 的节点 {{template "ref" .Data.NodeRef}} 已通过评审，可以继续下一步。</p>
 {{template "facts" .Rows}}
+{{template "overview" .}}
 {{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
@@ -337,6 +459,7 @@ const emailTemplateSrc = `
 {{template "frame_head" .}}
 <p>{{template "ref" .Data.WorkItemRef}} 的节点 {{template "ref" .Data.NodeRef}} 被驳回，请按评审意见修改后重新提交。</p>
 {{template "facts" .Rows}}
+{{template "overview" .}}
 {{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
@@ -345,6 +468,7 @@ const emailTemplateSrc = `
 {{template "frame_head" .}}
 <p>{{template "ref" .Data.WorkItemRef}} 的节点 {{template "ref" .Data.NodeRef}} 已提交评审，等待审批。请前往控制台查看材料并完成审批{{if .Data.ReviewQueueURL}}（也可在 <a href="{{.Data.ReviewQueueURL}}" style="color:#2563eb;text-decoration:none;">待我审批</a> 队列处理）{{end}}。</p>
 {{template "facts" .Rows}}
+{{template "overview" .}}
 {{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
@@ -353,6 +477,7 @@ const emailTemplateSrc = `
 {{template "frame_head" .}}
 <p>{{template "ref" .Data.WorkItemRef}} 的节点 {{template "ref" .Data.NodeRef}} 的评审已超过 SLA{{if .Data.OverdueRef}}（{{.Data.OverdueRef}}）{{end}}，请尽快处理{{if .Data.ReviewQueueURL}}（可在 <a href="{{.Data.ReviewQueueURL}}" style="color:#2563eb;text-decoration:none;">待我审批</a> 队列查看）{{end}}。</p>
 {{template "facts" .Rows}}
+{{template "overview" .}}
 {{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
@@ -361,6 +486,7 @@ const emailTemplateSrc = `
 {{template "frame_head" .}}
 <p>{{template "ref" .Data.WorkItemRef}} 的节点 {{template "ref" .Data.NodeRef}} 的评审超时已升级{{if .Data.OverdueRef}}（已等待{{.Data.OverdueRef}}）{{end}}，请产品 owner 与管理员及时跟进{{if .Data.ReviewQueueURL}}（可在 <a href="{{.Data.ReviewQueueURL}}" style="color:#2563eb;text-decoration:none;">待我审批</a> 队列查看）{{end}}。</p>
 {{template "facts" .Rows}}
+{{template "overview" .}}
 {{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
@@ -369,6 +495,7 @@ const emailTemplateSrc = `
 {{template "frame_head" .}}
 <p>{{template "ref" .Data.WorkItemRef}} 已指派{{if .Data.ActorRef.Text}}给 {{template "ref" .Data.ActorRef}}{{end}}，请及时开始。</p>
 {{template "facts" .Rows}}
+{{template "overview" .}}
 {{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
@@ -377,6 +504,7 @@ const emailTemplateSrc = `
 {{template "frame_head" .}}
 <p>{{template "ref" .Data.WorkItemRef}} 的负责人发起了中止请求，等待产品 owner / pm 审批。请前往控制台任务详情查看理由并裁决。</p>
 {{template "facts" .Rows}}
+{{template "overview" .}}
 {{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
@@ -385,6 +513,7 @@ const emailTemplateSrc = `
 {{template "frame_head" .}}
 <p>{{template "ref" .Data.WorkItemRef}} 已中止：审批通过，任务转为 cancelled 终态，历史与留痕完整保留。</p>
 {{template "facts" .Rows}}
+{{template "overview" .}}
 {{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
@@ -393,6 +522,7 @@ const emailTemplateSrc = `
 {{template "frame_head" .}}
 <p>{{template "ref" .Data.WorkItemRef}} 的中止请求被驳回，请查看驳回理由；如仍需终止可修正后重新发起。</p>
 {{template "facts" .Rows}}
+{{template "overview" .}}
 {{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
@@ -401,13 +531,14 @@ const emailTemplateSrc = `
 {{template "frame_head" .}}
 <p>{{template "ref" .Data.WorkItemRef}} {{.Data.StatusLabel}}，感谢本迭代的协作与投入。</p>
 {{template "facts" .Rows}}
+{{template "overview" .}}
 {{template "cta" .CTA}}
 {{template "frame_foot" .}}
 {{end}}
 
 {{define "evt_generic"}}
 {{template "frame_head" .}}
-<p>Chalkline 事件 <b>{{.EventType}}</b> 已发生，涉及对象：{{.SubjectType}} {{.SubjectID}}。</p>
+<p>Chalkline 事件 <b>{{.EventType}}</b> 已发生。</p>
 <p>对象可能已被删除或暂无法解析详情，请登录控制台查看。</p>
 {{template "cta" .CTA}}
 {{template "frame_foot" .}}
@@ -450,6 +581,9 @@ func renderEventEmail(ev store.OutboxRow, label string, d EmailData, hasData boo
 	if hasData {
 		view.Data = d
 		view.Rows = eventRows(ev.EventType, d)
+		view.SummaryTitle = d.SummaryTitle()
+		view.WorkItemSummary = d.WorkItemSummaryPreview()
+		view.Artifacts = d.ArtifactSummaries()
 	}
 	view.HomeURL = d.link("/")
 	view.CTA = d.ctaFor(ev.EventType)

@@ -179,7 +179,7 @@ func TestSMTPSendAgainstStub(t *testing.T) {
 	m := &SMTP{Host: "127.0.0.1", Port: l.Addr().(*net.TCPAddr).Port,
 		From: "chalk@example.com", To: []string{"pm@example.com"}, Timeout: 2 * time.Second,
 		Data: func(context.Context, store.OutboxRow) (EmailData, bool) {
-			return EmailData{ProductName: "墨线平台", ProductID: "prd_1",
+			return EmailData{ProductName: "墨线平台", ProductKey: "CHK", ProductID: "prd_1",
 				WorkItemTitle: "用户登录开发", WorkItemNumber: "CHK-11",
 				WorkItemType: "task", WorkItemID: "tsk_11",
 				NodeName: "设计评审", NodeID: "node_design"}, true
@@ -195,14 +195,19 @@ func TestSMTPSendAgainstStub(t *testing.T) {
 		t.Fatalf("邮件应为 multipart/alternative: %q", got)
 	}
 	text := mailText(got)
-	if !strings.Contains(text, "任务 CHK-11「用户登录开发」（tsk_11）") {
+	if !strings.Contains(text, "任务 CHK-11「用户登录开发」") {
 		t.Fatalf("正文应以显示信息展示工作项: %q", text)
 	}
-	if !strings.Contains(text, "设计评审（node_design）") {
-		t.Fatalf("节点应显示名称并在括号内带内部 ID: %q", text)
+	if !strings.Contains(text, "设计评审") {
+		t.Fatalf("节点应显示名称: %q", text)
 	}
-	if !strings.Contains(text, "墨线平台（prd_1）") {
-		t.Fatalf("产品应显示名称并在括号内带内部 ID: %q", text)
+	if !strings.Contains(text, "墨线平台（CHK）") {
+		t.Fatalf("产品应在括号内展示编号前缀: %q", text)
+	}
+	for _, no := range []string{"tsk_11）", "node_design）", "prd_1）"} {
+		if strings.Contains(text, no) {
+			t.Fatalf("正文不应展示内部 ID %q: %q", no, text)
+		}
 	}
 	if !strings.Contains(text, "等待审批") {
 		t.Fatalf("正文应含事件语义描述: %q", text)

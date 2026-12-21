@@ -58,7 +58,7 @@ func TestSMTPResolveConsoleURL(t *testing.T) {
 				ConsoleURL: "https://chalk.example.com"}, true
 		},
 		Data: func(context.Context, store.OutboxRow) (EmailData, bool) {
-			return EmailData{ProductName: "墨线平台", ProductID: "prd_1",
+			return EmailData{ProductName: "墨线平台", ProductKey: "CHK", ProductID: "prd_1",
 				WorkItemTitle: "用户登录开发", WorkItemNumber: "CHK-11",
 				WorkItemType: "task", WorkItemID: "tsk_11",
 				NodeName: "设计评审", NodeID: "node_design"}, true

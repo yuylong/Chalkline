@@ -15,11 +15,11 @@ import (
 // sampleData 是一组典型动态信息（含全部字段形态）。
 func sampleData() EmailData {
 	return EmailData{
-		ProductName: "墨线平台", ProductID: "prd_1",
+		ProductName: "墨线平台", ProductKey: "CHK", ProductID: "prd_1",
 		WorkItemTitle: "用户登录开发", WorkItemNumber: "CHK-11",
 		WorkItemType: "task", WorkItemID: "tsk_11",
 		NodeName: "设计评审", NodeID: "node_design",
-		ActorName: "张三", ActorID: "usr_1",
+		ActorName: "张三", ActorUsername: "zhangsan", ActorID: "usr_1",
 		OverdueHours: 26.5,
 	}
 }
@@ -40,8 +40,8 @@ func decodeSubject(s string) string {
 	return out
 }
 
-// TestRenderEventEmailFillsTemplate 动态信息填入模板：正文含显示信息，
-// 内部 ID 放括号里，事实表按事件类型组装。
+// TestRenderEventEmailFillsTemplate 动态信息填入模板：正文含显示名，产品用
+// 编号前缀做括号标注；不向收件人展示内部 ID，事实表按事件类型组装。
 func TestRenderEventEmailFillsTemplate(t *testing.T) {
 	subject, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", sampleData(), true)
 	if err != nil {
@@ -52,13 +52,18 @@ func TestRenderEventEmailFillsTemplate(t *testing.T) {
 	}
 	html := string(body)
 	for _, want := range []string{
-		"任务 CHK-11「用户登录开发」（tsk_11）",
-		"设计评审（node_design）",
-		"墨线平台（prd_1）",
+		"任务 CHK-11「用户登录开发」",
+		"设计评审",
+		"墨线平台（CHK）",
 		"等待审批",
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("正文应含 %q: %q", want, html)
+		}
+	}
+	for _, no := range []string{"tsk_11）", "node_design）", "prd_1）", "usr_1）"} {
+		if strings.Contains(html, no) {
+			t.Fatalf("正文不应展示内部 ID %q: %q", no, html)
 		}
 	}
 	if strings.Contains(html, "张三") {
@@ -79,7 +84,7 @@ func TestRenderEventEmailLinks(t *testing.T) {
 	for _, want := range []string{
 		`href="https://chalk.example.com/tasks/tsk_11"`,   // 工作项 / 节点（任务详情页）
 		`href="https://chalk.example.com/products/prd_1"`, // 产品
-		`>任务 CHK-11「用户登录开发」（tsk_11）</a>`,                  // 链接文字仍是展示串
+		`>任务 CHK-11「用户登录开发」</a>`,                          // 链接文字仍是展示串
 		`href="https://chalk.example.com/"`,               // 页脚控制台入口
 		`>前往审批</a>`,                                       // 主行动按钮
 	} {
@@ -149,7 +154,7 @@ func TestRenderEventEmailPerEvent(t *testing.T) {
 		{"node.ready", "节点可开始",
 			[]string{"已就绪", "现在可以开始推进"}, nil},
 		{"node.passed", "节点已通过",
-			[]string{"已通过评审", "张三（usr_1）"}, nil},
+			[]string{"已通过评审", "张三（zhangsan）"}, []string{"usr_1"}},
 		{"node.rejected", "节点被驳回",
 			[]string{"被驳回", "重新提交"}, nil},
 		{"gate.pending", "门禁待审批", []string{"等待审批"}, []string{"张三"}},
@@ -158,7 +163,7 @@ func TestRenderEventEmailPerEvent(t *testing.T) {
 		{"gate.escalated", "评审超时升级",
 			[]string{"已升级", "约 26.5 小时"}, nil},
 		{"task.assigned", "任务已指派",
-			[]string{"已指派", "张三（usr_1）"}, nil},
+			[]string{"已指派", "张三（zhangsan）"}, []string{"usr_1"}},
 	}
 	for _, c := range cases {
 		d := sampleData()
@@ -193,7 +198,7 @@ func TestRenderIterationClosed(t *testing.T) {
 		t.Fatalf("渲染失败: %v", err)
 	}
 	html := string(body)
-	if !strings.Contains(html, "迭代 CHK-IT3「十一月迭代」（itr_3）") {
+	if !strings.Contains(html, "迭代 CHK-IT3「十一月迭代」") {
 		t.Fatalf("迭代工作项应按迭代形态展示: %q", html)
 	}
 	if !strings.Contains(html, "已收尾") {
@@ -202,20 +207,20 @@ func TestRenderIterationClosed(t *testing.T) {
 }
 
 // TestRenderGenericFallback 无动态信息（主体已删除）时回退通用模板：
-// 只展示事件元数据，不出现空括号或占位残缺。
+// 只展示事件标签，不出现空括号、占位残缺或内部 ID。
 func TestRenderGenericFallback(t *testing.T) {
 	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", EmailData{}, false)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
 	html := string(body)
-	for _, want := range []string{"gate.pending", "task", "tsk_11"} {
-		if !strings.Contains(html, want) {
-			t.Fatalf("通用模板应含事件元数据 %q: %q", want, html)
-		}
+	if !strings.Contains(html, "gate.pending") {
+		t.Fatalf("通用模板应含事件类型: %q", html)
 	}
-	if strings.Contains(html, "（）") || strings.Contains(html, "「」") {
-		t.Fatalf("通用模板不应出现空占位: %q", html)
+	for _, no := range []string{"tsk_11", "task tsk", "（）", "「」"} {
+		if strings.Contains(html, no) {
+			t.Fatalf("通用模板不应暴露内部 ID 或空占位 %q: %q", no, html)
+		}
 	}
 }
 
@@ -231,20 +236,77 @@ func TestRenderUnknownEventTemplate(t *testing.T) {
 	}
 }
 
-// TestWithID 显示串 + 括号内内部 ID 的拼装规则。
-func TestWithID(t *testing.T) {
+// TestWithLabel 显示串 + 括号内业务编号/登录名的拼装规则。
+func TestWithLabel(t *testing.T) {
 	cases := []struct {
-		display, id, want string
+		display, label, want string
 	}{
-		{"设计评审", "node_design", "设计评审（node_design）"},
-		{"", "node_design", "node_design"},
-		{"node_design", "node_design", "node_design"},
+		{"墨线平台", "CHK", "墨线平台（CHK）"},
+		{"张三", "zhangsan", "张三（zhangsan）"},
+		{"CHK", "CHK", "CHK"},
 		{"设计评审", "", "设计评审"},
+		{"", "CHK", "CHK"},
 	}
 	for _, c := range cases {
-		if got := withID(c.display, c.id); got != c.want {
-			t.Fatalf("withID(%q, %q) = %q, want %q", c.display, c.id, got, c.want)
+		if got := withLabel(c.display, c.label); got != c.want {
+			t.Fatalf("withLabel(%q, %q) = %q, want %q", c.display, c.label, got, c.want)
 		}
+	}
+}
+
+// TestSummaryPreviewThreeLines 摘要预览：折叠换行与空白，超出三行预算以 ... 省略。
+func TestSummaryPreviewThreeLines(t *testing.T) {
+	if got := summaryPreview("第一行\n\n  第二行  "); got != "第一行 第二行" {
+		t.Fatalf("摘要应折叠空行与换行: %q", got)
+	}
+	long := strings.Repeat("这是一段很长的摘要内容", 40)
+	got := summaryPreview(long)
+	if !strings.HasSuffix(got, "...") {
+		t.Fatalf("超长摘要应以 ... 结尾: %q", got)
+	}
+	limit := summaryPreviewRunesPerLine*3 + len("...")
+	if n := len([]rune(got)); n > limit {
+		t.Fatalf("摘要应限制在三行预算内: %d > %d", n, limit)
+	}
+}
+
+// TestRenderEventEmailSummaries 正文附带操作对象摘要与节点材料摘要（三行预览）。
+func TestRenderEventEmailSummaries(t *testing.T) {
+	d := sampleData()
+	d.WorkItemSummary = "实现登录能力：\n账号密码登录、会话续期与登出。"
+	d.Artifacts = []EmailArtifactSummary{
+		{Title: "接口设计文档", Kind: "技术设计", Summary: "接口契约与鉴权流程。"},
+		{Title: "验收用例", Kind: "用例集", Summary: strings.Repeat("超长内容", 60)},
+	}
+	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	html := string(body)
+	for _, want := range []string{
+		"任务摘要",
+		"实现登录能力： 账号密码登录、会话续期与登出。",
+		"节点材料摘要",
+		"接口设计文档",
+		"接口契约与鉴权流程。",
+		"...",
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("正文应含摘要 %q: %q", want, html)
+		}
+	}
+}
+
+// TestNodeRefHidesInternalID 节点名缺失时不回显内部节点 ID，退化为「当前节点」。
+func TestNodeRefHidesInternalID(t *testing.T) {
+	d := sampleData()
+	d.NodeName = ""
+	d.ActorName, d.ActorUsername = "", ""
+	if got := d.NodeRef().Text; got != "当前节点" || strings.Contains(got, "node_design") {
+		t.Fatalf("节点展示串不应包含内部 ID: %q", got)
+	}
+	if got := d.ActorRef().Text; got != "" {
+		t.Fatalf("人员显示名与登录名均缺时不应回退内部 ID: %q", got)
 	}
 }
 
@@ -272,8 +334,8 @@ func TestPlainAlternative(t *testing.T) {
 	}
 	text := string(plainAlternative(body))
 	for _, want := range []string{
-		"任务 CHK-11「用户登录开发」（tsk_11）",
-		"设计评审（node_design）",
+		"任务 CHK-11「用户登录开发」",
+		"设计评审",
 		"等待审批",
 	} {
 		if !strings.Contains(text, want) {
