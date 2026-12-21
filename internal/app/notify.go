@@ -233,7 +233,8 @@ func (s *Service) nodeNameOfSubject(ctx context.Context, q store.Querier,
 }
 
 // notifyNodeArtifacts 收集节点当前材料的摘要（节点进展与门禁类事件）。
-// 节点被驳回后当前材料已归档到最近一轮历史，故当前为空时回退最近一轮归档材料。
+// 评审结论封存后当前单份材料已归档；若没有进行中的单份材料（含仅有台账条目），
+// 回退补充最近一轮归档的单份文档。
 func (s *Service) notifyNodeArtifacts(ctx context.Context, q store.Querier,
 	wtype workitem.Scope, workItemID, nodeID string) []EmailArtifactSummary {
 	inst, err := store.InstanceByWorkItem(ctx, q, wtype, workItemID)
@@ -241,18 +242,25 @@ func (s *Service) notifyNodeArtifacts(ctx context.Context, q store.Querier,
 		return nil
 	}
 	var refs []workitem.ArtifactRef
+	maxActiveRound := 0
 	rows, err := store.ListArtifacts(ctx, q, inst.ID)
 	if err == nil {
 		for _, r := range rows {
 			if r.Ref.NodeID == nodeID {
 				refs = append(refs, r.Ref)
+				if r.RoundNo > maxActiveRound {
+					maxActiveRound = r.RoundNo
+				}
 			}
 		}
 	}
-	if len(refs) == 0 {
+	if maxActiveRound == 0 {
+		// 当前没有进行中的单份材料（评审已封存或仅有台账条目）：补最近封存轮次的文档。
 		versions, err := store.ListArtifactVersions(ctx, q, inst.ID)
 		if err == nil {
-			refs = latestArchivedNodeRefs(versions, nodeID)
+			if archived := latestArchivedNodeRefs(versions, nodeID); len(archived) > 0 {
+				refs = append(archived, refs...)
+			}
 		}
 	}
 	if len(refs) == 0 {

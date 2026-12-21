@@ -1070,7 +1070,7 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		Artifact   artifactArg `json:"artifact"`
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_update_artifact",
-		Description: "修改一份当前生效材料（保留 id / 作者 / 序号）。仅节点尚未通过审批且尚无审批记录时允许；修改人限材料作者、产品 owner 或 admin；kind 不可改。实质变更会把旧版归档，仅改摘要不换版。",
+		Description: "修改一份当前生效材料（保留 id / 作者 / 序号）。单份型仅节点尚未通过审批且尚无审批记录时允许，轮内改写原地覆盖、不归档旧版；修改人限材料作者、产品 owner 或 admin。台账型文档不参与评审轮次，可随时修改。kind 不可改，仅改摘要不换版。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		workItemRef
 		ArtifactID string      `json:"artifactId"`

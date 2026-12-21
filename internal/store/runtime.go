@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/yuylong/Chalkline/internal/domain/workitem"
@@ -313,9 +312,16 @@ func NextMaterialRound(ctx context.Context, q Querier, instanceID, nodeID string
 	return n, err
 }
 
-// ArchiveNodeArtifacts 把节点当前全部生效材料归档到 artifact_versions 并清空当前材料。
-// 用于评审驳回关闭当前轮次：本轮全部文档进入该轮历史，下一轮重新提交。
-func ArchiveNodeArtifacts(ctx context.Context, q Querier, instanceID, nodeID, archivedBy string) error {
+// ArchiveNodeSingleArtifacts 把节点当前全部生效的单份类型材料归档到 artifact_versions 并清空，
+// 用于评审结论（通过或驳回）封存当前轮次：本轮单份文档进入该轮历史。
+// submissionID / roundNo 由评审步骤解析，作为本轮封存轮次；旧数据材料可能 round_no=0，
+// 归档时统一归入本轮，避免历史轮次出现 round 0 与评审记录拆组。
+// excludeKinds 为台账型材料类型：台账文档不参与轮次（round_no=0），保留在 artifacts，不归档不删除。
+func ArchiveNodeSingleArtifacts(ctx context.Context, q Querier, instanceID, nodeID, archivedBy,
+	submissionID string, roundNo int, excludeKinds []string) error {
+	if excludeKinds == nil {
+		excludeKinds = []string{}
+	}
 	if _, err := q.Exec(ctx,
 		`INSERT INTO artifact_versions (id, artifact_id, instance_id, node_id, kind, provider,
 		     url, external_id, external_path, title, summary, content, snapshot, submitted_by, created_at, replaced_by,
@@ -323,12 +329,16 @@ func ArchiveNodeArtifacts(ctx context.Context, q Querier, instanceID, nodeID, ar
 		 SELECT 'artv_' || substr(md5(random()::text || clock_timestamp()::text || id), 1, 24),
 		     id, instance_id, node_id, kind, provider,
 		     url, external_id, external_path, title, summary, content, snapshot, submitted_by, created_at, $3::text,
-		     submission_id, round_no
-		 FROM artifacts WHERE instance_id = $1 AND node_id = $2`,
-		instanceID, nodeID, archivedBy); err != nil {
+		     $5::text, $6
+		 FROM artifacts
+		 WHERE instance_id = $1 AND node_id = $2 AND NOT (kind = ANY($4::text[]))`,
+		instanceID, nodeID, archivedBy, excludeKinds, submissionID, roundNo); err != nil {
 		return err
 	}
-	_, err := q.Exec(ctx, `DELETE FROM artifacts WHERE instance_id = $1 AND node_id = $2`, instanceID, nodeID)
+	_, err := q.Exec(ctx,
+		`DELETE FROM artifacts
+		 WHERE instance_id = $1 AND node_id = $2 AND NOT (kind = ANY($3::text[]))`,
+		instanceID, nodeID, excludeKinds)
 	return err
 }
 
@@ -344,10 +354,8 @@ type ArtifactRow struct {
 	EntryNo int
 	// ExternalPath 是材料在外部系统里的可读路径（面包屑），仅分发后非空。
 	ExternalPath string
-	// ArchiveID 是替换时给被覆盖旧行分配的归档 id（artv_ 前缀，由 app 层生成）；
-	// 为空表示不归档（如首次挂接没有旧行）。
-	ArchiveID string
 	// SubmissionID / RoundNo 是写入该材料的提交轮次（sub_ 前缀 / 同节点内从 1 起的轮次号）。
+	// 台账型材料不参与轮次：恒为 ("", 0)。
 	SubmissionID string
 	RoundNo      int
 }
@@ -459,47 +467,31 @@ func UpsertApproval(ctx context.Context, q Querier, instanceID string, d workite
 	return err
 }
 
-// ResetNodeApprovals 材料替换后作废该节点既有审批：先整条归档到 approval_history 再删除
+// ResetNodeApprovals 材料替换 / 评审封存后作废该节点既有审批：先整条归档到 approval_history 再删除
 // （历史不再随 DELETE 丢失，不变量见 workflow.md「材料变更」）。
-func ResetNodeApprovals(ctx context.Context, q Querier, instanceID, nodeID, archivedBy string) error {
+// roundNo > 0 时把归档审批统一归入该轮（旧数据审批 round_no=0 也归入当前轮次）；
+// roundNo = 0 时保留审批自身轮次（用于同轮换版且调用方未指定轮次）。
+func ResetNodeApprovals(ctx context.Context, q Querier, instanceID, nodeID, archivedBy string, roundNo int) error {
 	if _, err := q.Exec(ctx,
 		`INSERT INTO approval_history (id, instance_id, node_id, reviewer_id, decision, comment, roles,
 		     created_at, submission_id, round_no, archived_by)
 		 SELECT 'apvh_' || substr(md5(random()::text || clock_timestamp()::text || g.reviewer_id || g.created_at::text), 1, 24),
 		     g.instance_id, g.node_id, g.reviewer_id, g.decision, g.comment, g.roles,
-		     g.created_at, g.submission_id, g.round_no, $3
+		     g.created_at, g.submission_id,
+		     CASE WHEN $4 > 0 THEN $4 ELSE g.round_no END, $3
 		 FROM gate_approvals g
 		 WHERE g.instance_id = $1 AND g.node_id = $2`,
-		instanceID, nodeID, archivedBy); err != nil {
+		instanceID, nodeID, archivedBy, roundNo); err != nil {
 		return err
 	}
 	_, err := q.Exec(ctx, `DELETE FROM gate_approvals WHERE instance_id = $1 AND node_id = $2`, instanceID, nodeID)
 	return err
 }
 
-// ReplaceArtifact 挂接/替换材料：同 (instance, node, kind) 仅一份，替换即重置审批。
-// 返回是否发生了替换（供 app 层决定是否作废审批）。
-//
-// 被替换的旧行不丢失：删除前整条归档到 artifact_versions（节点详情页「历史轮次」
-// 的数据来源）。归档失败只记日志，不阻断替换——历史回看是增强能力，不能挡住流程推进。
+// ReplaceArtifact 同轮改写单份材料：同 (instance, node, kind) 仅保留一份。
+// 轮内文档只有改写（覆盖旧内容），不归档历史版本；评审结论产生时才整体封存到该轮历史。
+// resetApprovals 为真时作废该节点既有审批（归档到 approval_history）。
 func ReplaceArtifact(ctx context.Context, q Querier, art ArtifactRow, resetApprovals bool) error {
-	// 归档键由调用方生成（store 不引入 id 生成器，与其它写入路径一致）。
-	if art.ArchiveID != "" {
-		if _, err := q.Exec(ctx,
-			`INSERT INTO artifact_versions (id, artifact_id, instance_id, node_id, kind, provider,
-			     url, external_id, external_path, title, summary, content, snapshot, submitted_by, created_at, replaced_by,
-			     submission_id, round_no)
-			 SELECT $1::text, id, instance_id, node_id, kind, provider,
-			     url, external_id, external_path, title, summary, content, snapshot, submitted_by, created_at, $2::text,
-			     submission_id, round_no
-			 FROM artifacts WHERE instance_id = $3::text AND node_id = $4::text AND kind = $5::text`,
-			art.ArchiveID, art.Ref.SubmittedBy, art.InstanceID, art.Ref.NodeID,
-			string(art.Ref.Kind)); err != nil {
-			slog.Warn("材料历史归档失败（不影响替换）", "instance", art.InstanceID,
-				"node", art.Ref.NodeID, "kind", art.Ref.Kind, "error", err)
-		}
-	}
-
 	if _, err := q.Exec(ctx,
 		`DELETE FROM artifacts WHERE instance_id = $1 AND node_id = $2 AND kind = $3`,
 		art.InstanceID, art.Ref.NodeID, string(art.Ref.Kind)); err != nil {
@@ -515,28 +507,14 @@ func ReplaceArtifact(ctx context.Context, q Querier, art ArtifactRow, resetAppro
 		return err
 	}
 	if resetApprovals {
-		return ResetNodeApprovals(ctx, q, art.InstanceID, art.Ref.NodeID, art.Ref.SubmittedBy)
+		return ResetNodeApprovals(ctx, q, art.InstanceID, art.Ref.NodeID, art.Ref.SubmittedBy, art.RoundNo)
 	}
 	return nil
 }
 
-// UpdateArtifactContent 原地修改一份既有材料（保留 id / entry_no / 提交轮次 / 原作者），
-// 修改前把旧版整条归档到 artifact_versions（replaced_by 记修改人）。
-// 归档失败只记日志，不阻断修改（历史回看是增强能力）。
-func UpdateArtifactContent(ctx context.Context, q Querier, art ArtifactRow, editor string) error {
-	if art.ArchiveID != "" {
-		if _, err := q.Exec(ctx,
-			`INSERT INTO artifact_versions (id, artifact_id, instance_id, node_id, kind, provider,
-			     url, external_id, external_path, title, summary, content, snapshot, submitted_by, created_at, replaced_by,
-			     submission_id, round_no)
-			 SELECT $1::text, id, instance_id, node_id, kind, provider,
-			     url, external_id, external_path, title, summary, content, snapshot, submitted_by, created_at, $2::text,
-			     submission_id, round_no
-			 FROM artifacts WHERE id = $3::text`,
-			art.ArchiveID, editor, art.ID); err != nil {
-			slog.Warn("材料历史归档失败（不影响修改）", "artifact", art.ID, "error", err)
-		}
-	}
+// UpdateArtifactContent 原地修改一份既有材料（保留 id / entry_no / 提交轮次 / 原作者）。
+// 轮内改写不归档旧版本；评审封存由 ArchiveNodeSingleArtifacts 完成。
+func UpdateArtifactContent(ctx context.Context, q Querier, art ArtifactRow) error {
 	tag, err := q.Exec(ctx,
 		`UPDATE artifacts
 		 SET provider = $2, url = $3, external_id = $4, external_path = $5,

@@ -24,7 +24,7 @@ import type {
   NodeOpResult,
   NodeStateView,
 } from '../../shared/types'
-import { ArtifactSubmitForm, canEditNodeArtifacts } from './Artifacts'
+import { ArtifactSubmitForm, canEditNodeArtifacts, useArtifactKindOptions } from './Artifacts'
 import { ReviewActions } from './ReviewAction'
 
 /** 按提交时间倒序（缺 createdAt 的视为最旧，保持稳定）。 */
@@ -400,7 +400,7 @@ export interface ArtifactHistoryRound {
  * - 新数据按 roundNo（缺失时回退 submissionId）稳定归组；
  * - 旧数据（roundNo=0 且无 submissionId）回退按 replaced_at / archived_at 粗分组
  *   （同一提交事务内 now() 一致）；
- * - 组按轮次倒序（最新轮在前），组内材料按替换时间倒序、审批按评审时间升序。
+ * - 组按轮次升序（第 1 轮、第 2 轮…依次展示），组内文档按提交时间升序、审批按评审时间升序。
  */
 export function buildArtifactHistoryRounds(
   nodeId: string,
@@ -451,15 +451,17 @@ export function buildArtifactHistoryRounds(
   }
   for (const g of map.values()) {
     g.artifacts.sort(
-      (a, b) => timeOf(b.replacedAt ?? b.createdAt) - timeOf(a.replacedAt ?? a.createdAt),
+      (a, b) =>
+        timeOf(a.createdAt ?? a.replacedAt) - timeOf(b.createdAt ?? b.replacedAt) ||
+        a.kind.localeCompare(b.kind),
     )
     g.approvals.sort((a, b) => timeOf(a.createdAt) - timeOf(b.createdAt))
   }
   return [...map.values()].sort((a, b) => {
-    if (a.roundNo > 0 && b.roundNo > 0 && a.roundNo !== b.roundNo) return b.roundNo - a.roundNo
+    if (a.roundNo > 0 && b.roundNo > 0 && a.roundNo !== b.roundNo) return a.roundNo - b.roundNo
     if (a.roundNo > 0 && b.roundNo === 0) return -1
     if (a.roundNo === 0 && b.roundNo > 0) return 1
-    if (a.latestAt !== b.latestAt) return b.latestAt - a.latestAt
+    if (a.latestAt !== b.latestAt) return a.latestAt - b.latestAt
     return a.key.localeCompare(b.key)
   })
 }
@@ -622,6 +624,16 @@ export function CurrentNodeDetail({
     () => sortByTimeDesc((artifacts ?? []).filter((a) => a.nodeId === node.id)),
     [artifacts, node.id],
   )
+  const { multi: multiKinds } = useArtifactKindOptions()
+  // 台账型（会议纪要等）不参与轮次，单独台账列表展示；其余为当前轮次单份文档。
+  const roundDocs = useMemo(
+    () => mine.filter((a) => !multiKinds.has(a.kind)),
+    [mine, multiKinds],
+  )
+  const ledgerDocs = useMemo(
+    () => mine.filter((a) => multiKinds.has(a.kind)),
+    [mine, multiKinds],
+  )
 
   // 历史轮次：按提交轮次分组（材料 + 该轮评审意见）是否为空。
   const hasHistory = useMemo(
@@ -733,17 +745,27 @@ export function CurrentNodeDetail({
         </div>
       </div>
 
-      {/* 节点内全部成果物（标题 + 三行摘要预览） */}
+      {/* 评审意见：与成果物列表同级的小节标题 */}
       <div>
-        <Typography.Text strong>节点内成果物列表</Typography.Text>
+        <Typography.Text strong>评审意见（本阶段）</Typography.Text>
         <div style={{ marginTop: 8 }}>
-          {mine.length === 0 ? (
+          <NodeApprovals approvals={approvals} nodeId={node.id} memberNames={memberNames} />
+        </div>
+      </div>
+
+      {/* 当前轮次文档（单份类型，标题 + 三行摘要预览） */}
+      <div>
+        <Typography.Text strong>当前轮次文档（单份类型）</Typography.Text>
+        <div style={{ marginTop: 8 }}>
+          {roundDocs.length === 0 ? (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              该阶段暂无成果物。
+              {node.status === 'passed'
+                ? '本轮文档已随评审封存，见下方「历史轮次」。'
+                : '当前轮次暂无单份文档。'}
             </Typography.Text>
           ) : (
             <Space direction="vertical" size={8} style={{ width: '100%' }}>
-              {mine.map((a, i) => (
+              {roundDocs.map((a, i) => (
                 <ArtifactRow
                   key={`${a.kind}-${i}`}
                   artifact={a}
@@ -764,11 +786,38 @@ export function CurrentNodeDetail({
         </div>
       </div>
 
-      {/* 评审意见：与成果物列表同级的小节标题 */}
+      {/* 台账列表：台账型（会议纪要等）不参与轮次，可随时修改 */}
       <div>
-        <Typography.Text strong>评审意见（本阶段）</Typography.Text>
+        <Typography.Text strong>台账列表</Typography.Text>
+        <Typography.Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>
+          （台账型文档不参与评审轮次，round_no 恒 0，可随时修改）
+        </Typography.Text>
         <div style={{ marginTop: 8 }}>
-          <NodeApprovals approvals={approvals} nodeId={node.id} memberNames={memberNames} />
+          {ledgerDocs.length === 0 ? (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              该阶段暂无台账文档。
+            </Typography.Text>
+          ) : (
+            <Space direction="vertical" size={8} style={{ width: '100%' }}>
+              {ledgerDocs.map((a, i) => (
+                <ArtifactRow
+                  key={`${a.id ?? a.kind}-${i}`}
+                  artifact={a}
+                  memberNames={memberNames}
+                  showSummary
+                  extra={a.entryNo ? <Tag>第 {a.entryNo} 份</Tag> : undefined}
+                  actions={
+                    canEditArtifact?.(a) && a.id ? (
+                      <Button size="small" type="link" onClick={() => setEditingArtifact(a)}>
+                        编辑
+                      </Button>
+                    ) : undefined
+                  }
+                  onView={() => setViewing(a)}
+                />
+              ))}
+            </Space>
+          )}
         </div>
       </div>
 
@@ -776,12 +825,12 @@ export function CurrentNodeDetail({
       <div>
         <Typography.Text strong>历史轮次</Typography.Text>
         <Typography.Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>
-          （按提交轮次分组；材料被替换后自动归档，供回看上一版与当轮评审）
+          （评审后本轮文档与评审记录一并封存，按轮次依次展示）
         </Typography.Text>
         <div style={{ marginTop: 8 }}>
           {!hasHistory ? (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              该阶段暂无历史轮次（材料首次提交或尚未被替换）。
+              尚未有已封存的评审轮次（提交并完成评审后会在此按轮次回看）。
             </Typography.Text>
           ) : (
             <ArtifactHistoryRounds
@@ -874,4 +923,67 @@ export function CurrentNodeDetail({
 /** 判定节点是否处于「当前可操作」状态（与 ACTIONABLE_STATUSES 一致，供父组件筛选）。 */
 export function isCurrentNode(node: NodeStateView): boolean {
   return ACTIONABLE_STATUSES.has(node.status)
+}
+
+export interface LedgerArtifactsListProps {
+  artifacts?: ArtifactRef[]
+  /** 用于展示台账条目所属步骤（任务详情跨节点汇总时传入）。 */
+  nodes?: NodeStateView[]
+  memberNames?: Record<string, string>
+  canEdit?: (a: ArtifactRef) => boolean
+  onEdit?: (a: ArtifactRef) => void
+  onView: (a: ArtifactRef) => void
+}
+
+/** 台账列表：台账型文档不参与评审轮次，按条目展示，可随时修改。 */
+export function LedgerArtifactsList({
+  artifacts,
+  nodes,
+  memberNames,
+  canEdit,
+  onEdit,
+  onView,
+}: LedgerArtifactsListProps) {
+  const { multi } = useArtifactKindOptions()
+  const ledger = useMemo(
+    () =>
+      (artifacts ?? [])
+        .filter((a) => multi.has(a.kind))
+        .sort((a, b) => a.kind.localeCompare(b.kind) || (a.entryNo ?? 0) - (b.entryNo ?? 0)),
+    [artifacts, multi],
+  )
+  if (ledger.length === 0) {
+    return (
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        暂无台账文档。
+      </Typography.Text>
+    )
+  }
+  const nodeName = (id: string) => (nodes ?? []).find((n) => n.id === id)?.name ?? id
+  return (
+    <Space direction="vertical" size={8} style={{ width: '100%' }}>
+      {ledger.map((a, i) => (
+        <ArtifactRow
+          key={`${a.id ?? a.kind}-${i}`}
+          artifact={a}
+          memberNames={memberNames}
+          showSummary
+          extra={
+            <>
+              {a.entryNo ? <Tag>第 {a.entryNo} 份</Tag> : null}
+              {nodes && a.nodeId ? <Tag>{nodeName(a.nodeId)}</Tag> : null}
+            </>
+          }
+          actions={
+            canEdit?.(a) && onEdit && a.id ? (
+              <Button size="small" type="link" onClick={() => onEdit(a)}>
+                编辑
+              </Button>
+            ) : undefined
+          }
+          onView={() => onView(a)}
+        />
+      ))}
+    </Space>
+  )
 }

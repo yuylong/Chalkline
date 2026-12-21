@@ -436,9 +436,9 @@ func (in ArtifactInput) toRef(nodeID, submittedBy string, cat workitem.KindCatal
 	return ref, nil
 }
 
-// resolveNodeRound 解析节点当前的评审轮次：
-//   - 当前轮次未关闭（有当前材料或无材料门禁正在评审）→ 复用该轮（同一轮内多次提交/补挂共享轮次）；
-//   - 无开放轮次（新节点或上一轮已归档）→ 开启下一轮（新 submission_id + 递增 round_no）。
+// resolveNodeRound 解析节点当前的评审轮次（仅单份类型材料使用；台账型 round_no 恒 0）：
+//   - 当前轮次未关闭（有当前单份材料或无材料门禁正在评审）→ 复用该轮（同一轮内多次提交/补挂共享轮次）；
+//   - 无开放轮次（新节点或上一轮已封存）→ 开启下一轮（新 submission_id + 递增 round_no）。
 func (s *Service) resolveNodeRound(ctx context.Context, q store.Querier, instanceID, nodeID string) (string, int, error) {
 	roundNo, subID, err := store.ActiveNodeRound(ctx, q, instanceID, nodeID)
 	if err != nil {
@@ -548,13 +548,20 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 			return MapError(err)
 		}
 
-		// 材料落库（单份类型替换即作废审批；台账型追加，不动既有条目与审批）。
-		// 轮次按评审周期划分：同一轮内多次提交/补挂共享 submission_id / round_no；
-		// 只有上一轮已关闭（驳回归档）后才会开启下一轮。
+		// 材料落库（单份类型同轮改写覆盖；台账型追加，不动既有条目与审批）。
+		// 轮次按评审封存划分：单份文档在同一轮内只有改写（覆盖同类型旧文档）；
+		// 台账型不参与轮次（submission_id 空 / round_no 恒 0），单独作为台账列表维护。
 		// 同一类型落库成功即清掉本人草稿：草稿的使命到此结束，不影响他人的草稿。
+		needsRound := false
+		for _, i := range persist {
+			if !cat.Multi(inRefs[i].Kind) {
+				needsRound = true
+				break
+			}
+		}
 		var submissionID string
 		var roundNo int
-		if len(persist) > 0 {
+		if needsRound {
 			submissionID, roundNo, err = s.resolveNodeRound(ctx, q, li.Row.ID, nodeID)
 			if err != nil {
 				return err
@@ -563,16 +570,19 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 		for _, i := range persist {
 			ref := inRefs[i]
 			row := store.ArtifactRow{ID: s.newID("art"), InstanceID: li.Row.ID, Ref: summarizeRef(ref),
-				Snapshot: snapshots[i], ArchiveID: s.newID("artv"),
-				SubmissionID: submissionID, RoundNo: roundNo}
+				Snapshot: snapshots[i]}
 			if cat.Multi(ref.Kind) {
+				// 台账型：不参与轮次，round_no 恒 0。
 				entryNo, err := store.AppendArtifact(ctx, q, row)
 				if err != nil {
 					return err
 				}
 				row.EntryNo = entryNo
-			} else if err := store.ReplaceArtifact(ctx, q, row, replaced); err != nil {
-				return err
+			} else {
+				row.SubmissionID, row.RoundNo = submissionID, roundNo
+				if err := store.ReplaceArtifact(ctx, q, row, replaced); err != nil {
+					return err
+				}
 			}
 			if err := store.DeleteArtifactDraft(ctx, q, li.Row.ID, nodeID, string(ref.Kind), actor.UserID); err != nil {
 				return err
@@ -704,15 +714,11 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 			return s.fillNodeOpResult(ctx, q, li, nodeID, &out)
 		}
 
-		submissionID, roundNo, err := s.resolveNodeRound(ctx, q, li.Row.ID, nodeID)
-		if err != nil {
-			return err
-		}
 		entryNo, replaced := 0, false
 		row := store.ArtifactRow{ID: s.newID("art"), InstanceID: li.Row.ID, Ref: summarizeRef(ref),
-			Snapshot: snap, ArchiveID: s.newID("artv"), SubmissionID: submissionID, RoundNo: roundNo}
+			Snapshot: snap}
 		if cat.Multi(ref.Kind) {
-			// 追加条目不改动既有条目，不作废审批。
+			// 追加条目不改动既有条目，不作废审批；台账型不参与轮次。
 			entryNo, err = store.AppendArtifact(ctx, q, row)
 			if err != nil {
 				return err
@@ -730,6 +736,11 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 				// 新挂一份单份类型材料：评审中补挂沿用「材料变更」语义作废既有审批。
 				replaced = st.Status == workitem.StatusAwaitingReview
 			}
+			submissionID, roundNo, err := s.resolveNodeRound(ctx, q, li.Row.ID, nodeID)
+			if err != nil {
+				return err
+			}
+			row.SubmissionID, row.RoundNo = submissionID, roundNo
 			if err := store.ReplaceArtifact(ctx, q, row, replaced); err != nil {
 				return err
 			}
@@ -858,12 +869,17 @@ func (s *Service) UpdateArtifact(ctx context.Context, actor Actor, wtype workite
 		if li.Inst.Cancelled {
 			return MapError(fmt.Errorf("%w: 实例已中止，材料不可修改", workflow.ErrInvalidTransition))
 		}
-		if err := ensureArtifactModifiable(mc, actor, st.Status,
-			li.Inputs[nodeID].Decisions, found.Ref.SubmittedBy); err != nil {
-			return err
-		}
 		cat, err := s.kindCatalog(ctx, q)
 		if err != nil {
+			return err
+		}
+		if cat.Multi(found.Ref.Kind) {
+			// 台账型文档不参与评审轮次，可随时修改（权限仍限材料作者、产品 owner 或 admin）。
+			if err := canModifyArtifact(mc, actor, found.Ref.SubmittedBy); err != nil {
+				return err
+			}
+		} else if err := ensureArtifactModifiable(mc, actor, st.Status,
+			li.Inputs[nodeID].Decisions, found.Ref.SubmittedBy); err != nil {
 			return err
 		}
 		if in.Kind != "" && in.Kind != string(found.Ref.Kind) {
@@ -891,8 +907,7 @@ func (s *Service) UpdateArtifact(ctx context.Context, actor Actor, wtype workite
 			row.Ref = summarizeRef(ref)
 			row.Snapshot = snap
 			row.ExternalPath = ""
-			row.ArchiveID = s.newID("artv")
-			if err := store.UpdateArtifactContent(ctx, q, row, actor.UserID); err != nil {
+			if err := store.UpdateArtifactContent(ctx, q, row); err != nil {
 				return err
 			}
 			toDistribute = append(toDistribute, artifactToDistribute{ID: row.ID,
@@ -1013,20 +1028,22 @@ func (s *Service) CopyArtifact(ctx context.Context, actor Actor, wtype workitem.
 				return err
 			}
 		}
-		submissionID, roundNo, err := s.resolveNodeRound(ctx, q, li.Row.ID, nodeID)
-		if err != nil {
-			return err
-		}
 		entryNo, replaced := 0, false
 		row := store.ArtifactRow{ID: s.newID("art"), InstanceID: li.Row.ID, Ref: summarizeRef(ref),
-			Snapshot: snap, ArchiveID: s.newID("artv"), SubmissionID: submissionID, RoundNo: roundNo}
+			Snapshot: snap}
 		if cat.Multi(ref.Kind) {
+			// 台账型不参与轮次（round_no=0），拷贝后追加一条。
 			entryNo, err = store.AppendArtifact(ctx, q, row)
 			if err != nil {
 				return err
 			}
 			row.EntryNo = entryNo
 		} else {
+			submissionID, roundNo, err := s.resolveNodeRound(ctx, q, li.Row.ID, nodeID)
+			if err != nil {
+				return err
+			}
+			row.SubmissionID, row.RoundNo = submissionID, roundNo
 			replaced = prev != nil
 			if err := store.ReplaceArtifact(ctx, q, row, replaced); err != nil {
 				return err
@@ -1202,7 +1219,8 @@ func (s *Service) ReviewStep(ctx context.Context, actor Actor, wtype workitem.Sc
 		if err != nil {
 			return MapError(err)
 		}
-		// 轮次按评审周期划分：驳回即关闭本轮、清空当前材料与审批；下一轮须重新提交后再评审。
+		// 轮次按评审封存划分：评审结论（通过或驳回）产生即封存当前轮次，清空当前单份材料与审批；
+		// 台账型材料不参与轮次。
 		if stBefore.Status == workitem.StatusRejected {
 			return MapError(workflow.ErrInvalidTransition)
 		}
@@ -1248,13 +1266,20 @@ func (s *Service) ReviewStep(ctx context.Context, actor Actor, wtype workitem.Sc
 			return err
 		}
 		stAfter, _ := li.Inst.State(nodeID)
-		if stBefore.Status == workitem.StatusAwaitingReview && stAfter.Status == workitem.StatusRejected {
-			// 评审不通过：本轮全部文档与该轮评审记录一并归档为一个历史轮次，
-			// 并清空当前材料与审批；下一轮重新提交材料后重新评审。
-			if err := store.ArchiveNodeArtifacts(ctx, q, li.Row.ID, nodeID, actor.UserID); err != nil {
+		if stBefore.Status == workitem.StatusAwaitingReview &&
+			(stAfter.Status == workitem.StatusRejected || stAfter.Status == workitem.StatusPassed) {
+			// 评审结论（通过或驳回）即封存当前轮次：本轮全部单份文档与该轮评审记录
+			// 一并归档为一个历史轮次，并清空当前材料与审批；下一轮提交后重新开轮次。
+			// 台账型材料不参与轮次，保持原样。
+			cat, err := s.kindCatalog(ctx, q)
+			if err != nil {
 				return err
 			}
-			if err := store.ResetNodeApprovals(ctx, q, li.Row.ID, nodeID, actor.UserID); err != nil {
+			if err := store.ArchiveNodeSingleArtifacts(ctx, q, li.Row.ID, nodeID,
+				actor.UserID, submissionID, roundNo, cat.MultiKeys()); err != nil {
+				return err
+			}
+			if err := store.ResetNodeApprovals(ctx, q, li.Row.ID, nodeID, actor.UserID, roundNo); err != nil {
 				return err
 			}
 		}

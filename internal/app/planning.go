@@ -1048,7 +1048,7 @@ type InstanceView struct {
 	ProgressPct int             `json:"progressPct"`
 	Artifacts   []ArtifactView  `json:"artifacts,omitempty"`
 	Approvals   []ApprovalView  `json:"approvals,omitempty"`
-	// ArtifactHistory 是被替换下来的历史轮次材料（按替换时间倒序）。
+	// ArtifactHistory 是评审封存的历史轮次文档（单份类型；按轮次分组由控制台依次展示）。
 	// 节点详情页用它展示「历史轮次」，默认折叠——只在需要回看时展开。
 	ArtifactHistory []ArtifactVersionView `json:"artifactHistory,omitempty"`
 	// ApprovalHistory 是材料换版时作废归档的评审意见（含轮次字段，与 ArtifactHistory 同轮配对）。

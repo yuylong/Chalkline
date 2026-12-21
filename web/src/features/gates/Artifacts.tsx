@@ -62,7 +62,7 @@ export function canEditNodeArtifacts(
 }
 
 /** 从注册表加载材料类型（含自定义类型）；失败时退回内置常量，保证表单可用。 */
-function useArtifactKindOptions(): {
+export function useArtifactKindOptions(): {
   options: { value: string; label: string }[]
   multi: Set<string>
   labelOf: (key: string) => string
@@ -525,7 +525,7 @@ function ArtifactFields({
         rules={[{ required: true, message: '请选择材料类型' }]}
         extra={
           kind && multiKinds.has(kind)
-            ? '台账型材料：每次提交追加一条，不覆盖既有条目，也不会作废该节点审批。'
+            ? '台账型材料：每次提交追加一条，不参与评审轮次（round_no 恒 0），可随时修改。'
             : undefined
         }
       >
@@ -683,9 +683,10 @@ function ExistingArtifactsNotice({
             ))}
           </Space>
           <div style={{ fontSize: 12, marginTop: 4 }}>
-            单份类型重新提交会替换原提交人的那一份并作废该节点审批（旧版归档到「历史轮次」）；
-            已有审批记录后不可修改，尚未审批时仅材料作者、产品 owner 或 admin 可修改。
-            会议纪要等台账型材料每次提交追加一条，既有条目与审批都不受影响。
+            单份类型在评审前重新提交会改写本轮已有文档（覆盖同类型，不保留旧版，不影响其他类型）；
+            评审后本轮文档与评审记录一并封存，后续提交进入新一轮。已有审批记录后单份材料不可修改，
+            尚未审批时仅材料作者、产品 owner 或 admin 可修改。会议纪要等台账型材料每次提交追加一条，
+            不参与轮次、既有条目与审批都不受影响，可随时修改。
           </div>
         </>
       }
@@ -921,11 +922,13 @@ export function ArtifactSubmitForm({
   }
 
   if (mode === 'edit' && editing) {
+    const editingMulti = multiKinds.has(editing.kind)
     return (
       <Form form={form} layout="vertical" onFinish={submit}>
         <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-          修改材料「{editing.title || editing.kind}」：节点尚未通过审批且尚无审批记录时可修改；
-          修改后旧版归档到历史轮次，材料类型不可改。
+          {editingMulti
+            ? `修改台账「${editing.title || editing.kind}」：台账型文档不参与评审轮次，可随时修改；材料类型不可改。`
+            : `修改材料「${editing.title || editing.kind}」：节点尚未通过审批且尚无审批记录时可修改；同轮改写覆盖本轮文档、不保留旧版，材料类型不可改。`}
         </Typography.Text>
         {identityHint}
         <ArtifactFields
@@ -949,8 +952,8 @@ export function ArtifactSubmitForm({
         <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
           向节点「{nodeTitle}」补挂材料：
           {attachMulti
-            ? '会议纪要等台账型材料每次提交追加一条，不覆盖既有条目，也不作废审批。'
-            : '已有审批记录后不可替换已有材料；尚无审批记录时仅材料作者、产品 owner 或 admin 可修改。'}
+            ? '会议纪要等台账型材料每次提交追加一条，不参与评审轮次，不覆盖既有条目，也不作废审批。'
+            : '评审后本轮单份文档已封存，再提交进入新一轮；已有审批记录后不可替换已有材料，尚无审批记录时仅材料作者、产品 owner 或 admin 可修改。'}
         </Typography.Text>
         {identityHint}
         <ExistingArtifactsNotice artifacts={nodeArtifacts} memberNames={memberNames} />
@@ -974,8 +977,8 @@ export function ArtifactSubmitForm({
   return (
     <Form form={form} layout="vertical" onFinish={submit}>
       <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-        提交节点「{nodeTitle}」：提交后无门禁直接通过；有门禁则进入待评审。文档较长可先「暂存草稿」，
-        改好后再提交（草稿仅你可见，不参与门禁判定）。
+        提交节点「{nodeTitle}」：单份类型同轮改写覆盖本轮已有文档，不同类型互不覆盖；评审后本轮文档封存，
+        后续提交进入新一轮。提交后无门禁直接通过；有门禁则进入待评审。文档较长可先「暂存草稿」，改好后再提交。
       </Typography.Text>
       {identityHint}
       <ExistingArtifactsNotice artifacts={nodeArtifacts} memberNames={memberNames} />

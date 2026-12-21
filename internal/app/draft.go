@@ -8,7 +8,8 @@ package app
 //   - 不参与门禁判定，不出现在成果物列表与评审视图；
 //   - 正式提交（submit_step / attach_artifact）成功后，本人同类型草稿在提交事务内清除。
 // 因此「多人在同一节点提交文档」的最终结果仍由 artifacts 的唯一键裁决：
-// 同类型只有最后提交的一份生效，先前版本归档到 artifact_versions（历史轮次）。
+// 单份类型同类型在本轮内只有最后提交的一份生效（轮内覆盖、不归档旧版）；
+// 评审结论产生时本轮单份文档才封存到 artifact_versions（历史轮次）；台账型按条追加、round_no=0。
 
 import (
 	"context"

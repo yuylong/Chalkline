@@ -178,6 +178,6 @@ Agent: chalkline_get_next_action(taskId=tsk_7f3a)
 - 写接口幂等：`submit_step` 重复提交同一节点返回当前状态而非报错。
 - **材料摘要**：`submit_step` / `attach_artifact` 的 `summary` 由调用方（本地 Agent）自行生成后直接上传；若传 `generateSummary=true`，平台会为**未带 summary 的 inline 材料**调用 BYOK 模型生成摘要（已有摘要不被覆盖，模型不可用时降级为无摘要、不阻断提交）。
 - **AI 预评审**：`chalkline_generate_pre_review` 由平台模型生成 `pre_review` 报告并挂为 inline 材料；它是材料不是审批（不计入 approvals、不改变节点状态）。模型未配置时返回 `503 LLM_NOT_CONFIGURED`。
-- `awaiting_review` 期间可补挂新类型材料；**修改既有材料**仅在节点尚未通过审批且尚无审批记录时允许，修改人限材料作者、产品 `owner`、`admin`，旧版归档到 `artifact_versions`（见 [workflow.md](workflow.md)「材料变更」）。**驳回（`rejected`）节点**可用 `chalkline_copy_artifact` 把归档文档拷贝成当前轮次的新材料，拷贝后再 `chalkline_update_artifact` 修改。**台账型材料**（`meeting_minutes` 等 `ArtifactKind.Multi()` 类型）同一节点可追加多份：`submit_step` / `attach_artifact` 只追加、不覆盖，也不作废审批；完全相同条目重复提交幂等忽略。
+- `awaiting_review` 期间可补挂新类型材料；**修改既有单份材料**仅在节点尚未通过审批且尚无审批记录时允许，修改人限材料作者、产品 `owner`、`admin`，同轮改写覆盖本轮文档（不归档旧版，见 [workflow.md](workflow.md)「材料变更」）。**评审结论（通过或驳回）产生时**本轮全部单份文档与该轮评审记录一并封存，后续提交进入新一轮。**驳回（`rejected`）节点**可用 `chalkline_copy_artifact` 把归档文档拷贝成当前轮次的新材料，拷贝后再用 `chalkline_update_artifact` 修改。**台账型材料**（`meeting_minutes` 等 `ArtifactKind.Multi()` 类型）不参与轮次（`round_no` 恒 0），同一节点可追加多份并可随时修改：`submit_step` / `attach_artifact` 只追加、不覆盖，也不作废审批；完全相同条目重复提交幂等忽略。
 - 时间字段 ISO 8601 UTC。
 - 工具名与参数一旦发布不得重命名，破坏性变更通过新工具名提供。

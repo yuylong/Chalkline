@@ -43,6 +43,38 @@ func TestMeetingMinutesIsMultiKind(t *testing.T) {
 	}
 }
 
+func TestKindCatalogMultiKeysExcludesFromRounds(t *testing.T) {
+	cat := BuiltinKindCatalog()
+	cat[ArtifactKind("customer_note")] = ArtifactKindSpec{
+		Key: "customer_note", Label: "客户记录", Multi: true,
+		Providers: []ArtifactProvider{ProviderInline},
+	}
+	got := cat.MultiKeys()
+	want := map[string]bool{
+		string(KindMeetingMinutes):  true,
+		string(KindIntermediateDoc): true,
+		"customer_note":             true,
+	}
+	if len(got) != len(want) {
+		t.Fatalf("台账型类型 key 数量不符: got %v want %v", got, want)
+	}
+	for _, k := range got {
+		if !want[k] {
+			t.Errorf("不应把 %q 当作台账型类型", k)
+		}
+		delete(want, k)
+	}
+	if len(want) != 0 {
+		t.Errorf("缺少台账型类型: %v", want)
+	}
+	// 单份类型不能进入归档排除列表。
+	for _, k := range got {
+		if k == string(KindSpec) {
+			t.Errorf("单份类型 %q 不应出现在 MultiKeys 中", KindSpec)
+		}
+	}
+}
+
 func TestArtifactProviderKindMatrix(t *testing.T) {
 	// 不变量 14：pr 只能来自 git / svn。
 	if !ProviderAllowed(KindPR, ProviderGit) || !ProviderAllowed(KindPR, ProviderSVN) {

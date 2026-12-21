@@ -67,8 +67,13 @@ import {
   ArtifactSubmitForm,
   canEditArtifactAs,
   canEditNodeArtifacts,
+  useArtifactKindOptions,
 } from '../gates/Artifacts'
-import { ArtifactDocumentModal, ArtifactHistoryRounds } from '../gates/CurrentNodePanel'
+import {
+  ArtifactDocumentModal,
+  ArtifactHistoryRounds,
+  LedgerArtifactsList,
+} from '../gates/CurrentNodePanel'
 import { ReviewActions } from '../gates/ReviewAction'
 import TaskTree from './components/TaskTree'
 
@@ -114,6 +119,8 @@ export default function TaskDetailPage() {
     enabled: iterationId !== '',
   })
   const memberNames = memberNameMap(membersQuery.data?.items ?? [])
+  const { multi: multiKinds } = useArtifactKindOptions()
+
   // 材料修改入口：当前用户是材料作者 / 产品 owner / admin（后端仍会强制校验）。
   const whoamiQuery = useQuery({
     queryKey: ['whoami'],
@@ -304,6 +311,9 @@ export default function TaskDetailPage() {
   const canEditCurrentArtifact = (a: ArtifactRef) =>
     canEditNodeArtifacts(nodeStatusOf(a.nodeId), approvals, a.nodeId) &&
     canEditArtifactAs(a, me)
+  // 台账型文档不参与评审轮次：作者 / 产品 owner / admin 可随时修改。
+  const canEditLedgerArtifact = (a: ArtifactRef) => canEditArtifactAs(a, me)
+  const roundArtifacts = (t.workflow?.artifacts ?? []).filter((a) => !multiKinds.has(a.kind))
 
   /** 拷贝驳回轮次的归档文档为当前轮次的新材料（拷贝后可继续编辑）。 */
   const copyArtifact = async (a: ArtifactRef) => {
@@ -723,14 +733,34 @@ export default function TaskDetailPage() {
       </Card>
 
       {!t.draft && (
-        <Card title="成果物列表（按步骤组织）">
+        <Card title="成果物列表（按步骤组织 · 当前轮次单份文档）">
           <ArtifactBrowser
-            artifacts={t.workflow?.artifacts}
+            artifacts={roundArtifacts}
             nodes={t.workflow?.nodes}
             memberNames={memberNames}
             documentContext={{ scope: 'task', workItemId: id }}
             canEdit={canEditCurrentArtifact}
             onEdit={setEditingArtifact}
+          />
+        </Card>
+      )}
+
+      {!t.draft && (
+        <Card
+          title="台账列表（不参与轮次）"
+          extra={
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              台账型文档 round_no 恒 0，可随时修改
+            </Typography.Text>
+          }
+        >
+          <LedgerArtifactsList
+            artifacts={t.workflow?.artifacts}
+            nodes={nodes}
+            memberNames={memberNames}
+            canEdit={canEditLedgerArtifact}
+            onEdit={setEditingArtifact}
+            onView={setViewing}
           />
         </Card>
       )}
@@ -831,10 +861,10 @@ export default function TaskDetailPage() {
 
       {historyNodeIds.length > 0 && (
         <Card
-          title="历史轮次（已归档材料）"
+          title="历史轮次（评审封存）"
           extra={
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              按提交轮次分组，材料被替换后自动归档，仅供回看
+              评审结论产生后本轮文档与评审记录一并封存，按轮次依次展示
             </Typography.Text>
           }
         >
