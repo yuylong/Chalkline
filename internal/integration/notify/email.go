@@ -633,7 +633,7 @@ func emailSubject(label string, d EmailData, hasData bool) string {
 	if title == "" {
 		return "[Chalkline] " + label + "：" + d.WorkItemNumber
 	}
-	return "[Chalkline] " + label + "：" + d.WorkItemNumber + title
+	return "[Chalkline] " + label + "：" + d.WorkItemNumber + " " + title
 }
 
 // encodeSubject 按 RFC 2047 编码主题（中文主题对旧客户端兼容）。

@@ -47,7 +47,7 @@ func TestRenderEventEmailFillsTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
-	if s := decodeSubject(subject); s != "[Chalkline] 门禁待审批：CHK-11用户登录开发" {
+	if s := decodeSubject(subject); s != "[Chalkline] 门禁待审批：CHK-11 用户登录开发" {
 		t.Fatalf("主题应含事件标签与工作项: %q", s)
 	}
 	html := string(body)
@@ -336,7 +336,7 @@ func TestNodeRefHidesInternalID(t *testing.T) {
 // TestEmailSubject 主题拼装：编号 + 截断标题；无编号时只有标签。
 func TestEmailSubject(t *testing.T) {
 	d := sampleData()
-	if got := emailSubject("门禁待审批", d, true); got != "[Chalkline] 门禁待审批：CHK-11用户登录开发" {
+	if got := emailSubject("门禁待审批", d, true); got != "[Chalkline] 门禁待审批：CHK-11 用户登录开发" {
 		t.Fatalf("主题不符: %q", got)
 	}
 	long := d

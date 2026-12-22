@@ -188,7 +188,7 @@ func TestSMTPSendAgainstStub(t *testing.T) {
 		t.Fatalf("投递失败: %v", err)
 	}
 	got := mail.String()
-	if subject := mailSubject(got); subject != "[Chalkline] 门禁待审批：CHK-11用户登录开发" {
+	if subject := mailSubject(got); subject != "[Chalkline] 门禁待审批：CHK-11 用户登录开发" {
 		t.Fatalf("邮件主题应为事件标签 + 工作项: %q", subject)
 	}
 	if !strings.Contains(got, "Content-Type: multipart/alternative") {
