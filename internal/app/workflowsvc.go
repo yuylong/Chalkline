@@ -1240,11 +1240,13 @@ func (s *Service) ReviewStep(ctx context.Context, actor Actor, wtype workitem.Sc
 				return RoleRequired("guest 不可审批（不变量 16）")
 			}
 		}
-		// 跟踪者（任一层级为 watcher）只读、不可审批（与写权限判定同源）。
-		if watcher, err := s.isWatcherOfWorkItem(ctx, q, actor, wtype, workItemID); err != nil {
-			return err
-		} else if watcher {
-			return RoleRequired("跟踪者（访客）只读，不可审批")
+		// 迭代跟踪者（访客）只读不可审批；任务级订阅者不影响审批资格。
+		if iterationID, ierr := s.iterationIDOfWorkItem(ctx, q, wtype, workItemID); ierr == nil {
+			if watcher, err := s.isIterationWatcher(ctx, q, actor, iterationID); err != nil {
+				return err
+			} else if watcher {
+				return RoleRequired("迭代跟踪者（访客）只读，不可审批")
+			}
 		}
 
 		d := workitem.ReviewDecision{

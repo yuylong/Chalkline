@@ -28,8 +28,9 @@ func TestTaskMemberRole(t *testing.T) {
 	if TaskMemberRole("pm").Valid() {
 		t.Fatal("未知任务成员角色不应合法")
 	}
-	if TaskRoleWatcher.CanWrite() || !TaskRoleMember.CanWrite() {
-		t.Fatal("watcher 只读，member 可写")
+	// 任务级 watcher 只是邮件订阅标记，不限制写权限（权限收敛在迭代成员 / 负责人 / 产品角色）。
+	if !TaskRoleWatcher.CanWrite() || !TaskRoleMember.CanWrite() {
+		t.Fatal("任务级成员角色均不应限制写权限")
 	}
 }
 

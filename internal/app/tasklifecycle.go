@@ -324,11 +324,11 @@ func (s *Service) ReviewTaskCancel(ctx context.Context, actor Actor, taskID stri
 		if err := canReviewCancel(mc, actor); err != nil {
 			return err
 		}
-		// 跟踪者（访客只读）不可审批中止请求（与审批门禁同源）。
-		if watcher, werr := s.isWatcherOfWorkItem(ctx, q, actor, workitem.ScopeTask, taskID); werr != nil {
+		// 迭代跟踪者（访客只读）不可审批中止请求；任务级订阅者不影响审批资格。
+		if watcher, werr := s.isIterationWatcher(ctx, q, actor, t.IterationID); werr != nil {
 			return werr
 		} else if watcher {
-			return RoleRequired("跟踪者（访客）只读，不可审批中止请求")
+			return RoleRequired("迭代跟踪者（访客）只读，不可审批中止请求")
 		}
 		req, err := store.PendingCancelRequestByTask(ctx, q, taskID)
 		if err != nil {

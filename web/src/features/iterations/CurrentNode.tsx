@@ -62,6 +62,15 @@ export default function IterationCurrentNodePage() {
   const isAdmin = whoamiQuery.data?.user.roles.includes('admin') ?? false
   const myProductRole =
     (membersQuery.data?.items ?? []).find((m) => m.userId === myId)?.role ?? ''
+  // 服务端算好的查看人操作权限：只读时隐藏开始 / 提交 / 审批按钮（后端仍强制校验）。
+  const perms = myId
+    ? itQuery.data?.permissions ?? {
+        canEditWorkItem: false,
+        canApprove: false,
+        canManageMembers: false,
+        readOnly: true,
+      }
+    : { canEditWorkItem: false, canApprove: false, canManageMembers: false, readOnly: true }
   const canEditArtifact = (a: ArtifactRef) =>
     (!!myId && a.submittedBy === myId) || isAdmin || myProductRole === 'owner'
 
@@ -137,7 +146,9 @@ export default function IterationCurrentNodePage() {
           blockers={blockers}
           memberNames={memberNames}
           canEditArtifact={canEditArtifact}
-          onStart={node.status === 'ready' ? () => startMut.mutate() : undefined}
+          canEditWorkItem={perms.canEditWorkItem}
+          canApprove={perms.canApprove}
+          onStart={node.status === 'ready' && perms.canEditWorkItem ? () => startMut.mutate() : undefined}
           starting={startMut.isPending}
           onDone={invalidate}
         />

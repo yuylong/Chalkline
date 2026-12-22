@@ -9,20 +9,14 @@ import (
 )
 
 func TestWorkItemMemberInfo(t *testing.T) {
-	// watcher 在任务或迭代任一层级都只读。
-	if !(workItemMemberInfo{TaskRole: planning.TaskRoleWatcher}.isWatcher()) {
-		t.Fatal("任务跟踪者应为只读")
+	// 任务级 watcher：仅订阅邮件（2026-12 权限模型），不影响读写。
+	if !(workItemMemberInfo{TaskRole: planning.TaskRoleWatcher}.isNotificationOnly()) {
+		t.Fatal("任务跟踪者应为仅订阅标记")
 	}
-	if !(workItemMemberInfo{IterationRole: planning.IterationRoleWatcher}.isWatcher()) {
-		t.Fatal("迭代跟踪者应为只读")
+	if (workItemMemberInfo{TaskRole: planning.TaskRoleMember}).isNotificationOnly() {
+		t.Fatal("任务成员不是订阅标记")
 	}
-	if (workItemMemberInfo{TaskRole: planning.TaskRoleMember}).isWatcher() {
-		t.Fatal("任务成员不应为跟踪者")
-	}
-	// 任务成员（member）或迭代成员（pm/dev/test）视为协作成员。
-	if !(workItemMemberInfo{TaskRole: planning.TaskRoleMember}).isMember() {
-		t.Fatal("任务成员应为协作成员")
-	}
+	// 迭代成员（pm/dev/test）视为协作成员。
 	for _, r := range []planning.IterationMemberRole{
 		planning.IterationRolePM, planning.IterationRoleDev, planning.IterationRoleTest,
 	} {
@@ -33,12 +27,17 @@ func TestWorkItemMemberInfo(t *testing.T) {
 	if (workItemMemberInfo{IterationRole: planning.IterationRoleWatcher}).isMember() {
 		t.Fatal("迭代跟踪者不应为协作成员")
 	}
-	if (workItemMemberInfo{}).isMember() || (workItemMemberInfo{}).isWatcher() {
-		t.Fatal("无成员身份不应视为成员或跟踪者")
+	// 纯任务成员身份不提供迭代级写权限。
+	if (workItemMemberInfo{TaskRole: planning.TaskRoleMember}).isMember() {
+		t.Fatal("纯任务成员不应视为迭代协作成员")
+	}
+	if (workItemMemberInfo{}).isMember() || (workItemMemberInfo{}).isNotificationOnly() {
+		t.Fatal("无成员身份不应视为成员或订阅标记")
 	}
 }
 
-// notifyAudiences 覆盖：迭代创建事件通知产品全体成员，其余事件通知工作项成员（含跟踪者）。
+// notifyAudiences 覆盖：迭代创建事件通知产品全体成员，其余事件通知工作项成员
+// （任务事件 = 任务成员含跟踪者 + 迭代 PM；迭代事件 = 迭代全部成员）。
 func TestNotifyAudiencesAllIncludeMembers(t *testing.T) {
 	for event, aud := range notifyAudiences {
 		if event == "iteration.created" {

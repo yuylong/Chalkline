@@ -257,6 +257,8 @@ type IterationDetail struct {
 	Providers    IterationProvidersView `json:"providers"`
 	Members      []IterationMemberView  `json:"members"`
 	Workflow     *InstanceView          `json:"workflow,omitempty"`
+	// Permissions 查看人在本迭代上的操作权限（访客 / 只读成员为全只读）。
+	Permissions WorkItemPermissions `json:"permissions"`
 }
 
 // NodeStateView 是节点状态视图（含乐观锁版本）。
@@ -276,10 +278,11 @@ func (s *Service) GetIteration(ctx context.Context, actor Actor, id string) (Ite
 	if err != nil {
 		return IterationDetail{}, wrapNotFound(err, "迭代不存在或不可见")
 	}
-	if _, err := s.mustView(ctx, q, actor, it.ProductID); err != nil {
+	mc, err := s.mustView(ctx, q, actor, it.ProductID)
+	if err != nil {
 		return IterationDetail{}, err
 	}
-	detail := IterationDetail{IterationView: viewIteration(it)}
+	detail := IterationDetail{IterationView: viewIteration(it), Permissions: s.workItemPermissionsOfIteration(ctx, q, actor, mc, id)}
 	providers, err := s.iterationProvidersViewFor(ctx, q, it, actor)
 	if err != nil {
 		return detail, err
@@ -1029,6 +1032,8 @@ type TaskDetail struct {
 	CancelRequest *TaskCancelRequestView `json:"cancelRequest,omitempty"`
 	// Ticket 任务在流程记录 provider（如 Redmine）上的票；未配置流程记录或尚未建票时为空。
 	Ticket *ProcessTicketView `json:"ticket,omitempty"`
+	// Permissions 查看人在本任务上的操作权限（前端据此隐藏按钮；后端写入口仍强制校验）。
+	Permissions WorkItemPermissions `json:"permissions"`
 }
 
 // ProcessTicketView 是流程记录 provider 上的票：票号 + 直达链接（控制台展示连接）。
@@ -1121,13 +1126,15 @@ func (s *Service) GetTask(ctx context.Context, actor Actor, id string) (TaskDeta
 	if err != nil {
 		return TaskDetail{}, wrapNotFound(err, "任务不存在或不可见")
 	}
-	if _, err := s.mustView(ctx, q, actor, t.ProductID); err != nil {
+	mc, err := s.mustView(ctx, q, actor, t.ProductID)
+	if err != nil {
 		return TaskDetail{}, err
 	}
 	detail := TaskDetail{
 		TaskView: s.viewTask(ctx, q, t),
 		Children: []TaskView{},
 		Modules:  []ModuleView{},
+		Permissions: s.workItemPermissionsOfTask(ctx, q, actor, mc, t),
 	}
 
 	children, err := store.ListChildren(ctx, q, id)

@@ -11,6 +11,7 @@ import (
 )
 
 // TestNotifyAudiences 事件 → 相关用户群体（任务进展、迭代进展、门禁与升级）。
+// 任务事件的 Members 受众 = 任务成员（含跟踪者）+ 迭代 PM（2026-12 权限模型）。
 func TestNotifyAudiences(t *testing.T) {
 	cases := []struct {
 		event string

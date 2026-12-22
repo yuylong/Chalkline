@@ -159,14 +159,17 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
   })
   const productMembers = membersQuery.data?.items ?? []
   const myId = whoamiQuery.data?.user.id ?? ''
-  const myProductRole = productMembers.find((m) => m.userId === myId)?.role ?? ''
-  const myRoles = whoamiQuery.data?.user.roles ?? []
-  const myIterationRole = (itQuery.data?.members ?? []).find((m) => m.userId === myId)?.role ?? ''
-  const canManageIterationMembers =
-    myRoles.includes('admin') ||
-    myProductRole === 'owner' ||
-    (myProductRole === 'member' && myRoles.includes('pm')) ||
-    myIterationRole === 'pm'
+  // 服务端算好的查看人操作权限（permissions 随迭代详情下发）；whoami 信息用于材料编辑等本地判定。
+  // whoami 拉取期间按只读处理，避免访客短暂看到操作按钮。
+  const perms = myId
+    ? itQuery.data?.permissions ?? {
+        canEditWorkItem: false,
+        canApprove: false,
+        canManageMembers: false,
+        readOnly: true,
+      }
+    : { canEditWorkItem: false, canApprove: false, canManageMembers: false, readOnly: true }
+  const canManageIterationMembers = perms.canManageMembers
 
   const tasks = tasksQuery.data?.items ?? []
 
@@ -242,9 +245,11 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
       <Card
         extra={
           <Space>
-            <Button size="small" onClick={() => setEditOpen(true)}>
-              编辑基本信息
-            </Button>
+            {perms.canEditWorkItem && (
+              <Button size="small" onClick={() => setEditOpen(true)}>
+                编辑基本信息
+              </Button>
+            )}
             {(it.status === 'planned' || it.status === 'active') && (
               isCurrent ? (
                 <Space>
@@ -415,15 +420,17 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
               onChange={(v) => update({ iterationTaskView: v as DisplayMode })}
               options={DISPLAY_MODE_OPTIONS}
             />
-            <Button
-              size="small"
-              type="primary"
-              onClick={() => setTaskOpen(true)}
-              disabled={wfQuery.data?.terminal != null}
-              title={wfQuery.data?.terminal ? '生命周期已达终态，不可建任务' : undefined}
-            >
-              新建任务
-            </Button>
+            {perms.canEditWorkItem && (
+              <Button
+                size="small"
+                type="primary"
+                onClick={() => setTaskOpen(true)}
+                disabled={wfQuery.data?.terminal != null}
+                title={wfQuery.data?.terminal ? '生命周期已达终态，不可建任务' : undefined}
+              >
+                新建任务
+              </Button>
+            )}
           </Space>
         }
       >
@@ -465,7 +472,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         roleOptions={ITERATION_MEMBER_ROLE_OPTIONS}
         canManage={canManageIterationMembers}
         onChanged={() => queryClient.invalidateQueries({ queryKey: ['iteration', id] })}
-        extraNote="迭代 PM 管理本迭代并推进阶段；开发 / 测试可协作推进；跟踪者为访客权限（只读、不可审批）。所有成员都会收到节点流转与进展邮件。"
+        extraNote="迭代 PM 可编辑本迭代全部任务并管理成员；开发 / 测试是任务成员才可编辑对应任务；跟踪者（watcher）仅订阅任务进展邮件，不影响权限。"
       />
 
       <IterationProvidersCard

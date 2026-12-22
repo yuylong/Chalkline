@@ -21,8 +21,8 @@ REST（M1）：
 | --- | --- | --- |
 | `GET /api/v1/products/{pid}/iterations` | 迭代列表，可按状态过滤 | 该产品成员 |
 | `POST /api/v1/products/{pid}/iterations` | 建迭代（实例化工作流 + 写入 provider 绑定） | `pm` / `admin` |
-| `GET /api/v1/iterations/{id}` | 迭代详情 + 当前阶段进度 + provider 绑定 | 该产品成员 |
-| `PATCH /api/v1/iterations/{id}` | 改迭代基本信息（名称、目标/简介、计划日期）；编号与生命周期模板不可改 | 迭代 PM 成员 / 产品成员持 `pm` / 产品 owner / `admin`（跟踪者只读） |
+| `GET /api/v1/iterations/{id}` | 迭代详情 + 当前阶段进度 + provider 绑定 + 查看人 `permissions` | 该产品成员 |
+| `PATCH /api/v1/iterations/{id}` | 改迭代基本信息（名称、目标/简介、计划日期）；编号与生命周期模板不可改 | 迭代 PM 成员 / 产品成员持 `pm` / 产品 owner / `admin`（迭代跟踪者只读） |
 | `GET /api/v1/iterations/{id}/members` | 迭代成员与角色（`pm` / `dev` / `test` / `watcher` 跟踪者只读） | 该产品成员 |
 | `PUT /api/v1/iterations/{id}/members` | 整组替换迭代成员（至少保留一位 PM；成员须是产品成员） | 迭代 PM / 产品 owner / 产品成员持 `pm` / `admin` |
 | `GET /api/v1/tasks/{id}/members` | 任务成员与角色（`member` / `watcher` 跟踪者只读） | 该产品成员 |
@@ -34,7 +34,7 @@ REST（M1）：
 | `PUT /api/v1/current-iteration` | 设为当前迭代（须对该产品可见、非终态） | 该产品成员 |
 | `DELETE /api/v1/current-iteration` | 取消当前迭代（幂等） | 登录用户 |
 | `POST /api/v1/iterations/{id}/tasks` | 建一级任务（正式任务校验当前阶段允许该类型；`draft=true` 任意阶段建草稿） | `pm` / `admin` / 产品成员 |
-| `GET /api/v1/tasks/{id}` | 任务详情：子树、模块、工作流状态、材料、审批、中止请求、流程记录票（Redmine 票号与链接） | 该产品成员 |
+| `GET /api/v1/tasks/{id}` | 任务详情：子树、模块、工作流状态、材料、审批、中止请求、流程记录票、查看人 `permissions` | 该产品成员 |
 | `POST /api/v1/tasks/{id}/children` | 批量拆子任务（草稿父任务的子任务一律草稿） | 任务负责人 / `pm` |
 | `POST /api/v1/tasks/{id}/promote` | 草稿转正：整棵草稿子树一并转正（当前阶段须允许子树内全部类型） | `pm` / `admin` / 产品成员 |
 | `POST /api/v1/tasks/{id}/cancel-request` | 发起中止请求（理由必填；同一任务同时至多一条待审批，409 `CANCEL_REQUEST_PENDING`） | 任务负责人 / `pm` |
@@ -55,7 +55,7 @@ MCP：`create_iteration`（含 `providers`）/ `update_iteration` / `create_task
 - **任务状态**：不存独立 `status` 字段做真相；读时由 workflow 实例的终态节点投影（`done` / `cancelled`，含实例级中止），未到终态为 `open`；草稿为 `draft`（`is_draft` 投影）。
 - **删任务**：草稿可删（整棵草稿子树随 `parent_id` 外键级联，无实例无历史负担，审计 `task.delete`）；正式任务一律 409 `TASK_NOT_DELETABLE`（历史保留，不变量 24），终止走中止流程。
 - **移除迭代（收口）**：迭代进入终态前，其下未终结任务必须显式转移或取消（不变量 10，由 workflow 迭代收口节点 `require_iteration_tasks_done` 拦截）。
-- **迭代/任务成员**：`PUT /iterations/{id}/members`（`pm` / `dev` / `test` / `watcher`）与 `PUT /tasks/{id}/members`（`member` / `watcher`）整组替换；成员必须先是产品成员（`validateMemberProduct`），任务成员还须属于任务所属迭代（`validateTaskMemberIteration`）；负责人单独列示、不能作为任务成员；负责人变更时原负责人自动转为成员，新负责人若原为成员 / 跟踪者自动移出成员；迭代至少保留一位 `pm`（`EnsureIterationPMRetained`），创建迭代未指定 PM 时 `EnsureIterationPMMember` 自动补创建人；`watcher` 为访客权限：`canWorkTaskIn` / `canWorkIterationIn` / `canManageIteration` / `canCreateTaskInIteration` / `ReviewStep` / `ReviewTaskCancel` 均对跟踪者返回 403；任务成员与迭代成员（非跟踪者）可协作推进任务，迭代成员（非跟踪者）可推进迭代与建顶层任务。审计 `iteration.members.set` / `task.members.set`。
+- **迭代/任务成员**：`PUT /iterations/{id}/members`（`pm` / `dev` / `test` / `watcher`）与 `PUT /tasks/{id}/members`（`member` / `watcher`）整组替换；成员必须先是产品成员（`validateMemberProduct`），任务成员还须属于任务所属迭代（`validateTaskMemberIteration`）；负责人单独列示、不能作为任务成员；负责人变更时原负责人自动转为成员，新负责人若原为成员 / 跟踪者自动移出成员；迭代至少保留一位 `pm`（`EnsureIterationPMRetained`），创建迭代未指定 PM 时 `EnsureIterationPMMember` 自动补创建人。任务级 `watcher`（含任务级 `member`）只是邮件订阅标记，不影响读写；迭代 `watcher` 为访客只读：`canWorkTaskIn` / `canWorkIterationIn` / `canManageIteration` / `canCreateTaskInIteration` / `ReviewStep` / `ReviewTaskCancel` 均对迭代跟踪者返回 403；迭代 PM 可编辑本迭代全部任务，迭代 `dev` / `test` 须命中任务编辑身份才可编辑对应任务，否则页面只读。审计 `iteration.members.set` / `task.members.set`。
 - **当前迭代（个人偏好）**：每人至多一条「当前迭代」，登录后控制台首页直接渲染该迭代看板，省去「产品 → 迭代」逐级点击。设置时校验对该迭代所属产品可见（非成员 404）且迭代非终态；取消幂等。迭代被删除时随外键级联清理；若已失去可见性（成员被移除），读接口按「未设置」返回而不报错。
 
 ## 数据

@@ -243,6 +243,8 @@ export interface IterationDetail extends IterationView {
   workflowName: string
   providers: IterationProvidersView
   members: IterationMemberView[]
+  /** 查看人在本迭代上的操作权限（服务端计算）。 */
+  permissions: WorkItemPermissions
 }
 
 /** 迭代成员（pm / dev / test / watcher）。 */
@@ -253,6 +255,15 @@ export interface IterationMemberView {
   role: string
   createdBy?: string
   createdAt: string
+}
+
+/** 服务端算好的查看人操作权限：前端据此隐藏按钮（后端写入口仍强制校验）。 */
+export interface WorkItemPermissions {
+  canEditWorkItem: boolean
+  canApprove: boolean
+  canManageMembers: boolean
+  /** true = 页面只读（访客 / 无编辑身份），隐藏全部写操作。 */
+  readOnly: boolean
 }
 
 /** 任务成员（member / watcher）。 */
@@ -333,6 +344,8 @@ export interface TaskDetail extends TaskView {
   cancelRequest?: CancelRequestView
   /** 流程记录 provider（如 Redmine）上的票；未配置流程记录或尚未建票时为空。 */
   ticket?: ProcessTicketView
+  /** 查看人在本任务上的操作权限（服务端计算）。 */
+  permissions: WorkItemPermissions
 }
 
 /** 流程记录票：票号 + 直达链接（任务详情展示连接用）。 */

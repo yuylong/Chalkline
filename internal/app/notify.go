@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/yuylong/Chalkline/internal/domain/identity"
+	"github.com/yuylong/Chalkline/internal/domain/planning"
 	"github.com/yuylong/Chalkline/internal/domain/product"
 	"github.com/yuylong/Chalkline/internal/domain/workitem"
 	"github.com/yuylong/Chalkline/internal/store"
@@ -30,8 +31,9 @@ type notifyAudience struct {
 	Admins bool
 	// IterationAssignees 迭代内全部任务的负责人（迭代收尾时通知参与者）。
 	IterationAssignees bool
-	// Members 工作项的参与成员：任务 = 任务成员（含跟踪者）+ 所属迭代全部成员（含 PM、跟踪者）；
-	// 迭代 = 迭代全部成员（PM / dev / test / 跟踪者）。所有进展流转都发给全部相关成员。
+	// Members 工作项的参与成员：任务 = 任务成员（含跟踪者）+ 所属迭代 PM；
+	// 迭代 = 迭代全部成员（PM / dev / test / 跟踪者）。
+	// 任务进展邮件只发任务级相关人 + 迭代 PM（2026-12 权限模型）。
 	Members bool
 	// ProductMembers 产品全体成员（owner / member / guest，启用状态）：
 	// 仅用于迭代创建通知——新建迭代告知所有产品成员。
@@ -397,9 +399,10 @@ func (s *Service) notifyReviewerIDs(ctx context.Context, q store.Querier,
 
 // notifyMemberIDs 解析工作项的相关成员：
 //   - 迭代：迭代全部成员（PM / dev / test / 跟踪者）；
-//   - 任务：任务成员（含跟踪者）+ 所属迭代全部成员（含 PM）。
+//   - 任务：任务成员（含跟踪者，保证订阅邮件）+ 所属迭代 PM。
 //
-// 这样节点流转与进展邮件能覆盖迭代内的 PM、开发、测试、跟踪者与任务责任人。
+// 迭代 dev / test 若不是任务成员则不收任务邮件（页面只读，邮件也不打扰）；
+// 负责人由 Responsible 受众单独覆盖。
 func (s *Service) notifyMemberIDs(ctx context.Context, q store.Querier,
 	wtype workitem.Scope, workItemID string) ([]string, error) {
 	switch wtype {
@@ -419,11 +422,12 @@ func (s *Service) notifyMemberIDs(ctx context.Context, q store.Querier,
 			return nil, err
 		}
 		ids = append(ids, taskMembers...)
-		iterMembers, err := store.ListIterationMemberUserIDs(ctx, q, t.IterationID, nil)
+		iterPMs, err := store.ListIterationMemberUserIDs(ctx, q, t.IterationID,
+			[]string{string(planning.IterationRolePM)})
 		if err != nil {
 			return nil, err
 		}
-		ids = append(ids, iterMembers...)
+		ids = append(ids, iterPMs...)
 		return ids, nil
 	}
 	return nil, nil

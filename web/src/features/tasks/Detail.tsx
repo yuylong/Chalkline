@@ -128,19 +128,19 @@ export default function TaskDetailPage() {
   })
   const myId = whoamiQuery.data?.user.id ?? ''
   const isAdmin = whoamiQuery.data?.user.roles.includes('admin') ?? false
-  const myRoles = whoamiQuery.data?.user.roles ?? []
   const myProductRole =
     (membersQuery.data?.items ?? []).find((m) => m.userId === myId)?.role ?? ''
-  const myIterationRole =
-    (iterationMembersQuery.data?.items ?? []).find((m) => m.userId === myId)?.role ?? ''
-  // 任务成员管理权限（前端只做展示开关，后端仍强制校验）：
-  // 任务负责人、产品 owner、产品成员+pm、迭代 PM、admin。
-  const canManageTaskMembers =
-    isAdmin ||
-    (taskQuery.data?.assigneeId != null && taskQuery.data.assigneeId === myId) ||
-    myProductRole === 'owner' ||
-    (myProductRole === 'member' && myRoles.includes('pm')) ||
-    myIterationRole === 'pm'
+  // 服务端算好的查看人操作权限（permissions 随任务详情下发）：
+  // 只读时隐藏编辑 / 中止 / 拆解 / 成员管理；whoami 拉取期间按只读处理。
+  const perms = myId
+    ? taskQuery.data?.permissions ?? {
+        canEditWorkItem: false,
+        canApprove: false,
+        canManageMembers: false,
+        readOnly: true,
+      }
+    : { canEditWorkItem: false, canApprove: false, canManageMembers: false, readOnly: true }
+  const canManageTaskMembers = perms.canManageMembers
   const memberOptions = (membersQuery.data?.items ?? []).map((m) => ({
     value: m.userId,
     label: userLabel(m),
@@ -358,7 +358,7 @@ export default function TaskDetailPage() {
       <Card
         extra={
           <Space>
-            {t.draft && (
+            {t.draft && perms.canEditWorkItem && (
               <Popconfirm
                 title="转正为正式任务？"
                 description="整棵草稿子树一并转正；当前阶段须允许子树内全部任务类型"
@@ -369,29 +369,31 @@ export default function TaskDetailPage() {
                 </Button>
               </Popconfirm>
             )}
-            <Button
-              size="small"
-              onClick={() => {
-                editForm.setFieldsValue({
-                  title: t.title,
-                  description: t.description,
-                  priority: t.priority,
-                  assigneeId: t.assigneeId || undefined,
-                  moduleIds: (t.modules ?? []).map((m) => m.id),
-                  range:
-                    t.startsOn || t.endsOn
-                      ? [
-                          dayjs(t.startsOn || t.endsOn),
-                          dayjs(t.endsOn || t.startsOn),
-                        ]
-                      : undefined,
-                })
-                setEditOpen(true)
-              }}
-            >
-              编辑
-            </Button>
-            {t.draft ? (
+            {perms.canEditWorkItem && (
+              <Button
+                size="small"
+                onClick={() => {
+                  editForm.setFieldsValue({
+                    title: t.title,
+                    description: t.description,
+                    priority: t.priority,
+                    assigneeId: t.assigneeId || undefined,
+                    moduleIds: (t.modules ?? []).map((m) => m.id),
+                    range:
+                      t.startsOn || t.endsOn
+                        ? [
+                            dayjs(t.startsOn || t.endsOn),
+                            dayjs(t.endsOn || t.startsOn),
+                          ]
+                        : undefined,
+                  })
+                  setEditOpen(true)
+                }}
+              >
+                编辑
+              </Button>
+            )}
+            {perms.canEditWorkItem && (t.draft ? (
               <Popconfirm
                 title="确认删除该草稿？"
                 description="草稿可随意删除，整棵草稿子树一并删除"
@@ -405,7 +407,7 @@ export default function TaskDetailPage() {
               <Button size="small" danger onClick={() => setCancelOpen(true)}>
                 中止
               </Button>
-            ) : undefined}
+            ) : undefined)}
           </Space>
         }
       >
@@ -629,6 +631,10 @@ export default function TaskDetailPage() {
           <Typography.Text type="secondary">
             {terminal ? '任务已终结，无可操作节点。' : '当前无可推进节点。'}
           </Typography.Text>
+        ) : !perms.canEditWorkItem && !perms.canApprove ? (
+          <Typography.Text type="secondary">
+            你对该任务只有查看权限；如需推进或提交材料请联系迭代 PM。
+          </Typography.Text>
         ) : (
           <Space direction="vertical" size={14} style={{ width: '100%' }}>
             {actionable.map((n) => {
@@ -648,7 +654,7 @@ export default function TaskDetailPage() {
                   </Space>
                   <BlockerList blockers={blockersOf(n.id)} />
                   <div style={{ marginTop: 8 }}>
-                    {n.status === 'ready' && (
+                    {n.status === 'ready' && perms.canEditWorkItem && (
                       <Button
                         type="primary"
                         size="small"
@@ -658,7 +664,7 @@ export default function TaskDetailPage() {
                         开始节点
                       </Button>
                     )}
-                    {(n.status === 'in_progress' || n.status === 'rejected') && (
+                    {(n.status === 'in_progress' || n.status === 'rejected') && perms.canEditWorkItem && (
                       <Space size={8} wrap>
                         <Button
                           type="primary"
@@ -677,24 +683,28 @@ export default function TaskDetailPage() {
                     )}
                     {n.status === 'awaiting_review' && (
                       <Space direction="vertical" size={10} style={{ width: '100%' }}>
-                        <ReviewActions scope="task" workItemId={id} nodeId={n.id} onDone={invalidate} />
-                        <Space size={8} wrap>
-                          <Button
-                            size="small"
-                            onClick={() => setMaterial({ nodeId: n.id, mode: 'attach' })}
-                          >
-                            补挂材料
-                          </Button>
-                          <Popconfirm
-                            title="生成 AI 预评审？"
-                            description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为 pre_review 材料挂到本节点（材料不是审批，不改变节点状态；替换已有 pre_review 按材料变更处理，已有审批记录后不可替换）"
-                            onConfirm={() => runPreReview(n.id, n.name)}
-                          >
-                            <Button size="small" loading={aiBusyNode === n.id}>
-                              AI 预评审
+                        {perms.canApprove && (
+                          <ReviewActions scope="task" workItemId={id} nodeId={n.id} onDone={invalidate} />
+                        )}
+                        {perms.canEditWorkItem && (
+                          <Space size={8} wrap>
+                            <Button
+                              size="small"
+                              onClick={() => setMaterial({ nodeId: n.id, mode: 'attach' })}
+                            >
+                              补挂材料
                             </Button>
-                          </Popconfirm>
-                        </Space>
+                            <Popconfirm
+                              title="生成 AI 预评审？"
+                              description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为 pre_review 材料挂到本节点（材料不是审批，不改变节点状态；替换已有 pre_review 按材料变更处理，已有审批记录后不可替换）"
+                              onConfirm={() => runPreReview(n.id, n.name)}
+                            >
+                              <Button size="small" loading={aiBusyNode === n.id}>
+                                AI 预评审
+                              </Button>
+                            </Popconfirm>
+                          </Space>
+                        )}
                       </Space>
                     )}
                   </div>
@@ -778,7 +788,7 @@ export default function TaskDetailPage() {
             ? { userId: t.assigneeId, label: memberNameOf(memberNames, t.assigneeId) }
             : undefined
         }
-        extraNote="任务成员只能从所属迭代成员中选择；负责人固定列在首位，变更请通过「编辑任务」修改（原负责人自动转为成员，新负责人若原为成员或跟踪者自动转为负责人）。跟踪者为访客权限（只读、不可审批）。"
+        extraNote="任务成员只能从所属迭代成员中选择；负责人固定列在首位，变更请通过「编辑任务」修改（原负责人自动转为成员，新负责人若原为成员或跟踪者自动转为负责人）。跟踪者（watcher）仅订阅任务进展邮件，不影响权限。"
       />
 
       <Card
@@ -796,7 +806,7 @@ export default function TaskDetailPage() {
               onChange={(v) => update({ taskSubtaskView: v as DisplayMode })}
               options={DISPLAY_MODE_OPTIONS}
             />
-            {t.kind !== 'bug' && (
+            {t.kind !== 'bug' && perms.canEditWorkItem && (
               <Button size="small" type="primary" onClick={() => setDecomposeOpen(true)}>
                 拆解子任务
               </Button>

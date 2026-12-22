@@ -26,7 +26,8 @@ func (r IterationMemberRole) Valid() bool {
 func (r IterationMemberRole) CanWrite() bool { return r != IterationRoleWatcher }
 
 // TaskMemberRole 是任务级人员角色（docs/domain/model.md「Task 成员」）：
-// member：协作成员；watcher：跟踪者（访客权限，只读、不可写、不可审批）。
+// member：协作成员；watcher：跟踪者——只订阅进展邮件，不影响读写权限
+// （任务的编辑 / 推进 / 审批资格由负责人、迭代成员与产品角色决定）。
 type TaskMemberRole string
 
 const (
@@ -36,8 +37,9 @@ const (
 
 func (r TaskMemberRole) Valid() bool { return r == TaskRoleMember || r == TaskRoleWatcher }
 
-// CanWrite 报告该任务角色是否具备写权限：watcher 只读。
-func (r TaskMemberRole) CanWrite() bool { return r == TaskRoleMember }
+// CanWrite 报告该任务角色是否具备写权限：任务成员均不限制写权限——
+// 任务级 watcher 只是订阅标记，权限收敛在迭代成员 / 负责人 / 产品角色上。
+func (r TaskMemberRole) CanWrite() bool { return true }
 
 // IterationMember 是迭代成员分配（纯领域形态，不依赖存储）。
 type IterationMember struct {

@@ -581,6 +581,10 @@ export interface CurrentNodeDetailProps {
   memberNames?: Record<string, string>
   /** 当前用户是否可修改该材料（作者 / 产品 owner / admin；后端同样强制校验）。 */
   canEditArtifact?: (artifact: ArtifactRef) => boolean
+  /** 当前用户是否可推进节点 / 提交材料（服务端 permissions 下发；false 隐藏全部操作）。 */
+  canEditWorkItem?: boolean
+  /** 当前用户是否可执行门禁审批（false 隐藏通过 / 驳回按钮）。 */
+  canApprove?: boolean
   /** 开始节点动作（ready 状态时展示「开始阶段」按钮）。 */
   onStart?: () => void
   starting?: boolean
@@ -605,6 +609,8 @@ export function CurrentNodeDetail({
   blockers,
   memberNames,
   canEditArtifact,
+  canEditWorkItem = true,
+  canApprove = true,
   onStart,
   starting,
   onDone,
@@ -695,54 +701,65 @@ export function CurrentNodeDetail({
     <Space direction="vertical" size={14} style={{ width: '100%' }}>
       <BlockerList blockers={blockers} />
 
-      {/* 操作区：按节点状态给出可执行动作 */}
+      {/* 操作区：按节点状态与查看人权限给出可执行动作（只读访客不展示操作按钮） */}
       <div>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          操作
-        </Typography.Text>
-        <div style={{ marginTop: 6 }}>
-          {node.status === 'ready' && (
-            onStart ? (
-              <Button type="primary" size="small" loading={starting} onClick={onStart}>
-                开始阶段
-              </Button>
-            ) : (
-              <Typography.Text type="secondary">
-                该阶段尚未开始，请先开始阶段后再操作。
-              </Typography.Text>
-            )
-          )}
-          {(node.status === 'in_progress' || node.status === 'rejected') && (
-            <Button type="primary" size="small" onClick={() => setFormOpen(true)}>
-              录入并提交成果物
-            </Button>
-          )}
-          {node.status === 'awaiting_review' && (
-            <Space direction="vertical" size={8} style={{ width: '100%' }}>
-              <ReviewActions scope={scope} workItemId={workItemId} nodeId={node.id} onDone={onDone} />
-              <Space size={8} wrap>
-                <Button size="small" onClick={() => setFormOpen(true)}>
-                  补挂材料
-                </Button>
-                <Popconfirm
-                  title="生成 AI 预评审？"
-                  description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为 pre_review 材料挂到本节点（材料不是审批，不改变节点状态；替换已有 pre_review 按材料变更处理，已有审批记录后不可替换）"
-                  onConfirm={runPreReview}
-                >
-                  <Button size="small" loading={aiBusy}>
-                    AI 预评审
+        {!canEditWorkItem && !canApprove ? (
+          <Typography.Text type="secondary">
+            你对该工作项只有查看权限；如需推进或提交材料请联系迭代 PM。
+          </Typography.Text>
+        ) : (
+          <>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              操作
+            </Typography.Text>
+            <div style={{ marginTop: 6 }}>
+              {node.status === 'ready' &&
+                (canEditWorkItem && onStart ? (
+                  <Button type="primary" size="small" loading={starting} onClick={onStart}>
+                    开始阶段
                   </Button>
-                </Popconfirm>
-              </Space>
-            </Space>
-          )}
-          {node.status === 'passed' && (
-            <Typography.Text type="secondary">该阶段已通过，不可再提交。</Typography.Text>
-          )}
-          {!ACTIONABLE_STATUSES.has(node.status) && node.status !== 'passed' && (
-            <Typography.Text type="secondary">该阶段暂不可操作。</Typography.Text>
-          )}
-        </div>
+                ) : (
+                  <Typography.Text type="secondary">
+                    该阶段尚未开始，请先开始阶段后再操作。
+                  </Typography.Text>
+                ))}
+              {(node.status === 'in_progress' || node.status === 'rejected') && canEditWorkItem && (
+                <Button type="primary" size="small" onClick={() => setFormOpen(true)}>
+                  录入并提交成果物
+                </Button>
+              )}
+              {node.status === 'awaiting_review' && (
+                <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                  {canApprove && (
+                    <ReviewActions scope={scope} workItemId={workItemId} nodeId={node.id} onDone={onDone} />
+                  )}
+                  {canEditWorkItem && (
+                    <Space size={8} wrap>
+                      <Button size="small" onClick={() => setFormOpen(true)}>
+                        补挂材料
+                      </Button>
+                      <Popconfirm
+                        title="生成 AI 预评审？"
+                        description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为 pre_review 材料挂到本节点（材料不是审批，不改变节点状态；替换已有 pre_review 按材料变更处理，已有审批记录后不可替换）"
+                        onConfirm={runPreReview}
+                      >
+                        <Button size="small" loading={aiBusy}>
+                          AI 预评审
+                        </Button>
+                      </Popconfirm>
+                    </Space>
+                  )}
+                </Space>
+              )}
+              {node.status === 'passed' && (
+                <Typography.Text type="secondary">该阶段已通过，不可再提交。</Typography.Text>
+              )}
+              {!ACTIONABLE_STATUSES.has(node.status) && node.status !== 'passed' && (
+                <Typography.Text type="secondary">该阶段暂不可操作。</Typography.Text>
+              )}
+            </div>
+          </>
+        )}
       </div>
 
       {/* 评审意见：与成果物列表同级的小节标题 */}
