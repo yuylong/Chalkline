@@ -297,9 +297,10 @@ func TestSummaryPreviewThreeLines(t *testing.T) {
 func TestRenderEventEmailSummaries(t *testing.T) {
 	d := sampleData()
 	d.WorkItemSummary = "实现登录能力：\n账号密码登录、会话续期与登出。"
+	d.ConsoleURL = "https://chalkline.example.com"
 	d.Artifacts = []EmailArtifactSummary{
-		{Title: "接口设计文档", Kind: "技术设计", Summary: "接口契约与鉴权流程。"},
-		{Title: "验收用例", Kind: "用例集", Summary: strings.Repeat("超长内容", 60)},
+		{ID: "art_1", Title: "接口设计文档", Kind: "技术设计", Summary: "接口契约与鉴权流程。"},
+		{ID: "art_2", Title: "验收用例", Kind: "用例集", Summary: strings.Repeat("超长内容", 60)},
 	}
 	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true)
 	if err != nil {
@@ -312,11 +313,32 @@ func TestRenderEventEmailSummaries(t *testing.T) {
 		"节点材料摘要",
 		"接口设计文档",
 		"接口契约与鉴权流程。",
+		`href="https://chalkline.example.com/documents/task/tsk_11/art_1"`,
 		"...",
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("正文应含摘要 %q: %q", want, html)
 		}
+	}
+}
+
+// TestDocumentURL 文档全屏链接按工作项范围与材料 ID 拼装；缺 ConsoleURL 或 ID 时为空。
+func TestDocumentURL(t *testing.T) {
+	d := sampleData()
+	d.ConsoleURL = "https://chalkline.example.com/"
+	if got := d.DocumentURL("art_1"); got != "https://chalkline.example.com/documents/task/tsk_11/art_1" {
+		t.Fatalf("任务文档链接不符: %q", got)
+	}
+	d.WorkItemType = "iteration"
+	if got := d.DocumentURL("art_1"); got != "https://chalkline.example.com/documents/iteration/tsk_11/art_1" {
+		t.Fatalf("迭代文档链接不符: %q", got)
+	}
+	if got := d.DocumentURL(""); got != "" {
+		t.Fatalf("缺材料 ID 时不应生成链接: %q", got)
+	}
+	d.ConsoleURL = ""
+	if got := d.DocumentURL("art_1"); got != "" {
+		t.Fatalf("未配置控制台地址时不应生成链接: %q", got)
 	}
 }
 

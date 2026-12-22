@@ -156,6 +156,7 @@ type EmailData struct {
 
 // EmailArtifactSummary 是节点当前材料的摘要信息（邮件正文展示用）。
 type EmailArtifactSummary struct {
+	ID      string
 	Title   string
 	Kind    string // 材料类型展示名
 	Summary string // 摘要原文（为空时已回退正文）
@@ -243,13 +244,13 @@ func (s *Service) notifyNodeArtifacts(ctx context.Context, q store.Querier,
 	if err != nil {
 		return nil
 	}
-	var refs []workitem.ArtifactRef
+	var refs []notifyArtifactRef
 	maxActiveRound := 0
 	rows, err := store.ListArtifacts(ctx, q, inst.ID)
 	if err == nil {
 		for _, r := range rows {
 			if r.Ref.NodeID == nodeID {
-				refs = append(refs, r.Ref)
+				refs = append(refs, notifyArtifactRef{ID: r.ID, Ref: r.Ref})
 				if r.RoundNo > maxActiveRound {
 					maxActiveRound = r.RoundNo
 				}
@@ -274,25 +275,31 @@ func (s *Service) notifyNodeArtifacts(ctx context.Context, q store.Querier,
 	}
 	out := make([]EmailArtifactSummary, 0, len(refs))
 	for _, ref := range refs {
-		kindLabel := string(ref.Kind)
-		if spec, ok := cat.Spec(ref.Kind); ok && spec.Label != "" {
+		kindLabel := string(ref.Ref.Kind)
+		if spec, ok := cat.Spec(ref.Ref.Kind); ok && spec.Label != "" {
 			kindLabel = spec.Label
 		}
-		title := strings.TrimSpace(ref.Title)
-		summary := strings.TrimSpace(ref.Summary)
+		title := strings.TrimSpace(ref.Ref.Title)
+		summary := strings.TrimSpace(ref.Ref.Summary)
 		if summary == "" {
-			summary = strings.TrimSpace(ref.Content)
+			summary = strings.TrimSpace(ref.Ref.Content)
 		}
 		if title == "" && summary == "" {
 			continue
 		}
-		out = append(out, EmailArtifactSummary{Title: title, Kind: kindLabel, Summary: summary})
+		out = append(out, EmailArtifactSummary{ID: ref.ID, Title: title, Kind: kindLabel, Summary: summary})
 	}
 	return out
 }
 
+// notifyArtifactRef 是节点材料引用及其行 ID（行 ID 用于生成文档全屏页面链接）。
+type notifyArtifactRef struct {
+	ID  string
+	Ref workitem.ArtifactRef
+}
+
 // latestArchivedNodeRefs 从归档版本里取节点最近一轮的材料引用（按评审轮次；旧数据按替换时间）。
-func latestArchivedNodeRefs(versions []store.ArtifactVersionRow, nodeID string) []workitem.ArtifactRef {
+func latestArchivedNodeRefs(versions []store.ArtifactVersionRow, nodeID string) []notifyArtifactRef {
 	filtered := make([]store.ArtifactVersionRow, 0, len(versions))
 	for _, v := range versions {
 		if v.Ref.NodeID == nodeID {
@@ -302,7 +309,7 @@ func latestArchivedNodeRefs(versions []store.ArtifactVersionRow, nodeID string) 
 	if len(filtered) == 0 {
 		return nil
 	}
-	refs := make([]workitem.ArtifactRef, 0, len(filtered))
+	refs := make([]notifyArtifactRef, 0, len(filtered))
 	maxRound := 0
 	for _, v := range filtered {
 		if v.RoundNo > maxRound {
@@ -312,7 +319,7 @@ func latestArchivedNodeRefs(versions []store.ArtifactVersionRow, nodeID string) 
 	if maxRound > 0 {
 		for _, v := range filtered {
 			if v.RoundNo == maxRound {
-				refs = append(refs, v.Ref)
+				refs = append(refs, notifyArtifactRef{ID: v.ArtifactID, Ref: v.Ref})
 			}
 		}
 		return refs
@@ -320,7 +327,7 @@ func latestArchivedNodeRefs(versions []store.ArtifactVersionRow, nodeID string) 
 	latest := filtered[0].ReplacedAt
 	for _, v := range filtered {
 		if v.ReplacedAt.Equal(latest) {
-			refs = append(refs, v.Ref)
+			refs = append(refs, notifyArtifactRef{ID: v.ArtifactID, Ref: v.Ref})
 		}
 	}
 	return refs

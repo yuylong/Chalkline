@@ -377,7 +377,7 @@ func resolveNotifyEmailData(getSvc func() app.API) func(context.Context, store.O
 		artifacts := make([]notify.EmailArtifactSummary, 0, len(d.Artifacts))
 		for _, a := range d.Artifacts {
 			artifacts = append(artifacts, notify.EmailArtifactSummary{
-				Title: a.Title, Kind: a.Kind, Summary: a.Summary,
+				ID: a.ID, Title: a.Title, Kind: a.Kind, Summary: a.Summary,
 			})
 		}
 		return notify.EmailData{

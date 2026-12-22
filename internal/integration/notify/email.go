@@ -45,6 +45,7 @@ type EmailData struct {
 
 // EmailArtifactSummary 是邮件里展示的节点材料摘要项。
 type EmailArtifactSummary struct {
+	ID      string
 	Title   string
 	Kind    string // 材料类型展示名
 	Summary string // 摘要原文（为空时 app 层已回退到正文）
@@ -259,11 +260,22 @@ func (d EmailData) StatusLabel() string {
 	return "已收尾"
 }
 
-// artifactSummaryView 是模板里的一条材料摘要（三行预览 + 标题/类型）。
+// DocumentURL 文档全屏展示页地址（/documents/:scope/:workItemId/:artifactId）；
+// ConsoleURL 未配置或缺少材料 / 工作项 ID 时为空。
+func (d EmailData) DocumentURL(artifactID string) string {
+	if artifactID == "" || d.WorkItemID == "" || d.WorkItemType == "" {
+		return ""
+	}
+	return d.link("/documents/" + url.PathEscape(d.WorkItemType) + "/" +
+		url.PathEscape(d.WorkItemID) + "/" + url.PathEscape(artifactID))
+}
+
+// artifactSummaryView 是模板里的一条材料摘要（三行预览 + 标题/类型/全屏链接）。
 type artifactSummaryView struct {
 	Title   string
 	Kind    string
 	Preview string
+	URL     string
 }
 
 // ArtifactSummaries 返回节点材料摘要视图（正文渲染用；空摘要项省略）。
@@ -275,7 +287,10 @@ func (d EmailData) ArtifactSummaries() []artifactSummaryView {
 		if preview == "" && title == "" {
 			continue
 		}
-		out = append(out, artifactSummaryView{Title: title, Kind: strings.TrimSpace(a.Kind), Preview: preview})
+		out = append(out, artifactSummaryView{
+			Title: title, Kind: strings.TrimSpace(a.Kind), Preview: preview,
+			URL: d.DocumentURL(strings.TrimSpace(a.ID)),
+		})
 	}
 	return out
 }
@@ -431,7 +446,7 @@ const emailTemplateSrc = `
 <div style="margin:0 0 6px 0;font-size:12px;line-height:18px;color:#64748b;">节点材料摘要</div>
 {{range $i, $a := .Artifacts}}
 {{if $i}}<div style="margin:10px 0 6px 0;border-top:1px solid #e2e8f0;"></div>{{end}}
-<div style="margin:0 0 2px 0;font-size:13px;line-height:20px;color:#1f2d3d;font-weight:bold;word-break:break-word;">{{if $a.Title}}{{$a.Title}}{{else}}未命名材料{{end}}{{if $a.Kind}} <span style="font-weight:normal;font-size:12px;color:#8a94a0;">· {{$a.Kind}}</span>{{end}}</div>
+<div style="margin:0 0 2px 0;font-size:13px;line-height:20px;color:#1f2d3d;font-weight:bold;word-break:break-word;">{{if $a.URL}}<a href="{{$a.URL}}" style="color:#1f2d3d;text-decoration:none;">{{if $a.Title}}{{$a.Title}}{{else}}未命名材料{{end}}</a>{{else}}{{if $a.Title}}{{$a.Title}}{{else}}未命名材料{{end}}{{end}}{{if $a.Kind}} <span style="font-weight:normal;font-size:12px;color:#8a94a0;">· {{$a.Kind}}</span>{{end}}</div>
 {{if $a.Preview}}<div style="margin:0;font-size:13px;line-height:20px;color:#475569;word-break:break-word;">{{$a.Preview}}</div>{{end}}
 {{end}}
 </td>
