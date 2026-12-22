@@ -90,6 +90,19 @@ Chalkline 不做代码托管、不做文档库、不做通知中心。它只保�
 
 **全员一个实例。** 服务端部署（docker compose），MCP 走 HTTP 原生支持多人并发，不需要 supergateway 之类的桥接，也不靠 git 同步规格。
 
+## 设计理念
+
+**给 AI 开发装上流程和门禁，让人只负责裁决。** 人不参与搬运信息，只在门禁处做判断；Agent 负责提议、起草与执行，但无法自行宣布通过。
+
+- **门禁强制力优先于自动化程度**：宁可少自动化，也不能让流程可以被绕过。
+- **服务端裁决，客户端建议**：权限与状态判定全部在服务端完成，Agent、Skill、控制台都只负责发起请求。
+- **流程是数据，不是代码**：工作流以 YAML 配置表达，新增流程不改引擎代码。
+- **只为流程负责**：代码、文档、通知继续用团队已有工具，平台只保存引用与事件。
+- **默认收敛**：接口返回结构固定、状态有限、错误可读；不做开放式 DSL 与插件系统。
+- **非目标**：不做 Agent 编排与模型调用、不做通用项目管理（甘特 / 工时 / OKR）、不做代码托管与文档知识库、不做多租户 SaaS（单部署服务一个团队）。
+
+更完整的产品上下文见 [docs/product.md](docs/product.md)。
+
 ## 架构
 
 ```
@@ -127,22 +140,77 @@ Chalkline 不做代码托管、不做文档库、不做通知中心。它只保�
 
 同一实例同时提供 MCP 与 REST：Agent 读写工作项，人在控制台评审与看进度。技术选型见 [docs/tech.md](docs/tech.md)。
 
-## 快速开始
+## 部署
+
+### 环境要求
+
+- Docker 与 Docker Compose（v2）
+- 一台可被团队成员访问的服务器（生产环境建议提前准备 TLS 证书）
+
+### 一键启动
 
 ```bash
 git clone https://github.com/yuylong/Chalkline.git
 cd Chalkline
-cp deploy/.env.example deploy/.env   # 设置数据库密码等
+cp deploy/.env.example deploy/.env   # 设置数据库密码、JWT 密钥等
 docker compose --project-directory deploy -f deploy/docker-compose.yml up -d
 ```
 
-启动后：
+`deploy/docker-compose.yml` 会拉起四个容器：`postgres`（PostgreSQL）、`api`（`chalklined` Go 单体）、`web`（控制台静态产物由独立 nginx 托管）、`nginx`（对外 HTTPS 入口 / 反代 / TLS 终止）。首次启动时 `api` 会自动执行数据库迁移并初始化内置工作流模板与材料类型。
 
-- 控制台：`https://localhost`（nginx 终止 TLS，首启自动生成自签证书）
-- MCP 端点：`https://localhost/mcp`（Agent 配置见下）
-- REST API：`https://localhost/api/v1/...`（控制台用 HttpOnly 会话 Cookie；脚本用登录返回的 JWT）
+### 必须关注的配置
 
-> 当前交付至 M7（集成与 Provider 配置收口）。M1 的登录（JWT）+ PAT、产品/迭代/任务 CRUD、两层工作流与门禁审批；M2 的控制台 SPA 与集成适配器；M3 的多产品规模化（搜索/分页/归档守卫/概览）、工作流模板导入导出、审计留痕检索、评审超期提醒与升级链、材料快照固化、SSE 实时推送、Webhook 订阅管理与开放 API 策略；M4–M7 的邮箱配置台（SMTP 支持 PLAIN / LOGIN / CRAM-MD5、HTML 模板、控制台深层链接）、展示偏好、迭代级 Provider 绑定与凭据轮换、Provider 服务器列表与个人凭据、模块基本信息管理；以及材料类型注册表（含台账型多份材料）、任务草稿与中止流程、历史轮次按评审封存归档（第 1 轮起轮内改写覆盖、评审结论产生即封存单份文档与评审记录，台账型不参与轮次）、平台 BYOK 大模型的 AI 摘要与 AI 预评审。MCP 现有 **35 个工具（14 读 + 21 写）**；里程碑见下方路线图，模块设计见 `docs/modules/`。
+`deploy/.env.example` 有逐项中文注释，以下是最关键的几项：
+
+| 变量 | 作用 |
+| --- | --- |
+| `POSTGRES_PASSWORD` | 数据库密码，必填 |
+| `CHALKLINE_JWT_SECRET` | JWT 签名密钥，建议 `openssl rand -hex 32`；未设置时重启会全员掉线 |
+| `CHALKLINE_SECRET_KEY` | 落库凭据（SMTP / LDAP / 大模型 / Provider Token）的 AES-GCM 加密密钥，未设置回退 JWT 密钥；更换后已存凭据需重新保存 |
+| `CHALKLINE_ADMIN_USERNAME` / `CHALKLINE_ADMIN_PASSWORD` | 首个管理员引导账号，仅在 `users` 表为空时生效，登录后请立即改密 |
+| `NGINX_HTTP_PORT` / `NGINX_HTTPS_PORT` | 宿主机映射端口，默认 80 / 443，被占用时可改 |
+| `CERT_CN` | 自签证书域名；生产环境直接替换 `deploy/certs/` 下的证书文件 |
+| `CHALKLINE_CONSOLE_URL` | 控制台对外地址，填入后邮件里的任务 / 迭代 / 节点会渲染为可点击链接 |
+| `CHALKLINE_OUTBOUND_ALLOWLIST` | 出站域名白名单，逗号分隔后缀；留空表示不允许任何出站（材料快照降级，不影响门禁） |
+
+其余可选配置按模块分组：集成（Outline / Redmine / Webhook / SMTP）、大模型（BYOK，OpenAI 兼容端点）、评审 SLA 与推送间隔等。镜像地址也可整体替换（`POSTGRES_IMAGE` 等），便于国内镜像源或离线环境部署。
+
+### 启动之后
+
+- 控制台：`https://<服务器地址>`（nginx 终止 TLS，首启自动生成自签证书）
+- MCP 端点：`https://<服务器地址>/mcp`（Agent 配置见下）
+- REST API：`https://<服务器地址>/api/v1/...`（控制台用 HttpOnly 会话 Cookie；脚本用登录返回的 JWT）
+
+`api` 容器健康检查走 `/readyz`，确认数据库连接、迁移与初始化完成；`nginx` 等 `api` 健康后才启动，`up -d` 后稍等片刻即可访问。
+
+### 升级与数据
+
+- 升级：`git pull` 后重新执行 `docker compose ... up -d --build`，迁移会在启动时自动执行
+- 数据持久化在 `pgdata` 卷；备份请对 PostgreSQL 做常规备份（`pg_dump`）
+- PostgreSQL 大版本升级后旧数据卷不兼容，需先导出迁移；`deploy/docker-compose.yml` 中卷挂载路径遵循 18+ 镜像的目录布局
+- 生产环境请替换自签证书，并在反代后正确转发 `X-Forwarded-Proto`（`CHALKLINE_SESSION_COOKIE_SECURE=auto` 会据此判定 Cookie 的 Secure 属性）
+
+## 使用
+
+### 控制台
+
+控制台以进度为中心，主要入口：
+
+| 页面 | 用途 |
+| --- | --- |
+| 当前迭代 | 登录后默认落地页，直接显示个人选定的当前迭代看板（阶段泳道、任务看板、燃尽与状态分布） |
+| 审批 | 待我确认的门禁队列与审批历史，可查看成果物后通过或驳回 |
+| 产品 | 产品列表与详情：模块树、默认工作流、产品成员；在迭代详情页可把迭代「设为当前迭代」 |
+| 迭代 | 生命周期看板：阶段摘要可下钻到节点详情，管理材料、轮次与台账，查看评审意见时间线 |
+| 任务 | 多级任务树与任务详情：流程节点、按步骤组织的成果物、子任务、历史轮次 |
+| 流程配置 | 工作流模板（YAML 编辑 / 导入导出 / 归档）、材料类型注册表（pm / admin） |
+| 系统与集成 | 用户管理、LDAP、Provider 地址、邮箱 / 大模型 / Webhook 配置（admin） |
+| MCP 接入 | 生成 / 吊销个人访问令牌（PAT）与只读连接信息 |
+| 我的凭据 | 维护个人 Provider 凭据，出站时优先于迭代绑定与环境变量 |
+
+成员管理、评审、材料提交、迭代级 Provider 绑定等细节见 [docs/modules/](docs/modules/README.md)。
+
+### REST API 与 PAT
 
 首个成员：在 `deploy/.env` 设置 `CHALKLINE_ADMIN_USERNAME` / `CHALKLINE_ADMIN_PASSWORD`，首启会自动创建 admin。登录拿 JWT：
 
@@ -159,6 +227,8 @@ curl -k -X POST https://localhost/api/v1/auth/pat \
   -H "Authorization: Bearer <JWT>" -H 'Content-Type: application/json' \
   -d '{"name":"my-agent","ttlDays":90}'
 ```
+
+### Agent 接入（MCP）
 
 在 Agent 的 MCP 配置里加入：
 
@@ -209,22 +279,9 @@ Skill 只做话术映射，**不承担权限与门禁判断**——即使模型�
 | [docs/domain/integrations.md](docs/domain/integrations.md) | 外部系统集成契约、同步方向、降级策略 |
 | [docs/domain/mcp.md](docs/domain/mcp.md) | MCP 工具清单、返回契约、错误码 |
 | [docs/domain/skill.md](docs/domain/skill.md) | Agent Skill 的分工边界、话术约束与验收方式 |
-| [docs/modules/README.md](docs/modules/README.md) | 功能模块索引，一块对应一批开发任务 |
+| [docs/modules/README.md](docs/modules/README.md) | 功能模块索引与各模块设计文档 |
 
-## 路线图
-
-- **M0 · 骨架**（已完成）：仓库结构、领域模型、工作流引擎核心判定、docker compose 起服务
-- **M1 · 单产品跑通**（已完成）：成员与角色（JWT/PAT）、产品成员与隔离、产品/模块/迭代/任务 CRUD、迭代生命周期 + 任务两层工作流与预置模板、并行分支、门禁审批、MCP 工具集（后续持续扩展，当前 35 个：14 读 + 21 写）
-- **M2 · 协作深化**（已完成）：控制台 SPA（产品总览、迭代看板、任务树、审批队列、燃尽/状态分布/成员负载图）、实例视图材料与审批投影、集成适配器（git/svn/outline/redmine 引用校验与标题快照）、安全出站（域名白名单、SSRF 防护）、outbox 通知投递（SMTP/Webhook、指数退避）、`external_links` 迁移
-- **M3 · 规模化**（已完成）：多产品规模化管理（列表搜索/分页、归档守卫、跨产品概览）、工作流模板导入导出（YAML、冲突自动换 id/升版本）、审计留痕检索（admin 全局 + 产品内成员）、评审超期提醒与升级链（`gate.overdue` / `gate.escalated`，SLA 可配）、材料提交时固化快照（外部版本 + inline sha256）、实时推送（SSE，评估结论见 tech.md）、开放 API 与 Webhook 订阅管理（PAT 拉取 + 订阅推送，签名密钥不落库）
-- **M4 · 邮箱与配置台**（已完成）：SMTP 配置台（AES-GCM 落库、按事件解析收件人、HTML 模板与控制台深层链接、PLAIN/LOGIN/CRAM-MD5）、系统配置分题签页、阶段/任务展示偏好（卡片 / 列表，跨设备）
-- **M5 · 迭代级 Provider 绑定**（已完成）：每迭代独立绑定成果物（必选且唯一）/ 流程记录 / 代码库，首次提交成果物后冻结；写权限凭据加密落库、可轮换且不受冻结限制
-- **M6 · 连接目录与个人凭据**（已完成）：Provider 服务器列表、个人 Provider 凭据（出站优先级：个人凭据 → 迭代绑定 → 环境变量）
-- **M7 · 全局 Provider 与模块信息**（已完成）：全局 Provider 服务器列表管理（移除按 kind 的默认配置）、模块基本信息与增删改查（含 MCP `create_module` / `update_module`）
-- **追加 · 协作与 AI**（已完成）：材料类型注册表与台账型多份材料、任务草稿与中止流程、材料草稿与历史轮次（按评审周期分组归档）、AI 摘要与 AI 预评审（BYOK 大模型 + 自定义请求头）、创建后修改迭代基本信息、控制台窄屏适配
-- **后续 · 待规划**：Agent Skill 落盘校验、多实例部署与水平扩展评估
-
-## 参与开发
+## 本地开发
 
 ```bash
 go run ./cmd/chalklined        # 起后端（需本地 PG）
@@ -232,7 +289,7 @@ cd web && pnpm dev             # 起前端
 go test ./...                  # 跑测试
 ```
 
-提交前请确保 `go vet ./...` 与 `golangci-lint run` 通过。任务流程本身也用 Chalkline 管理。
+提交前请确保 `go vet ./...` 与 `golangci-lint run` 通过。
 
 ## 许可
 
