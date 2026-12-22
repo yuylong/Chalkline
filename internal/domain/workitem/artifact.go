@@ -10,20 +10,21 @@ import (
 type ArtifactKind string
 
 const (
-	KindResearchReport  ArtifactKind = "research_report"  // 竞品调研、技术调研
-	KindTechSpike       ArtifactKind = "tech_spike"       // 关键技术验证
-	KindSpec            ArtifactKind = "spec"             // 需求规格
-	KindDesign          ArtifactKind = "design"           // 技术设计
-	KindTestPlan        ArtifactKind = "test_plan"        // 测试设计
-	KindTestCases       ArtifactKind = "test_cases"       // 用例集
-	KindTestExecution   ArtifactKind = "test_execution"   // 测试执行记录
-	KindTestReport      ArtifactKind = "test_report"      // 测试报告
-	KindPR              ArtifactKind = "pr"               // 代码改动
-	KindSummary         ArtifactKind = "summary"          // 迭代/任务总结
-	KindMeetingMinutes  ArtifactKind = "meeting_minutes"  // 会议纪要（台账型：同节点可多份）
-	KindIntermediateDoc ArtifactKind = "intermediate_doc" // 中间文档（台账型：过程结果随时追加）
-	KindPreReview       ArtifactKind = "pre_review"       // AI 预评审自查报告（inline）
-	KindFile            ArtifactKind = "file"             // 其他证据附件
+	KindResearchReport           ArtifactKind = "research_report"           // 竞品调研、技术调研
+	KindTechSpike                ArtifactKind = "tech_spike"                // 关键技术验证
+	KindSpec                     ArtifactKind = "spec"                      // 需求规格
+	KindRequirementClarification ArtifactKind = "requirement_clarification" // 需求澄清
+	KindDesign                   ArtifactKind = "design"                    // 技术设计
+	KindTestPlan                 ArtifactKind = "test_plan"                 // 测试设计
+	KindTestCases                ArtifactKind = "test_cases"                // 用例集
+	KindTestExecution            ArtifactKind = "test_execution"            // 测试执行记录
+	KindTestReport               ArtifactKind = "test_report"               // 测试报告
+	KindPR                       ArtifactKind = "pr"                        // 代码改动
+	KindSummary                  ArtifactKind = "summary"                   // 迭代/任务总结
+	KindMeetingMinutes           ArtifactKind = "meeting_minutes"           // 会议纪要（台账型：同节点可多份）
+	KindIntermediateDoc          ArtifactKind = "intermediate_doc"          // 中间文档（台账型：过程结果随时追加）
+	KindPreReview                ArtifactKind = "pre_review"                // AI 预评审自查报告（inline）
+	KindFile                     ArtifactKind = "file"                      // 其他证据附件
 )
 
 // Valid 报告材料类型是否内置定义。
@@ -52,6 +53,8 @@ var builtinArtifactKindSpecs = []ArtifactKindSpec{
 	{Key: KindTechSpike, Label: "技术验证", Builtin: true,
 		Providers: []ArtifactProvider{ProviderOutline, ProviderGit, ProviderSVN, ProviderInline, ProviderURL, ProviderFile}},
 	{Key: KindSpec, Label: "需求规格", Builtin: true,
+		Providers: []ArtifactProvider{ProviderOutline, ProviderInline, ProviderURL, ProviderFile}},
+	{Key: KindRequirementClarification, Label: "需求澄清", Builtin: true,
 		Providers: []ArtifactProvider{ProviderOutline, ProviderInline, ProviderURL, ProviderFile}},
 	{Key: KindDesign, Label: "技术设计", Builtin: true,
 		Providers: []ArtifactProvider{ProviderOutline, ProviderInline, ProviderURL, ProviderFile}},

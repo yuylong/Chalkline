@@ -23,6 +23,23 @@ func TestIntermediateDocIsMultiKind(t *testing.T) {
 	}
 }
 
+func TestRequirementClarificationIsSingleKind(t *testing.T) {
+	if !KindRequirementClarification.Valid() {
+		t.Fatal("requirement_clarification 应是已定义类型")
+	}
+	if KindRequirementClarification.Multi() {
+		t.Error("requirement_clarification 应为单份型，不应声明台账语义")
+	}
+	for _, p := range []ArtifactProvider{ProviderOutline, ProviderInline, ProviderURL, ProviderFile} {
+		if !ProviderAllowed(KindRequirementClarification, p) {
+			t.Errorf("requirement_clarification 应允许来自 %s", p)
+		}
+	}
+	if ProviderAllowed(KindRequirementClarification, ProviderGit) {
+		t.Error("requirement_clarification 不应来自 git")
+	}
+}
+
 func TestMeetingMinutesIsMultiKind(t *testing.T) {
 	if !KindMeetingMinutes.Valid() {
 		t.Fatal("meeting_minutes 应是已定义类型")

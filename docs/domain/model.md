@@ -289,6 +289,7 @@ AuditLog（全量留痕）
 | `research_report` | 竞品调研、技术调研 | Outline / inline |
 | `tech_spike` | 关键技术验证 | Outline + Git |
 | `spec` | 需求规格 | Outline / inline |
+| `requirement_clarification` | 需求澄清 | Outline / inline |
 | `design` | 技术设计 | Outline / inline |
 | `test_plan` | 测试设计 | Outline / inline |
 | `test_cases` | 用例集 | Outline / 附件 |

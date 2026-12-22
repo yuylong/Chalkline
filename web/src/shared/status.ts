@@ -95,6 +95,7 @@ export const ARTIFACT_KINDS: { value: string; label: string }[] = [
   { value: 'research_report', label: '调研报告 research_report' },
   { value: 'tech_spike', label: '技术验证 tech_spike' },
   { value: 'spec', label: '需求规格 spec' },
+  { value: 'requirement_clarification', label: '需求澄清 requirement_clarification' },
   { value: 'design', label: '技术设计 design' },
   { value: 'test_plan', label: '测试设计 test_plan' },
   { value: 'test_cases', label: '用例集 test_cases' },

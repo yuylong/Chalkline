@@ -26,6 +26,8 @@
 
 材料可带 `summary`（纯文本 ≤300 字，列表三行预览）：本地 Agent 自己写好后直接上传；不想写时在 `chalkline_submit_step` 里传 `generateSummary: true`，平台会为未带摘要的 inline 材料代劳（已有摘要不会被覆盖，模型不可用时降级为无摘要、不阻断提交）。
 
+- 需求澄清节点的结论文档用 `kind: requirement_clarification`（单份型，允许 outline / inline / url / file）；不要用 `intermediate_doc`（台账型，过程临时记录，不参与评审轮次）。
+
 - 修改已有材料用 `chalkline_update_artifact(artifactId, artifact)`：仅节点尚未通过审批且尚无审批记录时允许，且修改人须是材料作者、产品 `owner` 或 `admin`；`kind` 不可改，实质变更会归档旧版。
 - 节点被驳回（`rejected`）后，可从 `get_task` / `get_iteration` 的 `artifactHistory` 取归档 `artifactId`，用 `chalkline_copy_artifact` 拷贝为当前轮次的新材料（拷贝后作者为操作者），再 `chalkline_update_artifact` 修改后重新 `submit_step`。
 
