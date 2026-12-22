@@ -684,7 +684,8 @@ function ExistingArtifactsNotice({
           </Space>
           <div style={{ fontSize: 12, marginTop: 4 }}>
             单份类型在评审前重新提交会改写本轮已有文档（覆盖同类型，不保留旧版，不影响其他类型）；
-            评审后本轮文档与评审记录一并封存，后续提交进入新一轮。已有审批记录后单份材料不可修改，
+            评审驳回后本轮文档与评审记录一并封存，后续提交进入新一轮；评审通过则本轮文档保留为最终成果。
+            已有审批记录后单份材料不可修改，
             尚未审批时仅材料作者、产品 owner 或 admin 可修改。会议纪要等台账型材料每次提交追加一条，
             不参与轮次、既有条目与审批都不受影响，可随时修改。
           </div>
@@ -953,7 +954,7 @@ export function ArtifactSubmitForm({
           向节点「{nodeTitle}」补挂材料：
           {attachMulti
             ? '会议纪要等台账型材料每次提交追加一条，不参与评审轮次，不覆盖既有条目，也不作废审批。'
-            : '评审后本轮单份文档已封存，再提交进入新一轮；已有审批记录后不可替换已有材料，尚无审批记录时仅材料作者、产品 owner 或 admin 可修改。'}
+            : '评审驳回后本轮单份文档已封存，再提交进入新一轮；评审通过则保留为最终成果。已有审批记录后不可替换已有材料，尚无审批记录时仅材料作者、产品 owner 或 admin 可修改。'}
         </Typography.Text>
         {identityHint}
         <ExistingArtifactsNotice artifacts={nodeArtifacts} memberNames={memberNames} />
@@ -977,8 +978,8 @@ export function ArtifactSubmitForm({
   return (
     <Form form={form} layout="vertical" onFinish={submit}>
       <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-        提交节点「{nodeTitle}」：单份类型同轮改写覆盖本轮已有文档，不同类型互不覆盖；评审后本轮文档封存，
-        后续提交进入新一轮。提交后无门禁直接通过；有门禁则进入待评审。文档较长可先「暂存草稿」，改好后再提交。
+        提交节点「{nodeTitle}」：单份类型同轮改写覆盖本轮已有文档，不同类型互不覆盖；评审驳回后本轮文档封存，
+        后续提交进入新一轮，评审通过则保留为最终成果。提交后无门禁直接通过；有门禁则进入待评审。文档较长可先「暂存草稿」，改好后再提交。
       </Typography.Text>
       {identityHint}
       <ExistingArtifactsNotice artifacts={nodeArtifacts} memberNames={memberNames} />

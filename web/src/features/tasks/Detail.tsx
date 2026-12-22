@@ -871,10 +871,10 @@ export default function TaskDetailPage() {
 
       {historyNodeIds.length > 0 && (
         <Card
-          title="历史轮次（评审封存）"
+          title="历史轮次（评审驳回封存）"
           extra={
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              评审结论产生后本轮文档与评审记录一并封存，按轮次依次展示
+              评审驳回后本轮文档与评审记录一并封存，按轮次依次展示
             </Typography.Text>
           }
         >

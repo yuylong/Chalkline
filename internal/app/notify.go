@@ -236,7 +236,7 @@ func (s *Service) nodeNameOfSubject(ctx context.Context, q store.Querier,
 }
 
 // notifyNodeArtifacts 收集节点当前材料的摘要（节点进展与门禁类事件）。
-// 评审结论封存后当前单份材料已归档；若没有进行中的单份材料（含仅有台账条目），
+// 评审驳回封存后当前单份材料已归档；若没有进行中的单份材料（含仅有台账条目），
 // 回退补充最近一轮归档的单份文档。
 func (s *Service) notifyNodeArtifacts(ctx context.Context, q store.Querier,
 	wtype workitem.Scope, workItemID, nodeID string) []EmailArtifactSummary {
@@ -258,7 +258,7 @@ func (s *Service) notifyNodeArtifacts(ctx context.Context, q store.Querier,
 		}
 	}
 	if maxActiveRound == 0 {
-		// 当前没有进行中的单份材料（评审已封存或仅有台账条目）：补最近封存轮次的文档。
+		// 当前没有进行中的单份材料（评审驳回已封存或仅有台账条目）：补最近封存轮次的文档。
 		versions, err := store.ListArtifactVersions(ctx, q, inst.ID)
 		if err == nil {
 			if archived := latestArchivedNodeRefs(versions, nodeID); len(archived) > 0 {

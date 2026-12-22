@@ -777,7 +777,7 @@ export function CurrentNodeDetail({
           {roundDocs.length === 0 ? (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               {node.status === 'passed'
-                ? '本轮文档已随评审封存，见下方「历史轮次」。'
+                ? '该阶段已通过，暂无单份文档。'
                 : '当前轮次暂无单份文档。'}
             </Typography.Text>
           ) : (
@@ -842,12 +842,12 @@ export function CurrentNodeDetail({
       <div>
         <Typography.Text strong>历史轮次</Typography.Text>
         <Typography.Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>
-          （评审后本轮文档与评审记录一并封存，按轮次依次展示）
+          （评审驳回后本轮文档与评审记录一并封存，按轮次依次展示）
         </Typography.Text>
         <div style={{ marginTop: 8 }}>
           {!hasHistory ? (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              尚未有已封存的评审轮次（提交并完成评审后会在此按轮次回看）。
+              尚未有已封存的评审轮次（评审驳回后会在此按轮次回看）。
             </Typography.Text>
           ) : (
             <ArtifactHistoryRounds

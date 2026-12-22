@@ -438,7 +438,7 @@ func (in ArtifactInput) toRef(nodeID, submittedBy string, cat workitem.KindCatal
 
 // resolveNodeRound 解析节点当前的评审轮次（仅单份类型材料使用；台账型 round_no 恒 0）：
 //   - 当前轮次未关闭（有当前单份材料或无材料门禁正在评审）→ 复用该轮（同一轮内多次提交/补挂共享轮次）；
-//   - 无开放轮次（新节点或上一轮已封存）→ 开启下一轮（新 submission_id + 递增 round_no）。
+//   - 无开放轮次（新节点或上一轮已驳回封存）→ 开启下一轮（新 submission_id + 递增 round_no）。
 func (s *Service) resolveNodeRound(ctx context.Context, q store.Querier, instanceID, nodeID string) (string, int, error) {
 	roundNo, subID, err := store.ActiveNodeRound(ctx, q, instanceID, nodeID)
 	if err != nil {
@@ -549,7 +549,7 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 		}
 
 		// 材料落库（单份类型同轮改写覆盖；台账型追加，不动既有条目与审批）。
-		// 轮次按评审封存划分：单份文档在同一轮内只有改写（覆盖同类型旧文档）；
+		// 轮次按评审驳回封存划分：单份文档在同一轮内只有改写（覆盖同类型旧文档）；
 		// 台账型不参与轮次（submission_id 空 / round_no 恒 0），单独作为台账列表维护。
 		// 同一类型落库成功即清掉本人草稿：草稿的使命到此结束，不影响他人的草稿。
 		needsRound := false
@@ -1188,6 +1188,13 @@ func artifactListContains(refs []workitem.ArtifactRef, ref workitem.ArtifactRef)
 	return false
 }
 
+// shouldArchiveReviewedRound 判断评审结论是否需要封存当前轮次（归档并清空当前单份
+// 文档与本轮审批）。仅驳回关闭当前轮次：本轮文档与评审记录进入历史轮次，之后提交
+// 进入新一轮；通过时本轮文档与评审记录保留为最终成果（成果物列表与评审意见仍可见）。
+func shouldArchiveReviewedRound(before, after workitem.NodeStatus) bool {
+	return before == workitem.StatusAwaitingReview && after == workitem.StatusRejected
+}
+
 // ReviewStep 门禁确认/驳回：产品内持 gate.roles 之一的非 guest 成员（admin 恒可）；
 // 提交人本人为合格评审人时允许自审（不变量 8），同样走留痕流程。
 func (s *Service) ReviewStep(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID string,
@@ -1222,7 +1229,8 @@ func (s *Service) ReviewStep(ctx context.Context, actor Actor, wtype workitem.Sc
 		// State 返回节点状态指针，Review 会原地修改它；必须在评审前快照原状态，
 		// 否则「awaiting_review → rejected/passed」的封存条件永远不成立。
 		statusBefore := stBefore.Status
-		// 轮次按评审封存划分：评审结论（通过或驳回）产生即封存当前轮次，清空当前单份材料与审批；
+		// 轮次按评审封存划分：评审驳回（产生结论）时封存当前轮次，清空当前单份材料与审批；
+		// 评审通过时本轮文档与评审记录保留为最终成果（仍在成果物列表与评审意见中）。
 		// 台账型材料不参与轮次。
 		if statusBefore == workitem.StatusRejected {
 			return MapError(workflow.ErrInvalidTransition)
@@ -1271,10 +1279,10 @@ func (s *Service) ReviewStep(ctx context.Context, actor Actor, wtype workitem.Sc
 			return err
 		}
 		stAfter, _ := li.Inst.State(nodeID)
-		if statusBefore == workitem.StatusAwaitingReview &&
-			(stAfter.Status == workitem.StatusRejected || stAfter.Status == workitem.StatusPassed) {
-			// 评审结论（通过或驳回）即封存当前轮次：本轮全部单份文档与该轮评审记录
-			// 一并归档为一个历史轮次，并清空当前材料与审批；下一轮提交后重新开轮次。
+		if shouldArchiveReviewedRound(statusBefore, stAfter.Status) {
+			// 评审驳回即封存当前轮次：本轮全部单份文档与该轮评审记录一并归档为一个
+			// 历史轮次，并清空当前材料与审批；下一轮提交后重新开轮次。
+			// 评审通过时本轮文档与评审记录保留在当前（成果物列表与评审意见仍可见）。
 			// 台账型材料不参与轮次，保持原样。
 			cat, err := s.kindCatalog(ctx, q)
 			if err != nil {

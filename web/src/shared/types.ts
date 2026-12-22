@@ -459,9 +459,9 @@ export interface InstanceView {
   artifacts?: ArtifactRef[]
   /** 审批时间线投影（M2 起返回）。 */
   approvals?: ApprovalRecord[]
-  /** 评审封存的历史轮次文档（单份类型；控制台按轮次分组依次展示）；台账型不进入轮次。 */
+  /** 评审驳回封存的历史轮次文档（单份类型；控制台按轮次分组依次展示）；台账型不进入轮次。 */
   artifactHistory?: ArtifactVersionView[]
-  /** 评审封存 / 作废的评审意见（与 artifactHistory 同轮配对）；台账型不进入轮次。 */
+  /** 评审驳回封存 / 材料换版作废的评审意见（与 artifactHistory 同轮配对）；台账型不进入轮次。 */
   approvalHistory?: ApprovalHistoryView[]
 }
 

@@ -52,10 +52,10 @@ Go 接口（被上层使用）：
 
 - `migrations/0001_platform_baseline.sql`：`audit_logs`、`outbox_events`。M1 起写入审计，M2 起 outbox 由投递器消费（`0007_integration.sql` 补 `next_attempt_at` 支撑退避）。
 - `migrations/0002_workflows.sql`：`workflows`（`scope/name/version` 唯一，`definition` jsonb 存校验后的定义）。
-- `migrations/0020_artifact_versions.sql`：`artifact_versions`——评审封存的历史轮次文档（节点详情页「历史轮次」数据源）。`artifacts` 对单份类型每轮每节点每 kind 一份（轮内重新提交改写覆盖、不归档旧版）；评审结论（通过或驳回）产生时把本轮单份文档归档并清空 `artifacts`；台账型类型（如会议纪要，`0030_artifact_multiplicity.sql` 的 `entry_no`）追加多条、不参与轮次（`round_no` 恒 0）、不归档。
+- `migrations/0020_artifact_versions.sql`：`artifact_versions`——评审封存的历史轮次文档（节点详情页「历史轮次」数据源）。`artifacts` 对单份类型每轮每节点每 kind 一份（轮内重新提交改写覆盖、不归档旧版）；评审驳回时把本轮单份文档归档并清空 `artifacts`（评审通过时保留为最终成果）；台账型类型（如会议纪要，`0030_artifact_multiplicity.sql` 的 `entry_no`）追加多条、不参与轮次（`round_no` 恒 0）、不归档。
 - `migrations/0031_artifact_kinds.sql`：`artifact_kinds`——材料类型注册表（内置 seed + 自定义；允许来源 / 单份或台账 / 归档）。删除守卫在 app 层（`internal/app/artifactkind.go`），模板引用检查走 `workflows.definition` 的 JSONB 扫描。
 - `migrations/0032_task_view_preferences.sql`：`user_preferences` 增 `task_node_view` / `task_subtask_view`——任务详情页「流程节点」与「子任务」的卡片 / 列表展示偏好（默认分别为 `card` / `list`）。
-- `migrations/0033_artifact_rounds.sql`：`artifacts` / `artifact_versions` / `gate_approvals` 增 `submission_id` / `round_no`（提交轮次，单份类型从 1 起、台账型恒 0）；新建 `approval_history` 归档评审封存 / 换版作废的审批（保留被评审轮次与归档人），控制台按轮次倒序依次回看各轮文档列表与评审记录。
+- `migrations/0033_artifact_rounds.sql`：`artifacts` / `artifact_versions` / `gate_approvals` 增 `submission_id` / `round_no`（提交轮次，单份类型从 1 起、台账型恒 0）；新建 `approval_history` 归档评审驳回封存 / 材料换版作废的审批（保留被评审轮次与归档人），控制台按轮次倒序依次回看各轮文档列表与评审记录。
 - `migrations/0021_artifact_external_path.sql`：`artifacts` / `artifact_versions` 加 `external_path`——材料在外部系统（outline / git / svn）里的可读路径，控制台以面包屑展示。
 - 种子：5 个内置模板 `ON CONFLICT (id) DO NOTHING`，不覆盖入库后的用户修改。
 

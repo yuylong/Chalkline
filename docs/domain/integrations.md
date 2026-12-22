@@ -80,7 +80,7 @@ Agent ──MCP──> Chalkline（成果物 + 节点/任务事件）
 **历史轮次不靠文件名区分，靠外部系统自身的版本历史**：文件名保持 `<kind>.md` 不变（避免路径膨胀、与 `pr` 引用习惯一致），每次提交产生新 commit。
 - 回执里的 `url` 指向该 **commit sha 的 permalink**（`<repo>/-/blob/<sha>/<path>`），这一版永久可读，不随后续覆盖而变；
 - `externalPath` 记录仓库内文件路径，控制台直接展示；
-- 归档行（`artifact_versions`）随评审封存复制 `external_path`，历史轮次也能显示「这一版在哪」。
+- 归档行（`artifact_versions`）随评审驳回封存复制 `external_path`，历史轮次也能显示「这一版在哪」。
 
 SVN 走 WebDAV `PUT`，行为与 git 一致（路径 + 该 URL）；SVN 服务端的版本历史同样保留每一版。
 

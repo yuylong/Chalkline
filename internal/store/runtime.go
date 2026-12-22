@@ -313,7 +313,7 @@ func NextMaterialRound(ctx context.Context, q Querier, instanceID, nodeID string
 }
 
 // ArchiveNodeSingleArtifacts 把节点当前全部生效的单份类型材料归档到 artifact_versions 并清空，
-// 用于评审结论（通过或驳回）封存当前轮次：本轮单份文档进入该轮历史。
+// 用于评审驳回封存当前轮次：本轮单份文档进入该轮历史。
 // submissionID / roundNo 由评审步骤解析，作为本轮封存轮次；旧数据材料可能 round_no=0，
 // 归档时统一归入本轮，避免历史轮次出现 round 0 与评审记录拆组。
 // excludeKinds 为台账型材料类型：台账文档不参与轮次（round_no=0），保留在 artifacts，不归档不删除。
@@ -467,7 +467,7 @@ func UpsertApproval(ctx context.Context, q Querier, instanceID string, d workite
 	return err
 }
 
-// ResetNodeApprovals 材料替换 / 评审封存后作废该节点既有审批：先整条归档到 approval_history 再删除
+// ResetNodeApprovals 材料替换 / 评审驳回封存后作废该节点既有审批：先整条归档到 approval_history 再删除
 // （历史不再随 DELETE 丢失，不变量见 workflow.md「材料变更」）。
 // roundNo > 0 时把归档审批统一归入该轮（旧数据审批 round_no=0 也归入当前轮次）；
 // roundNo = 0 时保留审批自身轮次（用于同轮换版且调用方未指定轮次）。
@@ -489,7 +489,7 @@ func ResetNodeApprovals(ctx context.Context, q Querier, instanceID, nodeID, arch
 }
 
 // ReplaceArtifact 同轮改写单份材料：同 (instance, node, kind) 仅保留一份。
-// 轮内文档只有改写（覆盖旧内容），不归档历史版本；评审结论产生时才整体封存到该轮历史。
+// 轮内文档只有改写（覆盖旧内容），不归档历史版本；评审驳回时才整体封存到该轮历史。
 // resetApprovals 为真时作废该节点既有审批（归档到 approval_history）。
 func ReplaceArtifact(ctx context.Context, q Querier, art ArtifactRow, resetApprovals bool) error {
 	if _, err := q.Exec(ctx,
@@ -513,7 +513,7 @@ func ReplaceArtifact(ctx context.Context, q Querier, art ArtifactRow, resetAppro
 }
 
 // UpdateArtifactContent 原地修改一份既有材料（保留 id / entry_no / 提交轮次 / 原作者）。
-// 轮内改写不归档旧版本；评审封存由 ArchiveNodeSingleArtifacts 完成。
+// 轮内改写不归档旧版本；评审驳回封存由 ArchiveNodeSingleArtifacts 完成。
 func UpdateArtifactContent(ctx context.Context, q Querier, art ArtifactRow) error {
 	tag, err := q.Exec(ctx,
 		`UPDATE artifacts

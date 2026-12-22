@@ -122,7 +122,7 @@ func (c KindCatalog) Multi(kind ArtifactKind) bool {
 }
 
 // MultiKeys 返回台账型材料类型 key 列表。
-// 台账型文档不参与评审轮次（round_no 恒 0）：评审封存归档单份文档时排除这些类型。
+// 台账型文档不参与评审轮次（round_no 恒 0）：评审驳回封存归档单份文档时排除这些类型。
 func (c KindCatalog) MultiKeys() []string {
 	out := make([]string, 0)
 	for k, s := range c {
