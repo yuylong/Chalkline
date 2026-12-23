@@ -435,7 +435,7 @@ func (s *Service) notifyMemberIDs(ctx context.Context, q store.Querier,
 		}
 		ids = append(ids, taskMembers...)
 		iterPMs, err := store.ListIterationMemberUserIDs(ctx, q, t.IterationID,
-			[]string{string(planning.IterationRolePM)})
+			[]string{string(planning.IterationRolePM), string(planning.IterationRoleTM)})
 		if err != nil {
 			return nil, err
 		}

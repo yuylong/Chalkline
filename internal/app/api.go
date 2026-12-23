@@ -67,7 +67,7 @@ type API interface {
 	SetIterationProviders(ctx context.Context, actor Actor, iterationID string, inputs []IterationProviderInput) (IterationProvidersView, error)
 	// SetIterationProviderCredential 轮换写权限凭据（不受绑定冻结限制）。
 	SetIterationProviderCredential(ctx context.Context, actor Actor, iterationID, providerID string, in ProviderCredentialInput) (IterationProvidersView, error)
-	// 迭代成员：pm / dev / test / watcher（访客只读）。
+	// 迭代成员：pm / tm / dev / test / watcher（访客只读）。
 	ListIterationMembers(ctx context.Context, actor Actor, iterationID string) ([]IterationMemberView, error)
 	SetIterationMembers(ctx context.Context, actor Actor, iterationID string, assignments []MemberAssignment) ([]IterationMemberView, error)
 	// 任务成员：member / watcher（访客只读）。

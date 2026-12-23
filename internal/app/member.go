@@ -1,7 +1,7 @@
 package app
 
 // member.go：迭代与任务级人员设置（docs/domain/model.md「Iteration 成员」「Task 成员」）。
-// 迭代角色 pm / dev / test / watcher（跟踪者，访客权限只读）；
+// 迭代角色 pm / tm / dev / test / watcher（跟踪者，访客权限只读）；
 // 任务角色 member / watcher。成员必须是该产品成员（不变量 16：产品隔离唯一依据），
 // 且写操作一律在事务内携带 actor_id 写审计（不变量 13）。
 
@@ -12,7 +12,9 @@ import (
 	"github.com/yuylong/Chalkline/internal/domain/identity"
 	"github.com/yuylong/Chalkline/internal/domain/planning"
 	"github.com/yuylong/Chalkline/internal/domain/product"
+	"github.com/yuylong/Chalkline/internal/domain/workitem"
 	"github.com/yuylong/Chalkline/internal/store"
+	"github.com/yuylong/Chalkline/internal/workflow"
 )
 
 // IterationMemberView 是迭代成员视图。
@@ -92,7 +94,7 @@ func (s *Service) canManageIterationMembers(ctx context.Context, q store.Querier
 		return nil
 	}
 	if mc.Role != "" {
-		if role, ok, err := store.IterationMemberRoleOf(ctx, q, iterationID, actor.UserID); err == nil && ok && role == string(planning.IterationRolePM) {
+		if role, ok, err := store.IterationMemberRoleOf(ctx, q, iterationID, actor.UserID); err == nil && ok && planning.IterationMemberRole(role).ManagesIteration() {
 			return nil
 		}
 	}
@@ -225,7 +227,7 @@ func (s *Service) canManageTaskMembers(ctx context.Context, q store.Querier, act
 	}
 	if mc.Role != "" {
 		if role, ok, err := store.IterationMemberRoleOf(ctx, q, t.IterationID, actor.UserID); err == nil && ok {
-			if role == string(planning.IterationRolePM) {
+			if planning.IterationMemberRole(role).ManagesIteration() {
 				return nil
 			}
 			if role == string(planning.IterationRoleWatcher) {
@@ -356,8 +358,8 @@ func (s *Service) canWorkTaskIn(ctx context.Context, q store.Querier, actor Acto
 	if info.IterationRole == planning.IterationRoleWatcher {
 		return RoleRequired("迭代跟踪者（访客）只读，不可写或推进任务")
 	}
-	if info.IterationRole == planning.IterationRolePM {
-		return nil // 迭代 PM 可编辑本迭代全部任务
+	if info.IterationRole.ManagesIteration() {
+		return nil // 迭代 PM / 测试经理可编辑本迭代全部任务
 	}
 	return canWorkTask(mc, actor, t.AssigneeID)
 }
@@ -392,7 +394,7 @@ func (s *Service) canManageIteration(ctx context.Context, q store.Querier, actor
 	if info.IterationRole == planning.IterationRoleWatcher {
 		return RoleRequired("迭代跟踪者（访客）只读，不可修改迭代")
 	}
-	if info.IterationRole == planning.IterationRolePM {
+	if info.IterationRole.ManagesIteration() {
 		return nil
 	}
 	return canCreateInProduct(mc, actor)
@@ -443,12 +445,45 @@ func (s *Service) isIterationWatcher(ctx context.Context, q store.Querier, actor
 type WorkItemPermissions struct {
 	// CanEditWorkItem 可编辑工作项字段 / 推进节点 / 提交材料。
 	CanEditWorkItem bool `json:"canEditWorkItem"`
-	// CanApprove 可执行门禁审批（含中止审批；资格另叠加节点 gate.roles，后端强制校验）。
+	// CanApprove 可执行门禁审批（资格为持有本工作流任一节点门禁声明的角色之一；具体节点仍由 gate.roles 校验）。
 	CanApprove bool `json:"canApprove"`
 	// CanManageMembers 可管理迭代/任务成员。
 	CanManageMembers bool `json:"canManageMembers"`
 	// ReadOnly 为 true 时页面应隐藏全部写操作（访客 / 非成员身份的迭代 dev/test）。
 	ReadOnly bool `json:"readOnly"`
+}
+
+// workItemCanApprove 报告查看人是否可能在本工作项的门禁上审批：须是产品非 guest 成员，
+// 且持有本工作流任一节点门禁声明的角色之一（admin 恒可；具体节点资格仍由 gate.roles 在服务端校验）。
+func (s *Service) workItemCanApprove(ctx context.Context, q store.Querier, actor Actor,
+	mc memberContext, wtype workitem.Scope, workItemID string) bool {
+	if mc.IsAdmin {
+		return true
+	}
+	if mc.Role == "" || mc.Role == product.MemberGuest {
+		return false
+	}
+	return s.canApproveAnyGate(ctx, q, actor, wtype, workItemID)
+}
+
+// canApproveAnyGate 报告查看人是否持有该工作项工作流任一节点门禁声明的角色。
+func (s *Service) canApproveAnyGate(ctx context.Context, q store.Querier, actor Actor,
+	wtype workitem.Scope, workItemID string) bool {
+	li, err := s.loadInstance(ctx, q, wtype, workItemID)
+	if err != nil {
+		return false
+	}
+	return rolesCanApproveAnyGate(actor.Roles, li.Inst.Definition)
+}
+
+// rolesCanApproveAnyGate 报告角色集合是否命中模板任一节点门禁声明的 roles。
+func rolesCanApproveAnyGate(roles identity.Roles, def workflow.Definition) bool {
+	for _, n := range def.Nodes {
+		if n.Gate != nil && roles.HasAny(n.Gate.Roles...) {
+			return true
+		}
+	}
+	return false
 }
 
 // workItemPermissionsOf 汇总查看人在工作项上的操作权限（读接口下发，不做额外查库失败回退）。
@@ -460,10 +495,7 @@ func (s *Service) workItemPermissionsOfTask(ctx context.Context, q store.Querier
 		p.CanEditWorkItem = true
 		p.ReadOnly = false
 	}
-	if actor.Roles.HasAny(identity.RoleReviewer, identity.RoleAdmin) &&
-		mc.Role != product.MemberGuest {
-		p.CanApprove = mc.IsAdmin || mc.Role != ""
-	}
+	p.CanApprove = s.workItemCanApprove(ctx, q, actor, mc, workitem.ScopeTask, t.ID)
 	if s.canManageTaskMembers(ctx, q, actor, mc, t) == nil {
 		p.CanManageMembers = true
 	}
@@ -478,10 +510,7 @@ func (s *Service) workItemPermissionsOfIteration(ctx context.Context, q store.Qu
 		p.CanEditWorkItem = true
 		p.ReadOnly = false
 	}
-	if actor.Roles.HasAny(identity.RoleReviewer, identity.RoleAdmin) &&
-		mc.Role != product.MemberGuest {
-		p.CanApprove = mc.IsAdmin || mc.Role != ""
-	}
+	p.CanApprove = s.workItemCanApprove(ctx, q, actor, mc, workitem.ScopeIteration, iterationID)
 	if s.canManageIterationMembers(ctx, q, actor, mc, iterationID) == nil {
 		p.CanManageMembers = true
 	}

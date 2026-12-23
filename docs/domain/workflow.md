@@ -41,7 +41,7 @@ nodes:
     type: normal
     gate:
       approvals: 1
-      roles: [qa]
+      roles: [tm]
       artifacts:
         - { kind: test_plan, required: true }
   - id: test_exec
@@ -49,7 +49,7 @@ nodes:
     type: normal
     gate:
       approvals: 1
-      roles: [qa]
+      roles: [tm]
       artifacts:
         - { kind: test_execution, required: true }
   - id: done
@@ -204,7 +204,7 @@ REST：`GET|PUT|DELETE /api/v1/{tasks|iterations}/{id}/artifact-drafts`（`PUT` 
 | 测试任务 | task | 测试设计◆ → 用例评审◆ → 测试执行 → 缺陷回归 → 测试报告◆ → 完成 |
 | 缺陷修复 | task | 修复 → 回归验证◆(test_execution) → 完成 |
 
-「实现切片」是二/三级子任务的默认模板：子任务是纯开发拆解，只交付代码改动，测试设计/测试执行上移到一级任务。「缺陷修复」是 `kind=bug` 任务的默认模板，回归验证由 `qa` 以测试执行记录把关。
+「实现切片」是二/三级子任务的默认模板：子任务是纯开发拆解，只交付代码改动，测试设计/测试执行上移到一级任务。「缺陷修复」是 `kind=bug` 任务的默认模板，回归验证由 `tm` 以测试执行记录把关。
 
 迭代节点的任务类型白名单（`allows_task_kinds`）：
 
@@ -257,9 +257,9 @@ nodes:
       gate: { approvals: 1, roles: [pm, reviewer] } }
   - { id: build, name: 研发, type: normal, allows_task_kinds: [dev, bug] }
   - { id: test_design, name: 测试设计, type: normal, allows_task_kinds: [test],
-      gate: { approvals: 1, roles: [qa], artifacts: [{ kind: test_plan, required: true }] } }
+      gate: { approvals: 1, roles: [tm], artifacts: [{ kind: test_plan, required: true }] } }
   - { id: assess, name: 测评, type: normal, allows_task_kinds: [bug],
-      gate: { approvals: 1, roles: [qa, reviewer], artifacts: [{ kind: test_report, required: true }] } }
+      gate: { approvals: 1, roles: [tm, reviewer], artifacts: [{ kind: test_report, required: true }] } }
   - { id: release, name: 发布, type: normal, require_iteration_tasks_done: true,
       gate: { approvals: 1, roles: [pm, admin], artifacts: [{ kind: test_report, required: true }, { kind: pr, required: true }] } }
   - { id: summary, name: 总结, type: normal,

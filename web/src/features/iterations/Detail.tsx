@@ -472,7 +472,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         roleOptions={ITERATION_MEMBER_ROLE_OPTIONS}
         canManage={canManageIterationMembers}
         onChanged={() => queryClient.invalidateQueries({ queryKey: ['iteration', id] })}
-        extraNote="迭代 PM 可编辑本迭代全部任务并管理成员；开发 / 测试是任务成员才可编辑对应任务；跟踪者（watcher）仅订阅任务进展邮件，不影响权限。"
+        extraNote="迭代 PM / 测试经理（TM）可编辑本迭代全部任务并管理成员；开发 / 测试是任务成员才可编辑对应任务；跟踪者（watcher）仅订阅任务进展邮件，不影响权限。"
       />
 
       <IterationProvidersCard

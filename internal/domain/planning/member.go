@@ -4,6 +4,7 @@ import "fmt"
 
 // IterationMemberRole 是迭代级人员角色（docs/domain/model.md「Iteration 成员」）。
 // pm：迭代 PM（管理本迭代成员、建任务、推进阶段）；
+// tm：测试经理（与 PM 同管理权限，负责测试类门禁审批）；
 // dev：开发；test：测试；watcher：跟踪者（访客权限，只读、不可写、不可审批）。
 type IterationMemberRole string
 
@@ -11,15 +12,21 @@ const (
 	IterationRolePM      IterationMemberRole = "pm"
 	IterationRoleDev     IterationMemberRole = "dev"
 	IterationRoleTest    IterationMemberRole = "test"
+	IterationRoleTM      IterationMemberRole = "tm"
 	IterationRoleWatcher IterationMemberRole = "watcher"
 )
 
 func (r IterationMemberRole) Valid() bool {
 	switch r {
-	case IterationRolePM, IterationRoleDev, IterationRoleTest, IterationRoleWatcher:
+	case IterationRolePM, IterationRoleDev, IterationRoleTest, IterationRoleTM, IterationRoleWatcher:
 		return true
 	}
 	return false
+}
+
+// ManagesIteration 报告该迭代角色是否具备 PM 级管理权：迭代 PM 与测试经理（tm）。
+func (r IterationMemberRole) ManagesIteration() bool {
+	return r == IterationRolePM || r == IterationRoleTM
 }
 
 // CanWrite 报告该迭代角色是否具备写权限：watcher 为访客（只读），其余可参与推进。
@@ -61,7 +68,7 @@ func ValidateIterationMembers(members []IterationMember) error {
 			return fmt.Errorf("%w: 迭代成员 user_id 不可为空", ErrValidation)
 		}
 		if !m.Role.Valid() {
-			return fmt.Errorf("%w: 迭代成员角色 %q 非法（可选 pm / dev / test / watcher）", ErrValidation, m.Role)
+			return fmt.Errorf("%w: 迭代成员角色 %q 非法（可选 pm / dev / test / tm / watcher）", ErrValidation, m.Role)
 		}
 		if _, dup := seen[m.UserID]; dup {
 			return fmt.Errorf("%w: 迭代成员 %s 重复指定", ErrValidation, m.UserID)

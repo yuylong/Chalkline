@@ -17,7 +17,7 @@ type createIterationReq struct {
 	EndsOn     string                 `json:"endsOn"`
 	WorkflowID string                 `json:"workflowId"`
 	Providers  []providerBindingInput `json:"providers"`
-	// Members 迭代成员分配（pm / dev / test / watcher）；不传 PM 时创建人自动补为 PM。
+	// Members 迭代成员分配（pm / tm / dev / test / watcher）；不传 PM 时创建人自动补为 PM。
 	Members []memberAssignmentReq `json:"members"`
 }
 
@@ -375,7 +375,7 @@ type setMembersReq struct {
 	Members []memberAssignmentReq `json:"members"`
 }
 
-// setIterationMembers 整组替换迭代成员（pm / dev / test / watcher；至少保留一位 PM）。
+// setIterationMembers 整组替换迭代成员（pm / tm / dev / test / watcher；至少保留一位 PM）。
 func (h *handlers) setIterationMembers(w http.ResponseWriter, r *http.Request) {
 	actor, err := h.actor(r)
 	if err != nil {

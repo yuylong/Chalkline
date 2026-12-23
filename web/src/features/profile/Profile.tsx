@@ -20,6 +20,8 @@ const ROLE_COLORS: Record<string, string> = {
   reviewer: 'purple',
   dev: 'green',
   qa: 'orange',
+  tester: 'cyan',
+  tm: 'volcano',
 }
 
 export default function Profile() {

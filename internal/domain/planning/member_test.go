@@ -3,7 +3,7 @@ package planning
 import "testing"
 
 func TestIterationMemberRole(t *testing.T) {
-	for _, r := range []IterationMemberRole{IterationRolePM, IterationRoleDev, IterationRoleTest, IterationRoleWatcher} {
+	for _, r := range []IterationMemberRole{IterationRolePM, IterationRoleDev, IterationRoleTest, IterationRoleTM, IterationRoleWatcher} {
 		if !r.Valid() {
 			t.Fatalf("角色 %q 应合法", r)
 		}
@@ -14,9 +14,19 @@ func TestIterationMemberRole(t *testing.T) {
 	if IterationRoleWatcher.CanWrite() {
 		t.Fatal("watcher 应为只读")
 	}
-	for _, r := range []IterationMemberRole{IterationRolePM, IterationRoleDev, IterationRoleTest} {
+	for _, r := range []IterationMemberRole{IterationRolePM, IterationRoleDev, IterationRoleTest, IterationRoleTM} {
 		if !r.CanWrite() {
 			t.Fatalf("%q 应可写", r)
+		}
+	}
+	for _, r := range []IterationMemberRole{IterationRolePM, IterationRoleTM} {
+		if !r.ManagesIteration() {
+			t.Fatalf("%q 应具备 PM 级管理权", r)
+		}
+	}
+	for _, r := range []IterationMemberRole{IterationRoleDev, IterationRoleTest, IterationRoleWatcher} {
+		if r.ManagesIteration() {
+			t.Fatalf("%q 不应具备管理权", r)
 		}
 	}
 }

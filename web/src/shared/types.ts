@@ -247,7 +247,7 @@ export interface IterationDetail extends IterationView {
   permissions: WorkItemPermissions
 }
 
-/** 迭代成员（pm / dev / test / watcher）。 */
+/** 迭代成员（pm / tm / dev / test / watcher）。 */
 export interface IterationMemberView {
   userId: string
   username: string

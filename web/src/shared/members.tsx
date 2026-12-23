@@ -26,6 +26,7 @@ export interface MemberCandidate {
 
 export const ITERATION_MEMBER_ROLE_OPTIONS: { value: string; label: string; color: string }[] = [
   { value: 'pm', label: 'PM', color: 'purple' },
+  { value: 'tm', label: '测试经理（TM）', color: 'volcano' },
   { value: 'dev', label: '开发', color: 'blue' },
   { value: 'test', label: '测试', color: 'cyan' },
   { value: 'watcher', label: '跟踪者（访客只读）', color: 'default' },
@@ -137,7 +138,7 @@ export function MembersCard({
             </Button>
           ) : (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              只读（由迭代 PM / 任务负责人 / 产品 owner / admin 维护）
+              只读（由迭代 PM / 测试经理 / 任务负责人 / 产品 owner / admin 维护）
             </Typography.Text>
           )
         }

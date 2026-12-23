@@ -11,7 +11,7 @@ nodes:
   - { id: test_exec,   name: 测试执行, type: normal }
   - { id: regression,  name: 缺陷回归, type: normal }
   - { id: report,      name: 测试报告, type: normal,
-      gate: { approvals: 1, roles: [qa, reviewer], artifacts: [{ kind: test_report, required: true }] } }
+      gate: { approvals: 1, roles: [tm, reviewer], artifacts: [{ kind: test_report, required: true }] } }
   - { id: done,        name: 完成, type: terminal }
 edges:
   - { from: test_design, to: case_review }

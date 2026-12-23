@@ -4,9 +4,33 @@ import (
 	"context"
 	"testing"
 
+	"github.com/yuylong/Chalkline/internal/domain/identity"
 	"github.com/yuylong/Chalkline/internal/domain/planning"
+	"github.com/yuylong/Chalkline/internal/domain/workitem"
 	"github.com/yuylong/Chalkline/internal/store"
+	"github.com/yuylong/Chalkline/internal/workflow"
 )
+
+// TestRolesCanApproveAnyGate 校验 CanApprove 计算：命中任一节点门禁 roles 即可（含 tm），
+// 未命中任何门禁角色的成员为 false。
+func TestRolesCanApproveAnyGate(t *testing.T) {
+	def := workflow.Definition{
+		Nodes: []workflow.Node{
+			{ID: "spec", Gate: &workitem.Gate{Approvals: 1, Roles: []identity.Role{identity.RoleReviewer}}},
+			{ID: "test", Gate: &workitem.Gate{Approvals: 1, Roles: []identity.Role{identity.RoleTM}}},
+			{ID: "build"},
+		},
+	}
+	if !rolesCanApproveAnyGate(identity.Roles{identity.RoleTM}, def) {
+		t.Fatal("tm 应命中测试门禁角色")
+	}
+	if !rolesCanApproveAnyGate(identity.Roles{identity.RoleAdmin}, def) {
+		t.Fatal("admin 恒可审批")
+	}
+	if rolesCanApproveAnyGate(identity.Roles{identity.RoleDev}, def) {
+		t.Fatal("dev 未命中任何门禁角色，不应可审批")
+	}
+}
 
 func TestWorkItemMemberInfo(t *testing.T) {
 	// 任务级 watcher：仅订阅邮件（2026-12 权限模型），不影响读写。
@@ -16,9 +40,9 @@ func TestWorkItemMemberInfo(t *testing.T) {
 	if (workItemMemberInfo{TaskRole: planning.TaskRoleMember}).isNotificationOnly() {
 		t.Fatal("任务成员不是订阅标记")
 	}
-	// 迭代成员（pm/dev/test）视为协作成员。
+	// 迭代成员（pm/tm/dev/test）视为协作成员。
 	for _, r := range []planning.IterationMemberRole{
-		planning.IterationRolePM, planning.IterationRoleDev, planning.IterationRoleTest,
+		planning.IterationRolePM, planning.IterationRoleTM, planning.IterationRoleDev, planning.IterationRoleTest,
 	} {
 		if !(workItemMemberInfo{IterationRole: r}).isMember() {
 			t.Fatalf("迭代角色 %q 应为协作成员", r)

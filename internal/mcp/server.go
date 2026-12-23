@@ -483,7 +483,7 @@ func (d Deps) registerReadTools(s *mcp.Server) {
 		IterationID string `json:"iterationId"`
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_list_iteration_members",
-		Description: "迭代成员与角色（pm / dev / test / watcher——跟踪者为访客只读）。",
+		Description: "迭代成员与角色（pm / tm / dev / test / watcher——tm 测试经理与 PM 同管理权；跟踪者为访客只读）。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		IterationID string `json:"iterationId"`
 	}) (*mcp.CallToolResult, any, error) {
@@ -534,7 +534,7 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		Name: "chalkline_create_iteration",
 		Description: "建迭代（一条新生命周期），返回服务端分配的 <key>-IT<n> 编号并实例化生命周期工作流。" +
 			"必须携带 providers：成果物 provider 必选且唯一（inline/outline/git/svn），流程记录（redmine）可选，代码库（git/svn）可选可多个。" +
-			"可选 members 指定迭代成员（pm / dev / test / watcher；watcher 为跟踪者只读），未指定 PM 时创建人自动补为 PM。",
+			"可选 members 指定迭代成员（pm / tm / dev / test / watcher；tm 测试经理与 PM 同管理权，watcher 为跟踪者只读），未指定 PM 时创建人自动补为 PM。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		ProductID  string                `json:"productId"`
 		Name       string                `json:"name"`
@@ -573,7 +573,7 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		Members     []memberAssignmentArg `json:"members"`
 	}, any](s, &mcp.Tool{
 		Name: "chalkline_set_iteration_members",
-		Description: "整组替换迭代成员：角色为 pm / dev / test / watcher（跟踪者，访客只读）；" +
+		Description: "整组替换迭代成员：角色为 pm / tm / dev / test / watcher（tm 测试经理与 PM 同管理权；跟踪者，访客只读）；" +
 			"至少保留一位 PM，成员须已是产品成员。需产品 owner / pm / 迭代 PM / admin。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		IterationID string                `json:"iterationId"`

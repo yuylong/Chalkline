@@ -46,7 +46,7 @@ type CreateIterationInput struct {
 	WorkflowID string // 可选，缺省取产品默认生命周期模板
 	// Providers 是迭代级 provider 绑定：成果物必选且唯一，流程记录至多一个，代码库可多个。
 	Providers []IterationProviderInput
-	// Members 是迭代成员分配（pm / dev / test / watcher）；未指定 PM 时创建人自动补为 PM。
+	// Members 是迭代成员分配（pm / tm / dev / test / watcher）；未指定 PM 时创建人自动补为 PM。
 	Members []MemberAssignment
 }
 
@@ -1131,9 +1131,9 @@ func (s *Service) GetTask(ctx context.Context, actor Actor, id string) (TaskDeta
 		return TaskDetail{}, err
 	}
 	detail := TaskDetail{
-		TaskView: s.viewTask(ctx, q, t),
-		Children: []TaskView{},
-		Modules:  []ModuleView{},
+		TaskView:    s.viewTask(ctx, q, t),
+		Children:    []TaskView{},
+		Modules:     []ModuleView{},
 		Permissions: s.workItemPermissionsOfTask(ctx, q, actor, mc, t),
 	}
 

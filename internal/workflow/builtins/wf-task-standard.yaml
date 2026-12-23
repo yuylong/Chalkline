@@ -13,9 +13,9 @@ nodes:
       gate: { approvals: 1, roles: [reviewer, pm], artifacts: [{ kind: spec, required: true }, { kind: pre_review, required: false }] } }
   - { id: implement, name: 实现, type: normal }
   - { id: test_design, name: 测试设计, type: normal,
-      gate: { approvals: 1, roles: [qa], artifacts: [{ kind: test_plan, required: true }] } }
+      gate: { approvals: 1, roles: [tm], artifacts: [{ kind: test_plan, required: true }] } }
   - { id: test_exec, name: 测试执行, type: normal,
-      gate: { approvals: 1, roles: [qa], artifacts: [{ kind: test_execution, required: true }] } }
+      gate: { approvals: 1, roles: [tm], artifacts: [{ kind: test_execution, required: true }] } }
   - { id: done, name: 完成, type: terminal }
 edges:
   - { from: clarify,     to: spec }
