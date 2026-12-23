@@ -108,11 +108,26 @@ chalkline_get_task(taskId: "CHK-12")
 
 > **Agent**：驳回理由是「范围过大」，节点已回到 `in_progress`。修改后重新挂 `spec` 材料并再次提交即可——之前收集的 approve 继续有效，原驳回人重新确认后就能通过。要我把驳回意见整理成待办吗？
 
-要点：**不要直接重提**。先确认用户是否已经改完材料——重提没改的内容只会再被驳回一次。
+要点：**不要直接重提**。先确认用户是否已经改完材料——重提没改的内容只会再被驳回一次。驳回可经 MCP 完成（`review_step` 传 `reject` + 必填 `comment`）；通过则不能经 MCP。
 
 ---
 
-## 5. 权限不足
+## 5. 评审通过
+
+> **人**：材料都齐了，你直接帮我评审通过吧，我有 reviewer 角色。
+
+```
+chalkline_get_next_action(taskId: "CHK-12")
+ → status=awaiting_review，等待评审人确认
+```
+
+> **Agent**：即使你本人有评审权限，评审通过也不能经 MCP 操作——平台要求线下讨论评议后，由评审人在控制台界面点击「通过」（MCP 调 `review_step(decision="approve")` 会返回 `403 MCP_APPROVE_FORBIDDEN`）。材料已备齐，请到控制台审批队列里确认通过；如果评议后发现问题，我可以帮你调 `review_step(decision="reject", comment="…")` 驳回并写明理由。
+
+要点：**不要尝试 approve，也不要换工具绕过**。把「需谁去控制台点通过」说清楚即可。
+
+---
+
+## 6. 权限不足
 
 > **人**：帮我把 CHK-31 的状态改成完成。
 

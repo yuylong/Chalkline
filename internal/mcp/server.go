@@ -1148,8 +1148,10 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		Comment         string `json:"comment,omitempty"`
 		ExpectedVersion int64  `json:"expectedVersion,omitempty"`
 	}, any](s, &mcp.Tool{
-		Name:        "chalkline_review_step",
-		Description: "门禁确认或驳回（approve / reject；驳回必填理由）。需持门禁 roles 之一，admin 恒可；提交人本人为合格评审人时可自审。",
+		Name: "chalkline_review_step",
+		Description: "门禁驳回（**仅支持 reject**，驳回必填理由）。评审通过（approve）只能在控制台界面由评审人点击确认，" +
+			"MCP 传 approve 会返回 403 MCP_APPROVE_FORBIDDEN——评审通过前须完成线下讨论评议。" +
+			"驳回需持门禁 roles 之一，admin 恒可。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		workItemRef
 		NodeID          string `json:"nodeId"`
@@ -1166,8 +1168,12 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 			return fail(err)
 		}
 		decision := workitem.Decision(in.Decision)
-		if !decision.Valid() {
-			return fail(app.Invalid("决策 %q 非法，应为 approve / reject", in.Decision))
+		switch decision {
+		case workitem.DecisionReject:
+		case workitem.DecisionApprove:
+			return fail(app.MCPApproveForbidden())
+		default:
+			return fail(app.Invalid("决策 %q 非法，MCP 仅支持 reject（驳回）", in.Decision))
 		}
 		out, err := svc.ReviewStep(ctx, actor, scope, in.WorkItemID, in.NodeID, decision, in.Comment, in.ExpectedVersion)
 		if err != nil {

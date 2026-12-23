@@ -46,6 +46,13 @@ func Unauthorized(format string, args ...any) *Error {
 func Invalid(format string, args ...any) *Error {
 	return &Error{Status: http.StatusUnprocessableEntity, Code: "INVALID_PARAMETER", Message: fmt.Sprintf(format, args...)}
 }
+
+// MCPApproveForbidden 表示 MCP 网关不允许直接评审通过：通过前必须完成线下讨论评议，
+// 通过只能在控制台界面由评审人点击确认；MCP 仅开放驳回并填写理由。
+func MCPApproveForbidden() *Error {
+	return &Error{Status: http.StatusForbidden, Code: "MCP_APPROVE_FORBIDDEN",
+		Message: "MCP 不支持评审通过：评审通过只能在控制台界面由评审人点击确认（线下讨论评议后）；MCP 仅支持驳回并填写理由"}
+}
 func StageNotAllowedTask(node, stage string, kind planning.TaskKind) *Error {
 	return &Error{Status: http.StatusConflict, Code: "STAGE_NOT_ALLOW_TASK",
 		Message: fmt.Sprintf("当前阶段 %s（节点 %s）不允许创建 %s 类型任务，模板未在 allows_task_kinds 中声明该类型", stage, node, kind)}

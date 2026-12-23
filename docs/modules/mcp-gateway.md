@@ -41,7 +41,7 @@ Agent 请求 POST /mcp
 
 关键约束：
 
-- handler 只做 DTO ↔ 领域入参转换、错误映射；**权限与不变量校验在 app/domain 层**，handler 不得自行判定通过与否。
+- handler 只做 DTO ↔ 领域入参转换、错误映射；**权限与不变量校验在 app/domain 层**，handler 不得自行判定通过与否。唯一例外是**通道级能力限制**：`chalkline_review_step` 仅开放驳回（`reject`），传 `approve` 由网关直接返回 `403 MCP_APPROVE_FORBIDDEN`——评审通过只能在控制台界面由评审人点击确认（[workflow.md](../domain/workflow.md)）。
 - `get_next_action` 对无权执行的成员不返回该工具（mcp.md 约定）——由 app 层在组装 `allowedActions` 时过滤。
 - 写工具幂等：`submit_step` 重复提交同一节点返回当前状态而非报错（mcp.md 约定），由 app 层把 `ErrInvalidTransition` 翻译为幂等响应。
 

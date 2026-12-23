@@ -48,7 +48,7 @@ agent/skills/chalkline/
 ## 四条硬规矩
 
 1. **不猜下一步**——只信 `get_next_action`；
-2. **不代替人审批**——审批必须由人发起；
+2. **不代替人审批**——审批必须由人发起；MCP 的 `review_step` 仅可用于驳回（必填理由），**评审通过只能在控制台界面由评审人点击确认**（MCP 传 `approve` 返回 `403 MCP_APPROVE_FORBIDDEN`），提交后必须经线下讨论评议；
 3. **不重试越权**——403 立即停手，说明需要谁；
 4. **一次一个工作项**——避免并发提交乱序。
 
@@ -61,7 +61,7 @@ agent/skills/chalkline/
 | 门禁驳回 | 先确认材料已改，再重提；不盲目重复提交 |
 | 预评审自查 | 报告必须逐项对照门禁材料清单并附证据引用，不写「总体没问题」式空话；自查帮评审人聚焦，不是替材料背书。可由本地 Agent 生成后上传，也可调 `chalkline_generate_pre_review` 让平台 BYOK 模型生成（模型未配置返回 `LLM_NOT_CONFIGURED`） |
 | 材料摘要 | 由 Agent 本地生成后填在各材料的 `summary`；不想自己写时用 `chalkline_submit_step(generateSummary=true)` 让平台模型代劳（已有摘要不被覆盖） |
-| 评审人侧核查 | 评审人可让 Agent 调 `get_task` 拉全部材料独立核查并给出意见草稿；是否 `review_step` 由评审人自己决定 |
+| 评审人侧核查 | 评审人可让 Agent 调 `get_task` 拉全部材料独立核查并给出意见草稿；是否 `review_step` 由评审人自己决定。Agent 只能代评审人驳回并写明理由——**评审通过必须由评审人在控制台界面点击确认**，MCP 不支持 approve |
 | 权限不足 | 不重试、不换工具绕行，把所需角色告诉用户 |
 
 完整对话示例见 [agent/skills/chalkline/references/examples.md](../../agent/skills/chalkline/references/examples.md)。

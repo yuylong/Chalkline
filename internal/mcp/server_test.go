@@ -15,6 +15,7 @@ import (
 	"github.com/yuylong/Chalkline/internal/app"
 	"github.com/yuylong/Chalkline/internal/auth"
 	"github.com/yuylong/Chalkline/internal/domain/identity"
+	"github.com/yuylong/Chalkline/internal/domain/workitem"
 	"github.com/yuylong/Chalkline/internal/platform"
 )
 
@@ -24,6 +25,7 @@ type fakeSvc struct {
 	updateProductFn func(ctx context.Context, actor app.Actor, id string, in app.ProductUpdateInput) (app.ProductView, error)
 	updateModuleFn  func(ctx context.Context, actor app.Actor, productID, moduleID string, in app.UpdateModuleInput) (app.ModuleView, error)
 	createModuleFn  func(ctx context.Context, actor app.Actor, productID, parentID, name string, sortOrder int, info app.ModuleInfoInput) (app.ModuleView, error)
+	reviewStepFn    func(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID string, decision workitem.Decision, comment string, expectedVersion int64) (app.NodeOpResult, error)
 }
 
 func (f fakeSvc) Whoami(ctx context.Context, actor app.Actor) (app.WhoamiView, error) {
@@ -40,6 +42,13 @@ func (f fakeSvc) UpdateModule(ctx context.Context, actor app.Actor, productID, m
 
 func (f fakeSvc) CreateModule(ctx context.Context, actor app.Actor, productID, parentID, name string, sortOrder int, info app.ModuleInfoInput) (app.ModuleView, error) {
 	return f.createModuleFn(ctx, actor, productID, parentID, name, sortOrder, info)
+}
+
+func (f fakeSvc) ReviewStep(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID string, decision workitem.Decision, comment string, expectedVersion int64) (app.NodeOpResult, error) {
+	if f.reviewStepFn == nil {
+		return app.NodeOpResult{}, nil
+	}
+	return f.reviewStepFn(ctx, actor, wtype, workItemID, nodeID, decision, comment, expectedVersion)
 }
 
 func newTestHandler(whoamiFn func(context.Context, app.Actor) (app.WhoamiView, error)) http.Handler {
@@ -460,6 +469,71 @@ func TestUnknownWorkItemTypeRejected(t *testing.T) {
 	}
 	if !strings.Contains(rawJSON(unwrapResult(t, out)), "INVALID_PARAMETER") {
 		t.Fatalf("非法 workItemType 应 INVALID_PARAMETER: %v", out)
+	}
+}
+
+// newReviewStepTestHandler 注入可观测的 ReviewStep 实现。
+func newReviewStepTestHandler(fn func(context.Context, app.Actor, workitem.Scope, string, string, workitem.Decision, string, int64) (app.NodeOpResult, error)) http.Handler {
+	d := Deps{
+		Logger: platform.NewLogger("error"),
+		Svc:    func() app.API { return fakeSvc{reviewStepFn: fn} },
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(auth.WithActor(r.Context(),
+				app.Actor{UserID: "usr_1", Username: "agent", Roles: identity.Roles{identity.RoleReviewer}, ViaPAT: true})))
+		})
+	}(NewHandler(d))
+}
+
+// TestReviewStepMCPRejectsApprove 契约：MCP 通道不得直接评审通过——approve 返回 403
+// MCP_APPROVE_FORBIDDEN，且不触达服务层（评审通过只能在控制台界面由评审人点击确认）。
+func TestReviewStepMCPRejectsApprove(t *testing.T) {
+	called := false
+	h := newReviewStepTestHandler(func(context.Context, app.Actor, workitem.Scope, string, string, workitem.Decision, string, int64) (app.NodeOpResult, error) {
+		called = true
+		return app.NodeOpResult{}, nil
+	})
+	_, out := callMCP(t, h, "tools/call", map[string]any{
+		"name": "chalkline_review_step",
+		"arguments": map[string]any{
+			"workItemType": "task", "workItemId": "tsk_1", "nodeId": "spec", "decision": "approve",
+		},
+	})
+	result := unwrapResult(t, out)
+	body := rawJSON(result)
+	if result["isError"] != true || !strings.Contains(body, "MCP_APPROVE_FORBIDDEN") {
+		t.Fatalf("MCP approve 应为 403 MCP_APPROVE_FORBIDDEN 包络: %s", body)
+	}
+	if called {
+		t.Fatal("approve 不应触达服务层")
+	}
+}
+
+// TestReviewStepMCPRejectPassthrough 契约：MCP 仅开放驳回，决策与理由透传至服务层。
+func TestReviewStepMCPRejectPassthrough(t *testing.T) {
+	var gotDecision workitem.Decision
+	var gotComment string
+	h := newReviewStepTestHandler(func(_ context.Context, _ app.Actor, _ workitem.Scope, _, _ string, decision workitem.Decision, comment string, _ int64) (app.NodeOpResult, error) {
+		gotDecision, gotComment = decision, comment
+		return app.NodeOpResult{}, nil
+	})
+	code, out := callMCP(t, h, "tools/call", map[string]any{
+		"name": "chalkline_review_step",
+		"arguments": map[string]any{
+			"workItemType": "task", "workItemId": "tsk_1", "nodeId": "spec",
+			"decision": "reject", "comment": "范围过大",
+		},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("tools/call 应 200，实际 %d: %v", code, out)
+	}
+	result := unwrapResult(t, out)
+	if result["isError"] == true {
+		t.Fatalf("reject 不应报错: %v", out)
+	}
+	if gotDecision != workitem.DecisionReject || gotComment != "范围过大" {
+		t.Fatalf("驳回决策/理由未透传: %q / %q", gotDecision, gotComment)
 	}
 }
 

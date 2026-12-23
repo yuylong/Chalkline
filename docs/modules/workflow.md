@@ -54,7 +54,7 @@ REST（M1，部分与 planning 共用路径）：
 | `PUT /api/v1/{tasks\|iterations}/{id}/artifacts/{artifactId}` | 修改当前生效材料（保留 id / 序号 / 作者）：仅节点尚未通过且无审批记录时允许，修改人限作者、产品 `owner`、`admin`；实质变更归档旧版，仅改摘要不换版 |
 | `POST /api/v1/{tasks\|iterations}/{id}/artifacts/{artifactId}/copy` | 拷贝驳回轮次的归档材料（取自 `artifactHistory[].artifactId`）为当前轮次的新材料；仅 `rejected` 节点允许，拷贝后作者为操作者 |
 
-MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `review_step` / `get_workflow` / `list_workflows` / `get_pending_reviews`（契约见 [mcp.md](../domain/mcp.md)）。
+MCP：`get_next_action` / `start_step` / `submit_step` / `attach_artifact` / `review_step`（仅驳回；评审通过只能在控制台界面点击确认）/ `get_workflow` / `list_workflows` / `get_pending_reviews`（契约见 [mcp.md](../domain/mcp.md)）。
 
 ## 核心流程
 

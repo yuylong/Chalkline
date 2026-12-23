@@ -69,7 +69,7 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_update_artifact` | 修改当前生效材料（按 `artifactId`）：仅节点尚未通过审批且尚无审批记录；修改人限材料作者、产品 `owner`、`admin`；`kind` 不可改；实质变更归档旧版，仅改摘要不换版 | 任务负责人 / 材料作者 / 产品 owner / admin |
 | `chalkline_copy_artifact` | 拷贝归档材料（`artifactId` 取自 `artifactHistory`）为当前轮次的新材料；仅 `rejected` 节点允许，拷贝后作者为操作者 | 任务负责人 |
 | `chalkline_generate_pre_review` | 用平台 BYOK 大模型生成 AI 预评审报告并作为 `pre_review` 材料挂到节点（材料非审批，不改变节点状态）；模型未配置返回 `LLM_NOT_CONFIGURED` | 任务负责人 |
-| `chalkline_review_step` | 门禁确认或驳回 | 门禁 `roles` 声明角色的成员（`admin` 恒可）；提交人本人为合格评审人时可自审，同样走 approve 流程 |
+| `chalkline_review_step` | 门禁驳回（**仅支持 `reject`**，驳回必填理由）。评审通过（`approve`）只能在控制台界面由评审人点击确认，MCP 传 `approve` 返回 `403 MCP_APPROVE_FORBIDDEN` | 门禁 `roles` 声明角色的成员（`admin` 恒可）；提交人本人为合格评审人时可自审，同样需在控制台界面点击通过 |
 | `chalkline_update_product` | 修改产品基本信息：名称、描述、默认迭代/任务工作流、按任务类型的默认任务流，或归档；未传字段保持原值，产品 `key` 不可改 | 产品 `owner` / `admin` |
 | `chalkline_upsert_product_member` | 加入成员或调整产品角色（`owner` / `member` / `guest`） | 产品 `owner` / `admin` |
 | `chalkline_remove_product_member` | 移除成员，要求其未终结任务已转派 | 产品 `owner` / `admin` |
@@ -149,6 +149,7 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `INTEGRATION_UNAVAILABLE` | 503 | 模板要求外部校验，但对应适配器未连通 |
 | `TREE_DEPTH_EXCEEDED` | 422 | 模块 > 5 层或任务 > 3 层 |
 | `ROLE_REQUIRED` | 403 | 角色不满足 |
+| `MCP_APPROVE_FORBIDDEN` | 403 | 通过 MCP 调 `review_step` 评审通过（`approve`）；评审通过只能在控制台界面由评审人点击确认，MCP 仅开放驳回 |
 | `NOT_FOUND` | 404 | 不存在或不可见 |
 
 错误响应统一为 `{ "error": { "code", "message", "details" } }`，`message` 可直接展示给用户。
@@ -165,7 +166,7 @@ Agent: chalkline_attach_artifact(taskId=tsk_7f3a, artifact={kind:"pre_review", p
 Agent: chalkline_submit_step(taskId=tsk_7f3a, artifacts=[{kind:"spec", provider:"outline", url:"https://outline.example.com/doc/spec-91"}])
    → status=awaiting_review, 需 1 名 reviewer（评审人同时可见 pre_review 自查报告）
 Agent: 向人报告「规格已提交，等待 <姓名> 审批」
---- 人在控制台确认 ---
+--- 评审人在控制台界面点击通过（线下讨论评议后；MCP 不支持 approve） ---
 Agent: chalkline_get_next_action(taskId=tsk_7f3a)
    → status=ready, node=implement
 ```
