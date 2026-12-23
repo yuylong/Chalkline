@@ -116,7 +116,7 @@ export default function Layout() {
   const currentIterationId = currentIteration?.iteration?.id
   const viewingIterationId = iterationMatch?.[1] ?? taskDetail?.iterationId
 
-  // 菜单高亮：按前缀匹配，顺序即优先级；产品详情高亮根菜单与产品项，
+  // 菜单高亮：按前缀匹配，顺序即优先级；产品详情高亮对应产品项（「产品」根仅在列表页高亮），
   // 迭代 / 任务详情高亮所属迭代项（当前迭代显示为「当前迭代」）。
   let selectedKeys: string[]
   if (path.startsWith('/profile') || path.startsWith('/password')) {
