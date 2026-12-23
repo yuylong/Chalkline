@@ -9,10 +9,17 @@ import { useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { apiGet, apiLogout, refreshSession } from '../shared/api'
 import { openEventStream } from '../shared/events'
-import { useRecentViews } from '../shared/preferences'
+import { type RecentView, useRecentViews } from '../shared/preferences'
 import { useIsMobile } from '../shared/responsive'
 import { userLabel } from '../shared/status'
-import type { CurrentIterationView, ListEnvelope, PendingReviewView, TaskDetail, WhoamiView } from '../shared/types'
+import type {
+  CurrentIterationView,
+  IterationDetail,
+  ListEnvelope,
+  PendingReviewView,
+  TaskDetail,
+  WhoamiView,
+} from '../shared/types'
 import { ITERATIONS_MORE_PREFIX, PRODUCTS_MORE_KEY, useProductNavItems } from './ProductNav'
 
 const REVIEW_POLL_MS = 10_000
@@ -113,6 +120,13 @@ export default function Layout() {
     queryFn: () => apiGet<TaskDetail>(`/tasks/${taskMatch?.[1]}`),
     enabled: !!taskMatch,
   })
+  // 查看迭代时取所属产品：记录迭代最近查看的同时把所属产品提到「产品」菜单首位。
+  const { data: viewedIteration } = useQuery({
+    queryKey: ['iteration', iterationMatch?.[1]],
+    queryFn: () => apiGet<IterationDetail>(`/iterations/${iterationMatch?.[1]}`),
+    enabled: !!iterationMatch,
+  })
+  const viewedIterationProductId = viewedIteration?.productId
   const currentIterationId = currentIteration?.iteration?.id
   const viewingIterationId = iterationMatch?.[1] ?? taskDetail?.iterationId
 
@@ -133,14 +147,19 @@ export default function Layout() {
   }
 
   // 进入产品 / 迭代详情页即记录最近查看（含菜单、链接与浏览器前进后退）；
+  // 查看迭代时同时记录其所属产品，使「产品」菜单的顺序随之调整。
   // 偏好首次加载完成后会再次触发，避免在偏好未知时以空列表覆盖服务端记录。
-  const { recordRecentView } = useRecentViews()
+  const { recordRecentViews } = useRecentViews()
   useEffect(() => {
     const pm = /^\/products\/([^/]+)/.exec(path)
-    if (pm) recordRecentView('product', pm[1])
+    if (pm) recordRecentViews([{ kind: 'product', id: pm[1] }])
     const im = /^\/iterations\/([^/]+)/.exec(path)
-    if (im) recordRecentView('iteration', im[1])
-  }, [path, recordRecentView])
+    if (im) {
+      const views: RecentView[] = [{ kind: 'iteration', id: im[1] }]
+      if (viewedIterationProductId) views.push({ kind: 'product', id: viewedIterationProductId })
+      recordRecentViews(views)
+    }
+  }, [path, viewedIterationProductId, recordRecentViews])
 
   const navigateTo = (to: string) => {
     if (isMobile) setNavOpen(false)

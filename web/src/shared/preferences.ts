@@ -62,14 +62,21 @@ export function useUserPreferences() {
 
 export type RecentKind = 'product' | 'iteration'
 
-const RECENT_FIELD: Record<RecentKind, 'recentProductIds' | 'recentIterationIds'> = {
-  product: 'recentProductIds',
-  iteration: 'recentIterationIds',
+/** 一条最近查看记录；一次可提交多条，合并为同一次 PATCH。 */
+export interface RecentView {
+  kind: RecentKind
+  id: string
+}
+
+function bumpRecent(ids: string[], id: string): string[] {
+  if (ids[0] === id) return ids
+  return [id, ...ids.filter((x) => x !== id)].slice(0, MAX_RECENT_VIEWS)
 }
 
 /**
  * 最近查看的产品 / 迭代列表（含记录入口）。
- * 进入详情页即调用 `recordRecentView`：新 id 提到最前，去重截断后静默 PATCH 落库（失败不打扰用户）。
+ * 进入详情页即调用 `recordRecentViews`：新 id 提到最前，去重截断后静默 PATCH 落库（失败不打扰用户）。
+ * 多条记录合并成一次 PATCH，避免并发响应互相覆盖。
  */
 export function useRecentViews() {
   const queryClient = useQueryClient()
@@ -80,29 +87,39 @@ export function useRecentViews() {
   })
   const prefs = { ...DEFAULT_PREFERENCES, ...data }
 
-  const recordRecentView = useCallback(
-    (kind: RecentKind, id: string) => {
-      if (isPending) return
-      const field = RECENT_FIELD[kind]
+  const recordRecentViews = useCallback(
+    (views: RecentView[]) => {
+      if (isPending || views.length === 0) return
       const current = queryClient.getQueryData<UserPreferencesView>(PREF_KEY) ?? DEFAULT_PREFERENCES
-      const ids = current[field] ?? []
-      if (ids[0] === id) return
-      const nextIds = [id, ...ids.filter((x) => x !== id)].slice(0, MAX_RECENT_VIEWS)
-      const next: UserPreferencesView =
-        field === 'recentProductIds'
-          ? { ...current, recentProductIds: nextIds }
-          : { ...current, recentIterationIds: nextIds }
-      queryClient.setQueryData<UserPreferencesView>(PREF_KEY, next)
-      void apiPatch<UserPreferencesView>('/preferences', { [field]: nextIds })
+      const currentProductIds = current.recentProductIds ?? []
+      const currentIterationIds = current.recentIterationIds ?? []
+      let nextProductIds = currentProductIds
+      let nextIterationIds = currentIterationIds
+      for (const v of views) {
+        if (v.kind === 'product') nextProductIds = bumpRecent(nextProductIds, v.id)
+        else nextIterationIds = bumpRecent(nextIterationIds, v.id)
+      }
+      const patch: UserPreferencesPatch = {}
+      if (nextProductIds !== currentProductIds) patch.recentProductIds = nextProductIds
+      if (nextIterationIds !== currentIterationIds) patch.recentIterationIds = nextIterationIds
+      if (patch.recentProductIds === undefined && patch.recentIterationIds === undefined) return
+      queryClient.setQueryData<UserPreferencesView>(PREF_KEY, { ...current, ...patch })
+      void apiPatch<UserPreferencesView>('/preferences', patch)
         .then((saved) => queryClient.setQueryData(PREF_KEY, saved))
         .catch(() => undefined)
     },
     [isPending, queryClient],
   )
 
+  const recordRecentView = useCallback(
+    (kind: RecentKind, id: string) => recordRecentViews([{ kind, id }]),
+    [recordRecentViews],
+  )
+
   return {
     recentProductIds: prefs.recentProductIds ?? [],
     recentIterationIds: prefs.recentIterationIds ?? [],
     recordRecentView,
+    recordRecentViews,
   }
 }

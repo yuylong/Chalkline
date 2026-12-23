@@ -1,5 +1,6 @@
 // 左侧「产品」动态层级菜单：产品 → 迭代两级展开，各自最多展示 5 项，超出显示「更多...」。
-// 最近查看的产品 / 迭代按最后查看时间倒序置顶（记录见 shared/preferences.ts）；
+// 最近查看的产品 / 迭代按最后查看时间倒序置顶（记录见 shared/preferences.ts；
+// 查看迭代时其所属产品也记为最近查看，见 Layout.tsx）；
 // 迭代在展开产品时才懒加载（useQueries），避免一次拉取全部产品的迭代。
 import { useQueries, useQuery } from '@tanstack/react-query'
 import type { MenuProps } from 'antd'
