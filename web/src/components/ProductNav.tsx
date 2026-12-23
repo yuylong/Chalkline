@@ -77,8 +77,8 @@ export function useProductNavItems(
   openKeys: string[]
   onOpenChange: (keys: string[]) => void
 } {
-  // 根与每个产品的展开状态：初始均收起；查看产品 / 迭代时自动展开对应层级（见下方 effect）。
-  const [openKeys, setOpenKeys] = useState<string[]>([])
+  // 「产品」一级默认展开、每个产品的迭代分组默认收起；查看产品 / 迭代时自动展开对应层级（见下方 effect）。
+  const [openKeys, setOpenKeys] = useState<string[]>(['/products'])
   const rootOpen = openKeys.includes('/products')
   const { recentProductIds, recentIterationIds } = useRecentViews()
 
