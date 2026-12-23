@@ -606,13 +606,19 @@ func eventTemplate(eventType string, hasData bool) string {
 	return name
 }
 
+// emailTime 把事件时间转到进程本地时区后格式化（数据库读出为 UTC）。容器部署时
+// 本地时区由 TZ 环境变量控制（compose 默认 Asia/Shanghai；未设置回退 UTC）。
+func emailTime(t time.Time) string {
+	return t.In(time.Local).Format("2006-01-02 15:04")
+}
+
 // renderEventEmail 渲染一封事件邮件：返回已编码主题与 HTML 正文。
 // hasData=false（主体已删除或未注入解析器）时用通用模板展示事件元数据。
 func renderEventEmail(ev store.OutboxRow, label string, d EmailData, hasData bool) (string, []byte, error) {
 	view := emailView{
 		Title:       label,
 		Accent:      eventAccent(ev.EventType),
-		Time:        ev.CreatedAt.Format("2006-01-02 15:04"),
+		Time:        emailTime(ev.CreatedAt),
 		EventType:   ev.EventType,
 		SubjectType: ev.SubjectType,
 		SubjectID:   ev.SubjectID,
@@ -638,7 +644,7 @@ func renderEventEmail(ev store.OutboxRow, label string, d EmailData, hasData boo
 func renderTestEmail(consoleURL string) ([]byte, error) {
 	d := EmailData{ConsoleURL: consoleURL}
 	view := emailView{Title: "测试邮件", Accent: emailAccentInfo,
-		Time:    time.Now().Format("2006-01-02 15:04"),
+		Time:    emailTime(time.Now()),
 		HomeURL: d.link("/"),
 		CTA:     emailCTA{URL: d.link("/"), Label: "打开控制台", Color: emailAccentInfo}}
 	var out strings.Builder

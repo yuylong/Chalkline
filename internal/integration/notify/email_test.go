@@ -30,6 +30,20 @@ func sampleEv(eventType string) store.OutboxRow {
 		CreatedAt: time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)}
 }
 
+// TestEmailTimeLocalZone 页脚时间按进程本地时区渲染（数据库读出为 UTC）：
+// UTC 与本地时区不一致（如 TZ=Asia/Shanghai 的 +8h）时不应原样输出 UTC 串。
+func TestEmailTimeLocalZone(t *testing.T) {
+	utc := time.Date(2026, 12, 23, 2, 30, 0, 0, time.UTC)
+	got := emailTime(utc)
+	want := utc.In(time.Local).Format("2006-01-02 15:04")
+	if got != want {
+		t.Fatalf("页脚时间应按本地时区渲染: got %q want %q", got, want)
+	}
+	if _, offset := time.Now().Zone(); offset != 0 && got == "2026-12-23 02:30" {
+		t.Fatalf("非 UTC 时区下不应原样输出 UTC 时间: %q", got)
+	}
+}
+
 // decodeSubject 解码 RFC 2047 主题（断言用）。
 func decodeSubject(s string) string {
 	dec := new(mime.WordDecoder)

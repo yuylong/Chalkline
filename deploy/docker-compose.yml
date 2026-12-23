@@ -31,6 +31,8 @@ services:
         GO_IMAGE: ${GO_IMAGE:-golang:1.26-alpine}
         RUNTIME_IMAGE: ${RUNTIME_IMAGE:-alpine:3.23}
     environment:
+      # 进程本地时区（邮件页脚等展示用；镜像已装 tzdata）。留空 = UTC。
+      TZ: ${TZ:-Asia/Shanghai}
       CHALKLINE_ADDR: ":8080"
       CHALKLINE_DATABASE_URL: postgres://${POSTGRES_USER:-chalk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-chalkline}?sslmode=disable
       CHALKLINE_LOG_LEVEL: ${CHALKLINE_LOG_LEVEL:-info}
