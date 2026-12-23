@@ -12,7 +12,6 @@ const ROLE_OPTIONS = [
   { value: 'pm', label: 'pm · 产品/项目' },
   { value: 'reviewer', label: 'reviewer · 评审' },
   { value: 'dev', label: 'dev · 开发' },
-  { value: 'qa', label: 'qa · 测试（旧）' },
   { value: 'tester', label: 'tester · 测试人员' },
   { value: 'tm', label: 'tm · 测试经理' },
 ]
@@ -22,7 +21,6 @@ const ROLE_COLORS: Record<string, string> = {
   pm: 'blue',
   reviewer: 'purple',
   dev: 'green',
-  qa: 'orange',
   tester: 'cyan',
   tm: 'volcano',
 }

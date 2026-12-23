@@ -19,7 +19,6 @@ const ROLE_COLORS: Record<string, string> = {
   pm: 'blue',
   reviewer: 'purple',
   dev: 'green',
-  qa: 'orange',
   tester: 'cyan',
   tm: 'volcano',
 }

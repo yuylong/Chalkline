@@ -20,7 +20,7 @@ func TestRequirePM(t *testing.T) {
 		{"pm", identity.Roles{identity.RolePM}, true},
 		{"pm + dev", identity.Roles{identity.RolePM, identity.RoleDev}, true},
 		{"dev", identity.Roles{identity.RoleDev}, false},
-		{"reviewer + qa", identity.Roles{identity.RoleReviewer, identity.RoleQA}, false},
+		{"reviewer + tm", identity.Roles{identity.RoleReviewer, identity.RoleTM}, false},
 		{"无角色", identity.Roles{}, false},
 	}
 	for _, tc := range cases {

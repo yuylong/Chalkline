@@ -119,14 +119,14 @@ func TestSerialWalkThrough(t *testing.T) {
 
 	// 无角色评审人的 approve 无效；合格评审人通过后级联。
 	var decisions []workitem.ReviewDecision
-	_, decisions, err = inst.Review("spec", 3, approve("spec", "usr_qa", identity.RoleQA),
+	_, decisions, err = inst.Review("spec", 3, approve("spec", "usr_tester", identity.RoleTester),
 		decisions, NodeInput{Artifacts: []workitem.ArtifactRef{specArtifact()}}, now)
 	if err != nil {
 		t.Fatalf("review: %v", err)
 	}
 	st, _ = inst.State("spec")
 	if st.Status != workitem.StatusAwaitingReview {
-		t.Fatalf("qa 对 spec 门禁的 approve 不应生效: %s", st.Status)
+		t.Fatalf("tester 对 spec 门禁的 approve 不应生效: %s", st.Status)
 	}
 	_, _, err = inst.Review("spec", 3, approve("spec", "usr_rv", identity.RoleReviewer),
 		decisions, NodeInput{Artifacts: []workitem.ArtifactRef{specArtifact()}}, now)

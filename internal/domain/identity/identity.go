@@ -19,13 +19,12 @@ const (
 	RolePM       Role = "pm"       // 建产品/模块/迭代/任务、指派、发起评审
 	RoleReviewer Role = "reviewer" // 在门禁处确认或驳回
 	RoleDev      Role = "dev"      // 推进被指派的任务、上传材料
-	RoleQA       Role = "qa"       // 测试设计、执行与报告（兼容旧角色）
 	RoleTester   Role = "tester"   // 测试人员：测试设计、执行与报告（执行侧能力标签）
 	RoleTM       Role = "tm"       // 测试经理：测试类门禁审批与测试负责人
 )
 
 var roleSet = map[Role]bool{
-	RoleAdmin: true, RolePM: true, RoleReviewer: true, RoleDev: true, RoleQA: true,
+	RoleAdmin: true, RolePM: true, RoleReviewer: true, RoleDev: true,
 	RoleTester: true, RoleTM: true,
 }
 

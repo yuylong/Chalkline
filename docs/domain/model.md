@@ -45,7 +45,7 @@ AuditLog（全量留痕）
 | `display_name` | 展示名 |
 | `email` | 唯一 |
 | `password_hash` | argon2id |
-| `roles` | `admin` / `pm` / `reviewer` / `dev` / `qa`（兼容旧角色）/ `tester` / `tm`，可多选 |
+| `roles` | `admin` / `pm` / `reviewer` / `dev` / `tester` / `tm`，可多选 |
 | `status` | `active` / `disabled` |
 
 **角色权限**
@@ -56,7 +56,6 @@ AuditLog（全量留痕）
 | `pm` | 建产品/模块/迭代/任务、指派、发起评审 |
 | `reviewer` | 在门禁处确认或驳回；提交人本人持该角色时可自审，但必须走完整 approve 流程留痕（评审通过只能在控制台界面点击确认，MCP 仅支持驳回） |
 | `dev` | 推进被指派的任务、上传材料、发起评审 |
-| `qa` | 测试设计、执行与报告（兼容旧角色；新用户请改用 `tester` / `tm`） |
 | `tester` | 测试人员：测试设计、执行与报告（执行侧能力标签；提交与推进仍由任务负责人/迭代成员决定） |
 | `tm` | 测试经理：测试类门禁（测试设计、测试执行、测试报告、缺陷回归）审批角色 |
 

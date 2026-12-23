@@ -6,7 +6,7 @@
 
 负责：
 
-- **全局身份**：User 实体与角色（`admin` / `pm` / `reviewer` / `dev` / `qa` / `tester` / `tm`）的管理与校验。
+- **全局身份**：User 实体与角色（`admin` / `pm` / `reviewer` / `dev` / `tester` / `tm`）的管理与校验。
 - **鉴权**：人用 JWT、MCP 用 PAT，二者共用同一套权限模型（见 [tech.md](../tech.md)）。
 - **权限判定**：全局角色「会什么」的判定，以及与产品成员关系协作的对象级权限（产品隔离在 [catalog.md](catalog.md) 落地，本模块提供角色与中间件原语）。
 - **审计关联**：所有写操作携带的 `actor_id` 由本模块的鉴权中间件注入请求上下文。
