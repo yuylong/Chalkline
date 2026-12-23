@@ -83,7 +83,7 @@ func validateWebhookURL(raw string) error {
 
 // validateEventTypes 事件类型白名单（docs/domain/integrations.md「事件与投递」）。
 var webhookEventTypes = map[string]bool{
-	"node.ready": true, "node.passed": true, "node.rejected": true,
+	"node.started": true, "node.ready": true, "node.passed": true, "node.rejected": true,
 	"gate.pending": true, "gate.overdue": true, "gate.escalated": true,
 	"task.assigned": true, "iteration.closed": true,
 }

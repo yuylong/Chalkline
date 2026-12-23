@@ -75,6 +75,7 @@ const (
 // eventAccents 事件类型 → 横幅配色。
 var eventAccents = map[string]string{
 	"iteration.created":     emailAccentInfo,
+	"node.started":          emailAccentInfo,
 	"node.ready":            emailAccentInfo,
 	"node.passed":           emailAccentSuccess,
 	"node.rejected":         emailAccentDanger,
@@ -312,7 +313,7 @@ func eventRows(eventType string, d EmailData) []factRow {
 	add("产品", d.ProductRef())
 	add("工作项", d.WorkItemRef())
 	switch eventType {
-	case "node.ready", "node.passed", "node.rejected",
+	case "node.started", "node.ready", "node.passed", "node.rejected",
 		"gate.pending", "gate.overdue", "gate.escalated":
 		add("节点", d.NodeRef())
 	case "task.assigned":
@@ -323,6 +324,8 @@ func eventRows(eventType string, d EmailData) []factRow {
 		add("收尾状态", emailRef{Text: d.StatusLabel()})
 	}
 	switch eventType {
+	case "node.started":
+		add("开始人", d.ActorRef())
 	case "node.passed", "node.rejected":
 		add("评审人", d.ActorRef())
 	case "gate.overdue", "gate.escalated":
@@ -453,6 +456,15 @@ const emailTemplateSrc = `
 </tr>
 </table>
 {{end}}
+{{end}}
+
+{{define "evt_node_started"}}
+{{template "frame_head" .}}
+<p>{{template "ref" .Data.WorkItemRef}} 的节点 {{template "ref" .Data.NodeRef}} 已开始推进{{if .Data.ActorRef.Text}}（开始人：{{template "ref" .Data.ActorRef}}）{{end}}。</p>
+{{template "facts" .Rows}}
+{{template "overview" .}}
+{{template "cta" .CTA}}
+{{template "frame_foot" .}}
 {{end}}
 
 {{define "evt_node_ready"}}

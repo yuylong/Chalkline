@@ -44,6 +44,7 @@ type notifyAudience struct {
 // 每个事件都会通知工作项相关的全部成员（迭代成员与任务成员，含跟踪者）。
 var notifyAudiences = map[string]notifyAudience{
 	"iteration.created":     {ProductMembers: true},
+	"node.started":          {Responsible: true, Members: true},
 	"node.ready":            {Responsible: true, Members: true},
 	"node.passed":           {Responsible: true, Owners: true, Members: true},
 	"node.rejected":         {Responsible: true, Owners: true, Members: true},
@@ -204,6 +205,10 @@ func (s *Service) NotifyEmailData(ctx context.Context, ev store.OutboxRow) (Emai
 	actorID := payloadString(ev.Payload, "reviewer")
 	if ev.EventType == "task.assigned" {
 		actorID = payloadString(ev.Payload, "assignee")
+	}
+	// node.started：事件载荷是 starter（开始推进的人），同样作为操作者展示。
+	if ev.EventType == "node.started" {
+		actorID = payloadString(ev.Payload, "starter")
 	}
 	if actorID != "" {
 		d.ActorID = actorID

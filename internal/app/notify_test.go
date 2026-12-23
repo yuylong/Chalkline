@@ -18,6 +18,7 @@ func TestNotifyAudiences(t *testing.T) {
 		want  notifyAudience
 	}{
 		{"iteration.created", notifyAudience{ProductMembers: true}},
+		{"node.started", notifyAudience{Responsible: true, Members: true}},
 		{"node.ready", notifyAudience{Responsible: true, Members: true}},
 		{"node.passed", notifyAudience{Responsible: true, Owners: true, Members: true}},
 		{"node.rejected", notifyAudience{Responsible: true, Owners: true, Members: true}},

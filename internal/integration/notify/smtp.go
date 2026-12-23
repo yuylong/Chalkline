@@ -14,7 +14,7 @@ import (
 	"github.com/yuylong/Chalkline/internal/store"
 )
 
-// SMTP 是邮件通道：只对需要人工关注的事件发送（节点进展、门禁待审批/超期/升级、
+// SMTP 是邮件通道：只对需要人工关注的事件发送（节点开始/进展、门禁待审批/超期/升级、
 // 任务指派、迭代收尾）。只发配置的内网 SMTP（docs/domain/integrations.md「安全」）。
 // 收件人按事件解析为「相关成员」的邮箱（Recipients，server 组装层注入 app 层解析）；
 // To 只是解析不出相关用户时的兜底（CHALKLINE_NOTIFY_EMAILS）。
@@ -72,6 +72,7 @@ type SMTPRuntime struct {
 // 具体收件人由 app 层按事件语义解析为相关成员。
 var notifyEvents = map[string]string{
 	"iteration.created":     "迭代已创建",
+	"node.started":          "节点已开始",
 	"node.ready":            "节点可开始",
 	"node.passed":           "节点已通过",
 	"node.rejected":         "节点被驳回",

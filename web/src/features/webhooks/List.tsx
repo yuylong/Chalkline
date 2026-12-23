@@ -9,6 +9,7 @@ import { ApiErrorBanner } from '../../shared/ui'
 import type { ListEnvelope, WebhookView } from '../../shared/types'
 
 const EVENT_TYPES = [
+  'node.started',
   'node.ready',
   'node.passed',
   'node.rejected',

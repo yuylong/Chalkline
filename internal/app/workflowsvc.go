@@ -385,6 +385,11 @@ func (s *Service) StartStep(ctx context.Context, actor Actor, wtype workitem.Sco
 			map[string]any{"node": nodeID}); err != nil {
 			return err
 		}
+		// 事件：节点开始（ready → in_progress），邮件通知工作项相关成员推进情况。
+		if err := store.InsertOutbox(ctx, q, "node.started", string(wtype), workItemID,
+			map[string]any{"node": nodeID, "starter": actor.UserID}); err != nil {
+			return err
+		}
 		if err := s.syncIterationStatus(ctx, q, wtype, workItemID, li.Inst); err != nil {
 			return err
 		}

@@ -151,6 +151,8 @@ func TestRenderEventEmailPerEvent(t *testing.T) {
 		wants   []string
 		nofinds []string
 	}{
+		{"node.started", "节点已开始",
+			[]string{"已开始推进", "开始人：张三（zhangsan）"}, []string{"usr_1"}},
 		{"node.ready", "节点可开始",
 			[]string{"已就绪", "现在可以开始推进"}, nil},
 		{"node.passed", "节点已通过",
