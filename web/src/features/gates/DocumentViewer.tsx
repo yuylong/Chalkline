@@ -318,7 +318,7 @@ export default function DocumentViewerPage() {
                 提交人 {memberNameOf(memberNames, a.submittedBy)}
               </Typography.Text>
             )}
-            {a.entryNo && a.entryNo > 1 ? <Tag>第 {a.entryNo} 份</Tag> : null}
+            {(a.entryNo ?? 0) > 1 ? <Tag>第 {a.entryNo} 份</Tag> : null}
             {version?.replacedAt && (
               <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                 于 {fmtTime(version.replacedAt)} 被替换归档

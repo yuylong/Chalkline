@@ -822,7 +822,7 @@ export function CurrentNodeDetail({
                   artifact={a}
                   memberNames={memberNames}
                   showSummary
-                  extra={a.entryNo ? <Tag>第 {a.entryNo} 份</Tag> : undefined}
+                  extra={(a.entryNo ?? 0) > 1 ? <Tag>第 {a.entryNo} 份</Tag> : undefined}
                   actions={
                     canEditArtifact?.(a) && a.id ? (
                       <Button size="small" type="link" onClick={() => setEditingArtifact(a)}>
@@ -987,7 +987,7 @@ export function LedgerArtifactsList({
           showSummary
           extra={
             <>
-              {a.entryNo ? <Tag>第 {a.entryNo} 份</Tag> : null}
+              {(a.entryNo ?? 0) > 1 ? <Tag>第 {a.entryNo} 份</Tag> : null}
               {nodes && a.nodeId ? <Tag>{nodeName(a.nodeId)}</Tag> : null}
             </>
           }

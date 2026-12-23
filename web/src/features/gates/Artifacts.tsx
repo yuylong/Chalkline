@@ -149,7 +149,7 @@ function ArtifactDetailModal({
                 children: (
                   <Space size={4}>
                     <Tag color="orange">{labelOf(a.kind)}</Tag>
-                    {a.entryNo ? <Tag>第 {a.entryNo} 份</Tag> : null}
+                    {(a.entryNo ?? 0) > 1 ? <Tag>第 {a.entryNo} 份</Tag> : null}
                   </Space>
                 ),
               },
@@ -307,7 +307,7 @@ export function ArtifactBrowser({
                 >
                   <Space wrap size={[8, 4]}>
                     <Tag color="orange">{labelOf(a.kind)}</Tag>
-                    {a.entryNo ? <Tag>第 {a.entryNo} 份</Tag> : null}
+                    {(a.entryNo ?? 0) > 1 ? <Tag>第 {a.entryNo} 份</Tag> : null}
                     <Tag>{a.provider}</Tag>
                     {a.title || a.url || a.externalId ? (
                       <Typography.Text ellipsis style={{ maxWidth: 360 }}>
@@ -674,7 +674,9 @@ function ExistingArtifactsNotice({
             {artifacts.map((a, i) => (
               <Space key={a.id ?? `${a.kind}-${i}`} size={6} wrap>
                 <Tag color="orange">{labelOf(a.kind)}</Tag>
-                {multiKinds.has(a.kind) && a.entryNo ? <Tag>第 {a.entryNo} 份</Tag> : null}
+                {multiKinds.has(a.kind) && (a.entryNo ?? 0) > 1 ? (
+                  <Tag>第 {a.entryNo} 份</Tag>
+                ) : null}
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                   {a.submittedBy ? `${memberNameOf(memberNames ?? {}, a.submittedBy)} 提交` : '—'}
                   {a.createdAt ? ` · ${fmtTime(a.createdAt)}` : ''}
