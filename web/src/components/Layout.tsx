@@ -12,7 +12,7 @@ import { openEventStream } from '../shared/events'
 import { useRecentViews } from '../shared/preferences'
 import { useIsMobile } from '../shared/responsive'
 import { userLabel } from '../shared/status'
-import type { ListEnvelope, PendingReviewView, WhoamiView } from '../shared/types'
+import type { CurrentIterationView, ListEnvelope, PendingReviewView, TaskDetail, WhoamiView } from '../shared/types'
 import { ITERATIONS_MORE_PREFIX, PRODUCTS_MORE_KEY, useProductNavItems } from './ProductNav'
 
 const REVIEW_POLL_MS = 10_000
@@ -82,7 +82,7 @@ export default function Layout() {
   // 分组用 Menu group（标题不可点）；「产品」为可动态展开的两级折叠子菜单，其余不做折叠子菜单；前端只做可见性，越权仍由后端拒绝。
   // 页面路由用 /mcpconfig，与 MCP 服务端点 POST /mcp 区分（nginx 把 /mcp 反代给 api）。
   // 个人属性 / 修改密码（右上角头像下拉）不属于左侧菜单，故不高亮任何菜单项。
-  // 菜单高亮：按前缀匹配，顺序即优先级；首页与迭代/任务详情归到「当前迭代」。
+  // 菜单高亮：按前缀匹配，顺序即优先级；产品详情高亮根菜单与产品项；迭代 / 任务详情高亮所属迭代项，仅当它是当前迭代时显示为「当前迭代」。
   const MENU_PREFIXES: Array<[string, string]> = [
     ['/system', '/system'],
     ['/reviews', '/reviews'],
@@ -97,13 +97,39 @@ export default function Layout() {
   ]
   const path = location.pathname
   const productMatch = /^\/products\/[^/]+/.exec(path)
-  // 产品详情同时高亮根菜单与具体产品项（产品不在前 5 项时根菜单仍高亮）；
-  // 迭代 / 任务详情沿用原有规则，归到「当前迭代」。
-  const selectedKeys = path.startsWith('/profile') || path.startsWith('/password')
-    ? []
-    : productMatch
-      ? ['/products', productMatch[0]]
-      : [MENU_PREFIXES.find(([prefix]) => path.startsWith(prefix))?.[1] ?? '/']
+  const iterationMatch = /^\/iterations\/([^/]+)/.exec(path)
+  const taskMatch = /^\/tasks\/([^/]+)/.exec(path)
+
+  // 迭代 / 任务详情需与个人「当前迭代」比对：只有正在查看当前迭代时才高亮「当前迭代」，
+  // 否则高亮所属迭代项（任务详情随任务所属迭代高亮）。
+  const { data: currentIteration } = useQuery({
+    queryKey: ['current-iteration'],
+    queryFn: () => apiGet<CurrentIterationView>('/current-iteration'),
+    enabled: !!iterationMatch || !!taskMatch,
+  })
+  const { data: taskDetail } = useQuery({
+    queryKey: ['task', taskMatch?.[1]],
+    queryFn: () => apiGet<TaskDetail>(`/tasks/${taskMatch?.[1]}`),
+    enabled: !!taskMatch,
+  })
+  const currentIterationId = currentIteration?.iteration?.id
+  const viewingIterationId = iterationMatch?.[1] ?? taskDetail?.iterationId
+
+  // 菜单高亮：按前缀匹配，顺序即优先级；产品详情高亮根菜单与产品项，
+  // 迭代 / 任务详情高亮所属迭代项（当前迭代显示为「当前迭代」）。
+  let selectedKeys: string[]
+  if (path.startsWith('/profile') || path.startsWith('/password')) {
+    selectedKeys = []
+  } else if (productMatch) {
+    selectedKeys = ['/products', productMatch[0]]
+  } else if (viewingIterationId) {
+    selectedKeys = viewingIterationId === currentIterationId ? ['/'] : [`/iterations/${viewingIterationId}`]
+  } else if (path === '/') {
+    selectedKeys = ['/']
+  } else {
+    const prefix = MENU_PREFIXES.find(([p]) => path.startsWith(p))?.[1]
+    selectedKeys = prefix ? [prefix] : []
+  }
 
   // 进入产品 / 迭代详情页即记录最近查看（含菜单、链接与浏览器前进后退）；
   // 偏好首次加载完成后会再次触发，避免在偏好未知时以空列表覆盖服务端记录。
