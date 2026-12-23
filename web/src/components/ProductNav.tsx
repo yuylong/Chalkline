@@ -3,10 +3,11 @@
 // 迭代在展开产品时才懒加载（useQueries），避免一次拉取全部产品的迭代。
 import { useQueries, useQuery } from '@tanstack/react-query'
 import type { MenuProps } from 'antd'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation } from 'react-router'
 import { apiGet } from '../shared/api'
 import { useRecentViews } from '../shared/preferences'
-import type { IterationView, ListEnvelope, ProductListResult, ProductView } from '../shared/types'
+import type { IterationDetail, IterationView, ListEnvelope, ProductListResult, ProductView } from '../shared/types'
 
 /** 产品与每个产品的迭代各最多显示 5 项。 */
 const MAX_VISIBLE = 5
@@ -15,6 +16,9 @@ const PRODUCTS_MAX_PAGES = 10
 
 export const PRODUCTS_MORE_KEY = 'more:products'
 export const ITERATIONS_MORE_PREFIX = 'more:iterations:'
+
+/** 「产品」根与具体产品子菜单直接选中时的标题高亮类（样式见 index.css，与普通菜单项一致）。 */
+const SELECTED_CLASS = 'product-nav-selected'
 
 /** 按最近查看时间倒序排序；未查看过的保持原有顺序（稳定排序）。 */
 function sortByRecent<T extends { id: string }>(items: T[], recentIds: string[]): T[] {
@@ -65,15 +69,43 @@ function placeholder(key: string, label: string) {
 
 const MORE_LABEL = <span style={{ color: '#8c8c8c' }}>更多...</span>
 
-export function useProductNavItems(navigateTo: (path: string) => void): {
+export function useProductNavItems(
+  navigateTo: (path: string) => void,
+  viewingIterationId?: string,
+): {
   item: NonNullable<MenuProps['items']>[number]
   openKeys: string[]
   onOpenChange: (keys: string[]) => void
 } {
-  // 根与每个产品的展开状态：初始均收起（仅保留用户本次会话内的展开 / 收起）。
+  // 根与每个产品的展开状态：初始均收起；查看产品 / 迭代时自动展开对应层级（见下方 effect）。
   const [openKeys, setOpenKeys] = useState<string[]>([])
   const rootOpen = openKeys.includes('/products')
   const { recentProductIds, recentIterationIds } = useRecentViews()
+
+  const path = useLocation().pathname
+  const productIdInPath = /^\/products\/([^/]+)/.exec(path)?.[1]
+  const rootSelected = path === '/products'
+
+  // 查看迭代（含节点详情）时取其所属产品，用于自动展开「产品」与其产品分组；查询与迭代详情页共用缓存。
+  const { data: viewingIteration } = useQuery({
+    queryKey: ['iteration', viewingIterationId],
+    queryFn: () => apiGet<IterationDetail>(`/iterations/${viewingIterationId}`),
+    enabled: !!viewingIterationId,
+  })
+  const viewingProductId = productIdInPath ?? viewingIteration?.productId
+
+  // 查看产品 / 迭代时自动展开对应层级；用户手动收起后停留在当前路由不会再次展开。
+  useEffect(() => {
+    if (!viewingProductId) return
+    setOpenKeys((prev) => {
+      const wanted = ['/products', `/products/${viewingProductId}`]
+      const next = [...prev]
+      for (const k of wanted) {
+        if (!next.includes(k)) next.push(k)
+      }
+      return next.length === prev.length ? prev : next
+    })
+  }, [viewingProductId, viewingIterationId])
 
   const {
     data: products,
@@ -140,6 +172,7 @@ export function useProductNavItems(navigateTo: (path: string) => void): {
   } else {
     productItems = sortedProducts.slice(0, MAX_VISIBLE).map((p) => ({
       key: `/products/${p.id}`,
+      className: p.id === productIdInPath ? SELECTED_CLASS : undefined,
       label: <NavLink name={p.name} onClick={() => navigateTo(`/products/${p.id}`)} />,
       children: productChildren(p),
     }))
@@ -151,6 +184,7 @@ export function useProductNavItems(navigateTo: (path: string) => void): {
   return {
     item: {
       key: '/products',
+      className: rootSelected ? SELECTED_CLASS : undefined,
       label: <NavLink name="产品" onClick={() => navigateTo('/products')} />,
       children: productItems,
     },

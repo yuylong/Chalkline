@@ -82,7 +82,8 @@ export default function Layout() {
   // 分组用 Menu group（标题不可点）；「产品」为可动态展开的两级折叠子菜单，其余不做折叠子菜单；前端只做可见性，越权仍由后端拒绝。
   // 页面路由用 /mcpconfig，与 MCP 服务端点 POST /mcp 区分（nginx 把 /mcp 反代给 api）。
   // 个人属性 / 修改密码（右上角头像下拉）不属于左侧菜单，故不高亮任何菜单项。
-  // 菜单高亮：按前缀匹配，顺序即优先级；产品详情高亮根菜单与产品项；迭代 / 任务详情高亮所属迭代项，仅当它是当前迭代时显示为「当前迭代」。
+  // 菜单高亮：按前缀匹配，顺序即优先级；产品详情高亮对应产品项（「产品」根仅在列表页高亮）；
+  // 迭代 / 任务详情高亮所属迭代项（当前迭代显示为「当前迭代」）。
   const MENU_PREFIXES: Array<[string, string]> = [
     ['/system', '/system'],
     ['/reviews', '/reviews'],
@@ -121,7 +122,7 @@ export default function Layout() {
   if (path.startsWith('/profile') || path.startsWith('/password')) {
     selectedKeys = []
   } else if (productMatch) {
-    selectedKeys = ['/products', productMatch[0]]
+    selectedKeys = [productMatch[0]]
   } else if (viewingIterationId) {
     selectedKeys = viewingIterationId === currentIterationId ? ['/'] : [`/iterations/${viewingIterationId}`]
   } else if (path === '/') {
@@ -146,7 +147,7 @@ export default function Layout() {
     navigate(to)
   }
 
-  const productNav = useProductNavItems(navigateTo)
+  const productNav = useProductNavItems(navigateTo, viewingIterationId)
 
   const handleMenuClick = (key: string) => {
     if (isMobile) setNavOpen(false)

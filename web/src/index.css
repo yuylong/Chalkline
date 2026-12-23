@@ -29,6 +29,20 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* 左侧菜单：「产品」根与产品子菜单直接选中时，标题底色 / 文字色与普通菜单项一致；
+   antd 会给选中项的祖先子菜单也加 submenu-selected，这里只让带 product-nav-selected 的项高亮。 */
+.ant-menu.ant-menu-light.ant-menu-inline .ant-menu-submenu-selected > .ant-menu-submenu-title {
+  color: rgba(0, 0, 0, 0.88);
+  background-color: transparent;
+}
+
+.ant-menu.ant-menu-light.ant-menu-inline .ant-menu-submenu-selected.product-nav-selected > .ant-menu-submenu-title,
+.ant-menu.ant-menu-light.ant-menu-inline .ant-menu-submenu-selected.product-nav-selected > .ant-menu-submenu-title:hover,
+.ant-menu.ant-menu-light.ant-menu-inline .ant-menu-submenu-selected.product-nav-selected > .ant-menu-submenu-title:active {
+  color: #1677ff;
+  background-color: #e6f4ff;
+}
+
 @media (max-width: 767.98px) {
   /* 卡片头：长标题与右侧操作（切换器 / 按钮）并排会互相挤压。
      标题占满一行、操作换到下一行；标题允许折行，不再以省略号截断。 */
