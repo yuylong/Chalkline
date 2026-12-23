@@ -1,6 +1,10 @@
 package workflow
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/yuylong/Chalkline/internal/domain/identity"
+)
 
 // 内置模板必须全部可解析可校验——它们是 M1 种子数据，坏一个就起不来。
 func TestBuiltinsAllValid(t *testing.T) {
@@ -21,6 +25,31 @@ func TestBuiltinsAllValid(t *testing.T) {
 	}
 	if scopes["iteration"] != 2 || scopes["task"] != 5 {
 		t.Errorf("scope 分布异常: %+v", scopes)
+	}
+}
+
+// TestLightTemplateBreakdownGate 轻量模板的任务拆解节点必须带门禁：
+// 1 名 pm / reviewer 确认任务树，不要求新材料（与全生命周期模板一致）。
+func TestLightTemplateBreakdownGate(t *testing.T) {
+	def, err := LoadBuiltin("wf-iteration-light.yaml")
+	if err != nil {
+		t.Fatalf("解析失败: %v", err)
+	}
+	n, ok := def.Node("breakdown")
+	if !ok {
+		t.Fatal("缺少 breakdown 节点")
+	}
+	if n.Gate == nil {
+		t.Fatal("breakdown 节点应声明门禁")
+	}
+	if n.Gate.Approvals != 1 {
+		t.Errorf("breakdown 门禁 approvals = %d, 期望 1", n.Gate.Approvals)
+	}
+	if !identity.Roles(n.Gate.Roles).HasAny(identity.RolePM) || !identity.Roles(n.Gate.Roles).HasAny(identity.RoleReviewer) {
+		t.Errorf("breakdown 门禁 roles 应含 pm 与 reviewer: %v", n.Gate.Roles)
+	}
+	if len(n.Gate.Artifacts) != 0 {
+		t.Errorf("breakdown 门禁不应要求材料: %v", n.Gate.Artifacts)
 	}
 }
 

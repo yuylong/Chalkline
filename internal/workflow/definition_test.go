@@ -295,7 +295,7 @@ edges:
 	}
 }
 
-func TestRolesSerialize(t *testing.T) {	// 角色从 YAML 字符串解析为 identity.Role。
+func TestRolesSerialize(t *testing.T) { // 角色从 YAML 字符串解析为 identity.Role。
 	def := mustParse(t, validTaskYAML())
 	n, _ := def.Node("b")
 	if len(n.Gate.Roles) != 1 || n.Gate.Roles[0] != identity.RoleReviewer {

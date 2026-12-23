@@ -1,4 +1,4 @@
-# 轻量交付周期：常规短迭代用。规划◆ → 任务拆解 → {研发 ∥ 测试设计◆} → 测试验证◆ → 发布◆ → 总结◆
+# 轻量交付周期：常规短迭代用。规划◆ → 任务拆解◆ → {研发 ∥ 测试设计◆} → 测试验证◆ → 发布◆ → 总结◆
 # 门禁必填材料见 docs/domain/workflow.md「内置模板」材料表。
 id: wf-iteration-light
 name: 轻量交付周期
@@ -8,7 +8,8 @@ nodes:
   - { id: planning, name: 规划, type: normal,
       gate: { approvals: 1, roles: [pm], artifacts: [{ kind: spec, required: true }] } }
   - { id: breakdown, name: 任务拆解, type: normal,
-      allows_task_kinds: [research, design, dev, test, ops, summary] }
+      allows_task_kinds: [research, design, dev, test, ops, summary],
+      gate: { approvals: 1, roles: [pm, reviewer] } }
   - { id: build, name: 研发, type: normal, allows_task_kinds: [dev, bug] }
   - { id: test_design, name: 测试设计, type: normal, allows_task_kinds: [test],
       gate: { approvals: 1, roles: [tm], artifacts: [{ kind: test_plan, required: true }] } }
