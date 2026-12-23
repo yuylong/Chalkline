@@ -11,6 +11,7 @@ import { apiGet } from '../../shared/api'
 import type { DocumentScope } from '../../shared/documents'
 import { Markdown } from '../../shared/markdown'
 import { fmtTime, memberNameMap, memberNameOf } from '../../shared/status'
+import { useArtifactKindOptions } from './Artifacts'
 import { DetailError, PageLoading } from '../../shared/ui'
 import type {
   ArtifactRef,
@@ -67,6 +68,7 @@ export default function DocumentViewerPage() {
   const validScope = rawScope === 'task' || rawScope === 'iteration'
   const scope: DocumentScope = rawScope === 'task' ? 'task' : 'iteration'
   const enabled = validScope && workItemId !== '' && artifactId !== ''
+  const { labelOf } = useArtifactKindOptions()
 
   const [scale, setScale] = useState(SCALE_START)
   const [fullscreen, setFullscreen] = useState(false)
@@ -112,11 +114,11 @@ export default function DocumentViewerPage() {
   useEffect(() => {
     if (!located) return
     const previous = document.title
-    document.title = located.artifact.title || located.artifact.kind || '文档'
+    document.title = located.artifact.title || labelOf(located.artifact.kind) || '文档'
     return () => {
       document.title = previous
     }
-  }, [located])
+  }, [located, labelOf])
 
   const adjustScale = (delta: number) => {
     setScale((s) => Math.min(SCALE_MAX, Math.max(SCALE_MIN, roundScale(s + delta))))
@@ -242,7 +244,7 @@ export default function DocumentViewerPage() {
             <Typography.Text strong style={{ fontSize: 15 }}>
               {a.title || a.externalPath || '（无标题文档）'}
             </Typography.Text>
-            <Tag color="orange">{a.kind}</Tag>
+            <Tag color="orange">{labelOf(a.kind)}</Tag>
             <Tag>{a.provider}</Tag>
             {located.archived && <Tag>历史版本</Tag>}
           </Space>

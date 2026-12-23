@@ -619,6 +619,7 @@ function DraftNotice({
   onDiscard: (kind: string) => void
   discarding: string | null
 }) {
+  const { labelOf } = useArtifactKindOptions()
   if (drafts.length === 0) return null
   return (
     <Alert
@@ -630,7 +631,7 @@ function DraftNotice({
         <Space direction="vertical" size={2}>
           {drafts.map((d) => (
             <Space key={d.kind} size={6} wrap>
-              <Tag color="blue">{d.kind}</Tag>
+              <Tag color="blue">{labelOf(d.kind)}</Tag>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 {d.title ? `${d.title} · ` : ''}
                 更新 {fmtTime(d.updatedAt)}
@@ -716,7 +717,7 @@ export function ArtifactSubmitForm({
   const [savingDraft, setSavingDraft] = useState<string | null>(null)
   const [discarding, setDiscarding] = useState<string | null>(null)
   // 补挂模式下所选类型：台账型（会议纪要）提交为追加，不是替换。
-  const { multi: multiKinds } = useArtifactKindOptions()
+  const { multi: multiKinds, labelOf } = useArtifactKindOptions()
   const attachKind = Form.useWatch('kind', form) as string | undefined
   const attachMulti = attachKind !== undefined && multiKinds.has(attachKind)
 
@@ -930,8 +931,8 @@ export function ArtifactSubmitForm({
       <Form form={form} layout="vertical" onFinish={submit}>
         <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
           {editingMulti
-            ? `修改台账「${editing.title || editing.kind}」：台账型文档不参与评审轮次，可随时修改；材料类型不可改。`
-            : `修改材料「${editing.title || editing.kind}」：节点尚未通过审批且尚无审批记录时可修改；同轮改写覆盖本轮文档、不保留旧版，材料类型不可改。`}
+            ? `修改台账「${editing.title || labelOf(editing.kind)}」：台账型文档不参与评审轮次，可随时修改；材料类型不可改。`
+            : `修改材料「${editing.title || labelOf(editing.kind)}」：节点尚未通过审批且尚无审批记录时可修改；同轮改写覆盖本轮文档、不保留旧版，材料类型不可改。`}
         </Typography.Text>
         {identityHint}
         <ArtifactFields

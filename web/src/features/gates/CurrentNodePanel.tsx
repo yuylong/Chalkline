@@ -55,9 +55,10 @@ function providerLabel(provider: string): string {
  * 链接就放在标题旁——「这篇文档在 Outline 的哪里」一眼可见，不必先进详情再找。
  */
 function ArtifactMeta({ artifact, memberNames }: { artifact: ArtifactRef; memberNames?: Record<string, string> }) {
+  const { labelOf } = useArtifactKindOptions()
   return (
     <Space wrap size={[8, 4]}>
-      <Tag color="orange">{artifact.kind}</Tag>
+      <Tag color="orange">{labelOf(artifact.kind)}</Tag>
       <Tag>{artifact.provider}</Tag>
       <Typography.Text strong>{artifact.title || artifact.externalPath || '（无标题文档）'}</Typography.Text>
       {artifact.provider !== 'inline' && artifact.url && (
@@ -115,6 +116,7 @@ export function ArtifactDocumentModal({
   documentContext?: DocumentViewContext
   onClose: () => void
 }) {
+  const { labelOf } = useArtifactKindOptions()
   const fullscreenHref =
     artifact?.id && documentContext
       ? documentViewerPath(documentContext.scope, documentContext.workItemId, artifact.id)
@@ -122,7 +124,7 @@ export function ArtifactDocumentModal({
   return (
     <Modal
       open={artifact !== null}
-      title={artifact ? `文档 · ${artifact.title || artifact.kind}` : ''}
+      title={artifact ? `文档 · ${artifact.title || labelOf(artifact.kind)}` : ''}
       onCancel={onClose}
       footer={null}
       width={760}
@@ -335,6 +337,7 @@ export function CurrentNodeSummary({
   onClick,
 }: CurrentNodeSummaryProps) {
   const mine = sortByTimeDesc((artifacts ?? []).filter((a) => a.nodeId === node.id))
+  const { labelOf } = useArtifactKindOptions()
   const latest = mine[0]
   const approvalCount = (approvals ?? []).filter((a) => a.nodeId === node.id).length
   const meta = nodeStatusMeta[node.status] ?? { label: node.status, color: 'default' }
@@ -363,7 +366,7 @@ export function CurrentNodeSummary({
         </Typography.Text>
         {latest && (
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            最新：{latest.title || latest.kind}
+            最新：{latest.title || labelOf(latest.kind)}
           </Typography.Text>
         )}
         {blockers && blockers.length > 0 && <Tag color="error">受阻 {blockers.length}</Tag>}
