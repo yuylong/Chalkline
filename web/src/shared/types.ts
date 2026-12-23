@@ -296,6 +296,10 @@ export interface UserPreferencesView {
   iterationTaskView: DisplayMode
   taskNodeView: DisplayMode
   taskSubtaskView: DisplayMode
+  /** 最近查看的产品 id，按最后查看时间倒序（左侧「产品」菜单排序用）。 */
+  recentProductIds: string[]
+  /** 最近查看的迭代 id，按最后查看时间倒序。 */
+  recentIterationIds: string[]
 }
 
 /** 增量更新入参：未传字段保持原值。 */
@@ -304,6 +308,8 @@ export interface UserPreferencesPatch {
   iterationTaskView?: DisplayMode
   taskNodeView?: DisplayMode
   taskSubtaskView?: DisplayMode
+  recentProductIds?: string[]
+  recentIterationIds?: string[]
 }
 
 export interface TaskView {

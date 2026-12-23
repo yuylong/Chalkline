@@ -8,30 +8,37 @@ import (
 	"errors"
 )
 
-// UserPreferences 是个人界面偏好：迭代节点、迭代任务、任务节点与任务子任务的展示形式。
+// UserPreferences 是个人界面偏好：迭代节点、迭代任务、任务节点与任务子任务的展示形式，
+// 以及最近查看的产品 / 迭代 id（按最后查看时间倒序）。
 type UserPreferences struct {
-	IterationNodeView string
-	IterationTaskView string
-	TaskNodeView      string
-	TaskSubtaskView   string
+	IterationNodeView  string
+	IterationTaskView  string
+	TaskNodeView       string
+	TaskSubtaskView    string
+	RecentProductIDs   []string
+	RecentIterationIDs []string
 }
 
 // DefaultUserPreferences 与未保存时的前端默认值保持一致：
 // 阶段节点用放行的卡片；任务条目多，用纵向列表便于批量梳理。
 var DefaultUserPreferences = UserPreferences{
-	IterationNodeView: "card",
-	IterationTaskView: "list",
-	TaskNodeView:      "card",
-	TaskSubtaskView:   "list",
+	IterationNodeView:  "card",
+	IterationTaskView:  "list",
+	TaskNodeView:       "card",
+	TaskSubtaskView:    "list",
+	RecentProductIDs:   []string{},
+	RecentIterationIDs: []string{},
 }
 
 // UserPreferencesOf 读取个人界面偏好；未保存时返回默认值。
 func UserPreferencesOf(ctx context.Context, q Querier, userID string) (UserPreferences, error) {
 	prefs := DefaultUserPreferences
 	err := q.QueryRow(ctx,
-		`SELECT iteration_node_view, iteration_task_view, task_node_view, task_subtask_view
+		`SELECT iteration_node_view, iteration_task_view, task_node_view, task_subtask_view,
+		        recent_product_ids, recent_iteration_ids
 		   FROM user_preferences WHERE user_id = $1`,
-		userID).Scan(&prefs.IterationNodeView, &prefs.IterationTaskView, &prefs.TaskNodeView, &prefs.TaskSubtaskView)
+		userID).Scan(&prefs.IterationNodeView, &prefs.IterationTaskView, &prefs.TaskNodeView, &prefs.TaskSubtaskView,
+		&prefs.RecentProductIDs, &prefs.RecentIterationIDs)
 	if errors.Is(err, ErrNotFound) {
 		return DefaultUserPreferences, nil
 	}
@@ -45,14 +52,26 @@ func UserPreferencesOf(ctx context.Context, q Querier, userID string) (UserPrefe
 func UpsertUserPreferences(ctx context.Context, q Querier, userID string, prefs UserPreferences) error {
 	_, err := q.Exec(ctx,
 		`INSERT INTO user_preferences
-		     (user_id, iteration_node_view, iteration_task_view, task_node_view, task_subtask_view)
-		 VALUES ($1, $2, $3, $4, $5)
+		     (user_id, iteration_node_view, iteration_task_view, task_node_view, task_subtask_view,
+		      recent_product_ids, recent_iteration_ids)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7)
 		 ON CONFLICT (user_id) DO UPDATE
 		   SET iteration_node_view = EXCLUDED.iteration_node_view,
 		       iteration_task_view = EXCLUDED.iteration_task_view,
 		       task_node_view = EXCLUDED.task_node_view,
 		       task_subtask_view = EXCLUDED.task_subtask_view,
+		       recent_product_ids = EXCLUDED.recent_product_ids,
+		       recent_iteration_ids = EXCLUDED.recent_iteration_ids,
 		       updated_at = now()`,
-		userID, prefs.IterationNodeView, prefs.IterationTaskView, prefs.TaskNodeView, prefs.TaskSubtaskView)
+		userID, prefs.IterationNodeView, prefs.IterationTaskView, prefs.TaskNodeView, prefs.TaskSubtaskView,
+		nonNilIDs(prefs.RecentProductIDs), nonNilIDs(prefs.RecentIterationIDs))
 	return err
+}
+
+// nonNilIDs 避免把 nil 切片写成 SQL NULL（列为 NOT NULL）。
+func nonNilIDs(ids []string) []string {
+	if ids == nil {
+		return []string{}
+	}
+	return ids
 }

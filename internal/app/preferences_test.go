@@ -14,3 +14,28 @@ func TestValidDisplayMode(t *testing.T) {
 		}
 	}
 }
+
+// TestNormalizeRecentIDs 验证最近查看 id：拒绝空项、去重保序、截断上限。
+func TestNormalizeRecentIDs(t *testing.T) {
+	got, err := normalizeRecentIDs([]string{"a", "b", "a", "c"})
+	if err != nil {
+		t.Fatalf("合法列表不应报错: %v", err)
+	}
+	if len(got) != 3 || got[0] != "a" || got[1] != "b" || got[2] != "c" {
+		t.Fatalf("应去重保序，实际 %v", got)
+	}
+	if _, err := normalizeRecentIDs([]string{"a", "  "}); err == nil {
+		t.Fatal("空项应被拒绝")
+	}
+	many := make([]string, MaxRecentViews+5)
+	for i := range many {
+		many[i] = string(rune('a'+i%26)) + string(rune('0'+i%10)) + string(rune('0'+i/10))
+	}
+	capped, err := normalizeRecentIDs(many)
+	if err != nil {
+		t.Fatalf("超长列表不应报错: %v", err)
+	}
+	if len(capped) != MaxRecentViews {
+		t.Fatalf("应截断到 %d 项，实际 %d", MaxRecentViews, len(capped))
+	}
+}

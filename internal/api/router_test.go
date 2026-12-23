@@ -508,10 +508,12 @@ func TestCurrentIterationEndpoints(t *testing.T) {
 // TestPreferencesEndpoints 验证个人界面偏好端点：未保存读默认值（阶段/节点卡片、任务/子任务列表）、PATCH 只改传入字段。
 func TestPreferencesEndpoints(t *testing.T) {
 	prefs := app.UserPreferencesView{
-		IterationNodeView: app.DisplayCard,
-		IterationTaskView: app.DisplayList,
-		TaskNodeView:      app.DisplayCard,
-		TaskSubtaskView:   app.DisplayList,
+		IterationNodeView:  app.DisplayCard,
+		IterationTaskView:  app.DisplayList,
+		TaskNodeView:       app.DisplayCard,
+		TaskSubtaskView:    app.DisplayList,
+		RecentProductIDs:   []string{},
+		RecentIterationIDs: []string{},
 	}
 	var lastInput app.UserPreferencesInput
 
@@ -532,6 +534,12 @@ func TestPreferencesEndpoints(t *testing.T) {
 				}
 				if in.TaskSubtaskView != nil {
 					prefs.TaskSubtaskView = *in.TaskSubtaskView
+				}
+				if in.RecentProductIDs != nil {
+					prefs.RecentProductIDs = *in.RecentProductIDs
+				}
+				if in.RecentIterationIDs != nil {
+					prefs.RecentIterationIDs = *in.RecentIterationIDs
 				}
 				return prefs, nil
 			},
@@ -568,6 +576,18 @@ func TestPreferencesEndpoints(t *testing.T) {
 	}
 	if lastInput.TaskNodeView == nil || *lastInput.TaskNodeView != app.DisplayList {
 		t.Fatalf("taskNodeView 应透传 list")
+	}
+
+	rec = call(http.MethodPatch, "/api/v1/preferences", `{"recentProductIds":["prd_1","prd_2"],"recentIterationIds":["itr_1"]}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"recentProductIds":["prd_1","prd_2"]`) ||
+		!strings.Contains(rec.Body.String(), `"recentIterationIds":["itr_1"]`) {
+		t.Fatalf("PATCH 应返回最近查看列表，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if lastInput.RecentProductIDs == nil || len(*lastInput.RecentProductIDs) != 2 {
+		t.Fatalf("recentProductIds 应透传")
+	}
+	if lastInput.RecentIterationIDs == nil || (*lastInput.RecentIterationIDs)[0] != "itr_1" {
+		t.Fatalf("recentIterationIds 应透传")
 	}
 }
 

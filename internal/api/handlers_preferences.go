@@ -24,10 +24,12 @@ func (h *handlers) getPreferences(w http.ResponseWriter, r *http.Request) {
 }
 
 type updatePreferencesReq struct {
-	IterationNodeView *string `json:"iterationNodeView"`
-	IterationTaskView *string `json:"iterationTaskView"`
-	TaskNodeView      *string `json:"taskNodeView"`
-	TaskSubtaskView   *string `json:"taskSubtaskView"`
+	IterationNodeView  *string   `json:"iterationNodeView"`
+	IterationTaskView  *string   `json:"iterationTaskView"`
+	TaskNodeView       *string   `json:"taskNodeView"`
+	TaskSubtaskView    *string   `json:"taskSubtaskView"`
+	RecentProductIDs   *[]string `json:"recentProductIds"`
+	RecentIterationIDs *[]string `json:"recentIterationIds"`
 }
 
 func (h *handlers) patchPreferences(w http.ResponseWriter, r *http.Request) {
@@ -42,10 +44,12 @@ func (h *handlers) patchPreferences(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view, err := h.svc().UpdateUserPreferences(r.Context(), actor, app.UserPreferencesInput{
-		IterationNodeView: req.IterationNodeView,
-		IterationTaskView: req.IterationTaskView,
-		TaskNodeView:      req.TaskNodeView,
-		TaskSubtaskView:   req.TaskSubtaskView,
+		IterationNodeView:  req.IterationNodeView,
+		IterationTaskView:  req.IterationTaskView,
+		TaskNodeView:       req.TaskNodeView,
+		TaskSubtaskView:    req.TaskSubtaskView,
+		RecentProductIDs:   req.RecentProductIDs,
+		RecentIterationIDs: req.RecentIterationIDs,
 	})
 	if err != nil {
 		writeAppError(w, err)

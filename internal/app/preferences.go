@@ -6,6 +6,7 @@ package app
 
 import (
 	"context"
+	"strings"
 
 	"github.com/yuylong/Chalkline/internal/store"
 )
@@ -16,24 +17,51 @@ const (
 	DisplayList = "list"
 )
 
+// MaxRecentViews 是最近查看列表的保留上限（产品与迭代各自计算）。
+const MaxRecentViews = 20
+
 // UserPreferencesView 是个人界面偏好视图。
 type UserPreferencesView struct {
-	IterationNodeView string `json:"iterationNodeView"`
-	IterationTaskView string `json:"iterationTaskView"`
-	TaskNodeView      string `json:"taskNodeView"`
-	TaskSubtaskView   string `json:"taskSubtaskView"`
+	IterationNodeView  string   `json:"iterationNodeView"`
+	IterationTaskView  string   `json:"iterationTaskView"`
+	TaskNodeView       string   `json:"taskNodeView"`
+	TaskSubtaskView    string   `json:"taskSubtaskView"`
+	RecentProductIDs   []string `json:"recentProductIds"`
+	RecentIterationIDs []string `json:"recentIterationIds"`
 }
 
 // UserPreferencesInput 是增量更新入参：nil 表示该字段保持不变。
 type UserPreferencesInput struct {
-	IterationNodeView *string
-	IterationTaskView *string
-	TaskNodeView      *string
-	TaskSubtaskView   *string
+	IterationNodeView  *string
+	IterationTaskView  *string
+	TaskNodeView       *string
+	TaskSubtaskView    *string
+	RecentProductIDs   *[]string
+	RecentIterationIDs *[]string
 }
 
 func validDisplayMode(mode string) bool {
 	return mode == DisplayCard || mode == DisplayList
+}
+
+// normalizeRecentIDs 校验最近查看 id 列表：拒绝空项，去重保序，截断到 MaxRecentViews。
+func normalizeRecentIDs(ids []string) ([]string, error) {
+	out := make([]string, 0, len(ids))
+	seen := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		if strings.TrimSpace(id) == "" {
+			return nil, Invalid("最近查看 id 不能为空")
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+		if len(out) == MaxRecentViews {
+			break
+		}
+	}
+	return out, nil
 }
 
 // GetUserPreferences 返回 actor 的个人界面偏好；未保存时返回默认值（卡片）。
@@ -48,7 +76,8 @@ func (s *Service) GetUserPreferences(ctx context.Context, actor Actor) (UserPref
 // UpdateUserPreferences 增量更新个人界面偏好；未传字段保持库内现值。
 func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in UserPreferencesInput) (UserPreferencesView, error) {
 	if in.IterationNodeView == nil && in.IterationTaskView == nil &&
-		in.TaskNodeView == nil && in.TaskSubtaskView == nil {
+		in.TaskNodeView == nil && in.TaskSubtaskView == nil &&
+		in.RecentProductIDs == nil && in.RecentIterationIDs == nil {
 		return s.GetUserPreferences(ctx, actor)
 	}
 	var out UserPreferencesView
@@ -69,6 +98,20 @@ func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in Use
 		if in.TaskSubtaskView != nil {
 			prefs.TaskSubtaskView = *in.TaskSubtaskView
 		}
+		if in.RecentProductIDs != nil {
+			ids, err := normalizeRecentIDs(*in.RecentProductIDs)
+			if err != nil {
+				return err
+			}
+			prefs.RecentProductIDs = ids
+		}
+		if in.RecentIterationIDs != nil {
+			ids, err := normalizeRecentIDs(*in.RecentIterationIDs)
+			if err != nil {
+				return err
+			}
+			prefs.RecentIterationIDs = ids
+		}
 		if !validDisplayMode(prefs.IterationNodeView) {
 			return Invalid("iterationNodeView 展示形式 %q 非法（支持 card / list）", prefs.IterationNodeView)
 		}
@@ -86,10 +129,12 @@ func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in Use
 		}
 		if err := audit(ctx, q, actor, "user.update_preferences", "user", actor.UserID,
 			map[string]any{
-				"iterationNodeView": prefs.IterationNodeView,
-				"iterationTaskView": prefs.IterationTaskView,
-				"taskNodeView":      prefs.TaskNodeView,
-				"taskSubtaskView":   prefs.TaskSubtaskView,
+				"iterationNodeView":  prefs.IterationNodeView,
+				"iterationTaskView":  prefs.IterationTaskView,
+				"taskNodeView":       prefs.TaskNodeView,
+				"taskSubtaskView":    prefs.TaskSubtaskView,
+				"recentProductIds":   prefs.RecentProductIDs,
+				"recentIterationIds": prefs.RecentIterationIDs,
 			}); err != nil {
 			return err
 		}
@@ -101,9 +146,19 @@ func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in Use
 
 func toUserPreferencesView(prefs store.UserPreferences) UserPreferencesView {
 	return UserPreferencesView{
-		IterationNodeView: prefs.IterationNodeView,
-		IterationTaskView: prefs.IterationTaskView,
-		TaskNodeView:      prefs.TaskNodeView,
-		TaskSubtaskView:   prefs.TaskSubtaskView,
+		IterationNodeView:  prefs.IterationNodeView,
+		IterationTaskView:  prefs.IterationTaskView,
+		TaskNodeView:       prefs.TaskNodeView,
+		TaskSubtaskView:    prefs.TaskSubtaskView,
+		RecentProductIDs:   nonNilIDs(prefs.RecentProductIDs),
+		RecentIterationIDs: nonNilIDs(prefs.RecentIterationIDs),
 	}
+}
+
+// nonNilIDs 保证 JSON 输出为 [] 而非 null（前端按数组处理）。
+func nonNilIDs(ids []string) []string {
+	if ids == nil {
+		return []string{}
+	}
+	return ids
 }

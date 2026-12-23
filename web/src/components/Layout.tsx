@@ -9,9 +9,11 @@ import { useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { apiGet, apiLogout, refreshSession } from '../shared/api'
 import { openEventStream } from '../shared/events'
+import { useRecentViews } from '../shared/preferences'
 import { useIsMobile } from '../shared/responsive'
 import { userLabel } from '../shared/status'
 import type { ListEnvelope, PendingReviewView, WhoamiView } from '../shared/types'
+import { ITERATIONS_MORE_PREFIX, PRODUCTS_MORE_KEY, useProductNavItems } from './ProductNav'
 
 const REVIEW_POLL_MS = 10_000
 // 用户文档入口：GitHub Wiki（Home 页），见 docs/modules/console.md「导航结构」。
@@ -77,7 +79,7 @@ export default function Layout() {
   // 菜单顺序：运营入口平铺（当前迭代、审批、产品、审计、MCP 接入、我的凭据），
   // 配置类按权限分组：「流程配置」（pm/admin：工作流模板、材料类型）、
   // 「系统与集成」（admin：用户管理、Provider 地址、系统配置）。
-  // 分组用 Menu group（标题不可点），不做折叠子菜单；前端只做可见性，越权仍由后端拒绝。
+  // 分组用 Menu group（标题不可点）；「产品」为可动态展开的两级折叠子菜单，其余不做折叠子菜单；前端只做可见性，越权仍由后端拒绝。
   // 页面路由用 /mcpconfig，与 MCP 服务端点 POST /mcp 区分（nginx 把 /mcp 反代给 api）。
   // 个人属性 / 修改密码（右上角头像下拉）不属于左侧菜单，故不高亮任何菜单项。
   // 菜单高亮：按前缀匹配，顺序即优先级；首页与迭代/任务详情归到「当前迭代」。
@@ -94,9 +96,44 @@ export default function Layout() {
     ['/products', '/products'],
   ]
   const path = location.pathname
-  const selected = path.startsWith('/profile') || path.startsWith('/password')
-    ? ''
-    : MENU_PREFIXES.find(([prefix]) => path.startsWith(prefix))?.[1] ?? '/'
+  const productMatch = /^\/products\/[^/]+/.exec(path)
+  // 产品详情同时高亮根菜单与具体产品项（产品不在前 5 项时根菜单仍高亮）；
+  // 迭代 / 任务详情沿用原有规则，归到「当前迭代」。
+  const selectedKeys = path.startsWith('/profile') || path.startsWith('/password')
+    ? []
+    : productMatch
+      ? ['/products', productMatch[0]]
+      : [MENU_PREFIXES.find(([prefix]) => path.startsWith(prefix))?.[1] ?? '/']
+
+  // 进入产品 / 迭代详情页即记录最近查看（含菜单、链接与浏览器前进后退）；
+  // 偏好首次加载完成后会再次触发，避免在偏好未知时以空列表覆盖服务端记录。
+  const { recordRecentView } = useRecentViews()
+  useEffect(() => {
+    const pm = /^\/products\/([^/]+)/.exec(path)
+    if (pm) recordRecentView('product', pm[1])
+    const im = /^\/iterations\/([^/]+)/.exec(path)
+    if (im) recordRecentView('iteration', im[1])
+  }, [path, recordRecentView])
+
+  const navigateTo = (to: string) => {
+    if (isMobile) setNavOpen(false)
+    navigate(to)
+  }
+
+  const productNav = useProductNavItems(navigateTo)
+
+  const handleMenuClick = (key: string) => {
+    if (isMobile) setNavOpen(false)
+    if (key === PRODUCTS_MORE_KEY) {
+      navigate('/products')
+      return
+    }
+    if (key.startsWith(ITERATIONS_MORE_PREFIX)) {
+      navigate(`/products/${key.slice(ITERATIONS_MORE_PREFIX.length)}`)
+      return
+    }
+    navigate(key)
+  }
 
   const menuItems: NonNullable<MenuProps['items']> = [
     { key: '/', label: '当前迭代' },
@@ -109,7 +146,7 @@ export default function Layout() {
       ),
     },
     { type: 'divider' },
-    { key: '/products', label: '产品' },
+    productNav.item,
     ...(isAdmin ? [{ key: '/audit', label: '审计' }] : []),
     { key: '/mcpconfig', label: 'MCP 接入' },
     { key: '/credentials', label: '我的凭据' },
@@ -249,9 +286,11 @@ export default function Layout() {
             <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100%' }}>
               <Menu
                 mode="inline"
-                selectedKeys={[selected]}
+                selectedKeys={selectedKeys}
+                openKeys={productNav.openKeys}
+                onOpenChange={productNav.onOpenChange}
                 items={menuItems}
-                onClick={({ key }) => navigate(key)}
+                onClick={({ key }) => handleMenuClick(key)}
               />
               <div style={{ flex: 1 }} />
               <div style={{ padding: '12px 16px' }}>
@@ -327,12 +366,11 @@ export default function Layout() {
           </div>
           <Menu
             mode="inline"
-            selectedKeys={[selected]}
+            selectedKeys={selectedKeys}
+            openKeys={productNav.openKeys}
+            onOpenChange={productNav.onOpenChange}
             items={menuItems}
-            onClick={({ key }) => {
-              setNavOpen(false)
-              navigate(key)
-            }}
+            onClick={({ key }) => handleMenuClick(key)}
             style={{ borderInlineEnd: 'none' }}
           />
           <div style={{ padding: '12px 16px' }}>{wikiLink}</div>
