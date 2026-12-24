@@ -1058,6 +1058,8 @@ type InstanceView struct {
 	ArtifactHistory []ArtifactVersionView `json:"artifactHistory,omitempty"`
 	// ApprovalHistory 是材料换版时作废归档的评审意见（含轮次字段，与 ArtifactHistory 同轮配对）。
 	ApprovalHistory []ApprovalHistoryView `json:"approvalHistory,omitempty"`
+	// Files 是挂在各节点上的文件备份（台账型，不参与评审与门禁；不变量 25）。
+	Files []NodeFileView `json:"files,omitempty"`
 }
 
 // ArtifactVersionView 是历史材料版本：与 ArtifactView 同形，另带替换时间与替换人。
@@ -1257,6 +1259,14 @@ func (s *Service) instanceView(ctx context.Context, q store.Querier, instRow sto
 		return InstanceView{}, err
 	}
 	view.ApprovalHistory = approvalHistoryViews(approvalHistory)
+	files, err := store.ListNodeFiles(ctx, q, instRow.ID)
+	if err != nil {
+		return InstanceView{}, err
+	}
+	for _, f := range files {
+		view.Files = append(view.Files, nodeFileViewOf(f,
+			nodeFileDownloadURL(instRow.WorkItemType, instRow.WorkItemID, f.ID)))
+	}
 	return view, nil
 }
 

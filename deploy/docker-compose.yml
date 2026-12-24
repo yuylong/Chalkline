@@ -75,6 +75,12 @@ services:
       CHALKLINE_LLM_TIMEOUT: ${CHALKLINE_LLM_TIMEOUT:-60s}
       # 跳过 TLS 证书校验（仅内网自签证书场景；公网必须保持 false）
       CHALKLINE_LLM_TLS_SKIP_VERIFY: ${CHALKLINE_LLM_TLS_SKIP_VERIFY:-false}
+      # ---- 节点文件备份（本地磁盘卷，不变量 25）----
+      CHALKLINE_FILE_STORAGE_DIR: ${CHALKLINE_FILE_STORAGE_DIR:-/data/files}
+      CHALKLINE_FILE_MAX_BYTES: ${CHALKLINE_FILE_MAX_BYTES:-52428800}
+    volumes:
+      # 文件字节持久化卷（DB 只存元数据；备份时一并备份此卷）
+      - filedata:/data/files
     depends_on:
       postgres:
         condition: service_healthy
@@ -119,3 +125,4 @@ services:
 
 volumes:
   pgdata:
+  filedata:

@@ -55,6 +55,14 @@ func Run(ctx context.Context) error {
 	}
 	logger := platform.NewLogger(cfg.LogLevel)
 
+	// 节点文件备份的本地磁盘存储（不变量 25）：初始化失败时文件功能不可用，其余功能照常启动。
+	fileStore, ferr := platform.NewFileStore(cfg.FileStorageDir)
+	if ferr != nil {
+		logger.Error("节点文件存储初始化失败（文件备份功能不可用）", "dir", cfg.FileStorageDir, "error", ferr)
+	} else {
+		logger.Info("节点文件存储就绪", "dir", fileStore.Root, "max_bytes", cfg.FileMaxBytes)
+	}
+
 	jwt := auth.NewJWTManager(cfg.JWTSecret)
 	if jwt.EphemeralKey() {
 		logger.Warn("CHALKLINE_JWT_SECRET 未设置，使用进程内临时密钥：重启后登录会话全部失效（生产必须配置）")
@@ -186,6 +194,8 @@ func Run(ctx context.Context) error {
 							},
 							// LDAP 认证通道（依赖倒置：app 只依赖接口，实现在 auth 包）。
 							LDAP: auth.NewLDAPClient(),
+							// 节点文件备份（不变量 25）：本地磁盘存储 + 单文件大小上限。
+							FileStore: fileStore, FileMaxBytes: cfg.FileMaxBytes,
 						})
 						created, berr := s.BootstrapAdmin(ctx, cfg.AdminUsername, cfg.AdminPassword)
 						if berr != nil {
@@ -232,7 +242,7 @@ func Run(ctx context.Context) error {
 
 	srv := &http.Server{
 		Addr:         cfg.Addr,
-		Handler:      newRouter(logger, state, getSvc, authmw, mcpHandler, eventHub, cfg.SessionCookieSecure),
+		Handler:      newRouter(logger, state, getSvc, authmw, mcpHandler, eventHub, cfg.SessionCookieSecure, cfg.FileMaxBytes),
 		ReadTimeout:  cfg.ReadTimeout,
 		WriteTimeout: cfg.WriteTimeout,
 	}
@@ -296,7 +306,7 @@ func (p lazyIdentityProvider) TouchPAT(ctx context.Context, tokenHash string) er
 
 func newRouter(logger *slog.Logger, state *dbState, getSvc func() app.API,
 	authmw *auth.Middleware, mcpHandler http.Handler, eventHub *events.Hub,
-	sessionCookieSecure string) http.Handler {
+	sessionCookieSecure string, fileMaxBytes int64) http.Handler {
 	return api.NewRouter(api.Deps{
 		Logger:   logger,
 		Version:  Version,
@@ -307,6 +317,7 @@ func newRouter(logger *slog.Logger, state *dbState, getSvc func() app.API,
 		Events:   eventHub,
 		// 会话 Cookie 的 Secure 策略（auto 依据 nginx 传来的 X-Forwarded-Proto）。
 		SessionCookieSecure: sessionCookieSecure,
+		FileMaxBytes:        fileMaxBytes,
 		Ready: func() bool {
 			_, ok := state.snapshot()
 			return ok && getSvc() != nil

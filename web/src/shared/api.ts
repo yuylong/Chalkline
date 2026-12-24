@@ -112,6 +112,37 @@ export function apiDelete<T>(path: string): Promise<T> {
   return request<T>('DELETE', path)
 }
 
+/** multipart 上传（节点文件备份）：不设 Content-Type，由浏览器补边界。 */
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method: 'POST',
+      body: form,
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR', '网络错误：无法连接服务器')
+  }
+  let payload: unknown = null
+  try {
+    payload = await res.json()
+  } catch {
+    payload = null
+  }
+  if (!res.ok) {
+    const env = payload as Envelope | null
+    const code = env?.error?.code ?? 'UNKNOWN'
+    const message = env?.error?.message?.trim() || fallbackMessage(res.status)
+    if (res.status === 401) {
+      if (!window.location.pathname.startsWith('/login')) window.location.assign('/login')
+    }
+    throw new ApiError(res.status, code, message, env?.error?.details)
+  }
+  return payload as T
+}
+
 /** 登录：用户名密码换会话（服务端下发 HttpOnly Cookie）；失败返回 401 且不触发跳转。 */
 export function apiLogin(username: string, password: string): Promise<LoginResult> {
   return request<LoginResult>('POST', '/auth/login', {

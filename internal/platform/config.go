@@ -107,6 +107,13 @@ type Config struct {
 	ReviewScanInterval time.Duration
 	// EventsInterval SSE 事件尾随轮询间隔，默认 3s。
 	EventsInterval time.Duration
+
+	// ---- 节点文件备份（本地磁盘，不变量 25）----
+
+	// FileStorageDir 是文件字节的本地存储根目录（挂载卷）；默认 ./data/files。
+	FileStorageDir string
+	// FileMaxBytes 是单文件大小上限（字节），默认 50 MiB。
+	FileMaxBytes int64
 }
 
 // Load 从环境变量构造配置并校验必填项。
@@ -161,6 +168,9 @@ func Load() (Config, error) {
 		ReviewEscalation:   envDuration("CHALKLINE_REVIEW_ESCALATION", 0),
 		ReviewScanInterval: envDuration("CHALKLINE_REVIEW_SCAN_INTERVAL", 10*time.Minute),
 		EventsInterval:     envDuration("CHALKLINE_EVENTS_INTERVAL", 3*time.Second),
+
+		FileStorageDir: envString("CHALKLINE_FILE_STORAGE_DIR", "./data/files"),
+		FileMaxBytes:   envInt64("CHALKLINE_FILE_MAX_BYTES", 50<<20),
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, fmt.Errorf("CHALKLINE_DATABASE_URL 未设置")
@@ -220,6 +230,19 @@ func envInt(key string, def int) int {
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil {
+		return def
+	}
+	return n
+}
+
+// envInt64 读 int64 环境变量（非法值或非正数取默认）。
+func envInt64(key string, def int64) int64 {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return def
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n <= 0 {
 		return def
 	}
 	return n

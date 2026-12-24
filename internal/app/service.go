@@ -14,6 +14,7 @@ import (
 	"github.com/yuylong/Chalkline/internal/domain/identity"
 	"github.com/yuylong/Chalkline/internal/domain/product"
 	"github.com/yuylong/Chalkline/internal/domain/workitem"
+	"github.com/yuylong/Chalkline/internal/platform"
 	"github.com/yuylong/Chalkline/internal/store"
 )
 
@@ -69,6 +70,10 @@ type Service struct {
 	Process ProcessRecorder
 	// Async 决定事务后分发/流程记录的执行方式；nil 时同步执行（单测确定性强）。
 	Async func(fn func())
+	// FileStore 是节点文件备份的本地磁盘存储（nil 时文件功能报内部错误）。
+	FileStore *platform.FileStore
+	// FileMaxBytes 是单文件大小上限（字节；0 用默认 50 MiB）。
+	FileMaxBytes int64
 }
 
 // Options 是 NewService 的可选配置（M3 评审 SLA；M4 邮箱配置）。
@@ -95,6 +100,9 @@ type Options struct {
 	Process     ProcessRecorder
 	// Async 注入事务后任务的执行方式（server 用 goroutine；nil 即同步）。
 	Async func(fn func())
+	// FileStore / FileMaxBytes 注入节点文件备份的本地存储与大小上限（不变量 25）。
+	FileStore    *platform.FileStore
+	FileMaxBytes int64
 }
 
 // NewService 组装服务。gate 可为 nil：此时材料只做 domain 格式校验。
@@ -108,7 +116,8 @@ func NewService(db *store.DB, log *slog.Logger, jwt *auth.JWTManager, gate Artif
 		LLMDefaults: opts.LLMDefaults, LLMTest: opts.LLMTest,
 		SMTPTestSend: opts.SMTPTestSend,
 		LDAP:         opts.LDAP,
-		Distributor:  opts.Distributor, Process: opts.Process, Async: opts.Async}
+		Distributor:  opts.Distributor, Process: opts.Process, Async: opts.Async,
+		FileStore: opts.FileStore, FileMaxBytes: opts.FileMaxBytes}
 }
 
 // newID 生成带类型前缀的短 id（mcp.md：所有 ID 带类型前缀）。

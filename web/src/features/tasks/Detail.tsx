@@ -74,6 +74,7 @@ import {
   ArtifactHistoryRounds,
   LedgerArtifactsList,
 } from '../gates/CurrentNodePanel'
+import { NodeFilesPanel } from '../gates/NodeFiles'
 import { ReviewActions } from '../gates/ReviewAction'
 import TaskTree from './components/TaskTree'
 
@@ -772,6 +773,44 @@ export default function TaskDetailPage() {
             onEdit={setEditingArtifact}
             onView={setViewing}
           />
+        </Card>
+      )}
+
+      {!t.draft && (
+        <Card
+          title="节点文件备份（不参与评审）"
+          extra={
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              类台账：可随时上传多份，不参与评审与门禁，仅作资料备份
+            </Typography.Text>
+          }
+        >
+          {nodes.length === 0 ? (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              未加载到任务流实例。
+            </Typography.Text>
+          ) : (
+            <Space direction="vertical" size={16} style={{ width: '100%' }}>
+              {nodes.map((n) => (
+                <div key={n.id}>
+                  <Typography.Text strong style={{ fontSize: 13 }}>
+                    {n.name}
+                  </Typography.Text>
+                  <div style={{ marginTop: 6 }}>
+                    <NodeFilesPanel
+                      scope="task"
+                      workItemId={id}
+                      nodeId={n.id}
+                      files={t.workflow?.files}
+                      canUpload={perms.canEditWorkItem}
+                      memberNames={memberNames}
+                      onChanged={invalidate}
+                    />
+                  </div>
+                </div>
+              ))}
+            </Space>
+          )}
         </Card>
       )}
 

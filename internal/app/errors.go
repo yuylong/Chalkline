@@ -88,6 +88,12 @@ func InvalidArtifactRef(err error) *Error {
 	return &Error{Status: http.StatusUnprocessableEntity, Code: "INVALID_ARTIFACT_REF", Message: err.Error()}
 }
 
+// FileTooLarge 表示上传文件超过单文件大小上限（不变量 25，422）。
+func FileTooLarge(max int64) *Error {
+	return &Error{Status: http.StatusUnprocessableEntity, Code: "FILE_TOO_LARGE",
+		Message: fmt.Sprintf("文件超过大小上限 %d 字节", max)}
+}
+
 // LLMNotConfigured 表示平台 BYOK 大模型未配置：AI 摘要 / AI 预评审等能力不可用。
 // 消息直接引导到管理员配置，避免调用方误判为参数错误。
 func LLMNotConfigured() *Error {

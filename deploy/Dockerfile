@@ -23,7 +23,8 @@ RUN CGO_ENABLED=0 go build -trimpath \
 FROM ${RUNTIME_IMAGE}
 RUN apk add --no-cache ca-certificates tzdata wget \
     && addgroup -g 10001 chalk \
-    && adduser -D -u 10001 -G chalk chalk
+    && adduser -D -u 10001 -G chalk chalk \
+    && mkdir -p /data/files && chown -R chalk:chalk /data/files
 COPY --from=build /out/chalklined /usr/local/bin/chalklined
 USER chalk
 EXPOSE 8080

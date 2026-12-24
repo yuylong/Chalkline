@@ -143,6 +143,7 @@ export default function IterationCurrentNodePage() {
           approvals={wfQuery.data.approvals}
           artifactHistory={wfQuery.data.artifactHistory}
           approvalHistory={wfQuery.data.approvalHistory}
+          files={wfQuery.data.files}
           blockers={blockers}
           memberNames={memberNames}
           canEditArtifact={canEditArtifact}

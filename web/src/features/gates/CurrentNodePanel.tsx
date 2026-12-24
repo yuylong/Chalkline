@@ -21,10 +21,12 @@ import type {
   ArtifactRef,
   ArtifactVersionView,
   Blocker,
+  NodeFileView,
   NodeOpResult,
   NodeStateView,
 } from '../../shared/types'
 import { ArtifactSubmitForm, canEditNodeArtifacts, useArtifactKindOptions } from './Artifacts'
+import { NodeFilesPanel } from './NodeFiles'
 import { ReviewActions } from './ReviewAction'
 
 /** 按提交时间倒序（缺 createdAt 的视为最旧，保持稳定）。 */
@@ -579,6 +581,8 @@ export interface CurrentNodeDetailProps {
   artifactHistory?: ArtifactVersionView[]
   /** 本实例被换版作废归档的评审意见（与 artifactHistory 同轮配对）。 */
   approvalHistory?: ApprovalHistoryView[]
+  /** 本实例全部节点文件备份（组件内按 nodeId 过滤）。 */
+  files?: NodeFileView[]
   blockers?: Blocker[]
   /** userId → 展示名（评审人与提交人显示用）。 */
   memberNames?: Record<string, string>
@@ -609,6 +613,7 @@ export function CurrentNodeDetail({
   approvals,
   artifactHistory,
   approvalHistory,
+  files,
   blockers,
   memberNames,
   canEditArtifact,
@@ -840,6 +845,17 @@ export function CurrentNodeDetail({
           )}
         </div>
       </div>
+
+      {/* 文件备份：台账型附件，不参与评审与门禁，仅作资料备份 */}
+      <NodeFilesPanel
+        scope={scope}
+        workItemId={workItemId}
+        nodeId={node.id}
+        files={files}
+        canUpload={canEditWorkItem}
+        memberNames={memberNames}
+        onChanged={onDone}
+      />
 
       {/* 历史轮次：按提交轮次分组容器，每轮同时列出该轮材料与评审意见。 */}
       <div>
