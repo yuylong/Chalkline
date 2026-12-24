@@ -17,6 +17,7 @@ import (
 	"github.com/yuylong/Chalkline/internal/domain/identity"
 	"github.com/yuylong/Chalkline/internal/domain/workitem"
 	"github.com/yuylong/Chalkline/internal/platform"
+	"github.com/yuylong/Chalkline/internal/workflow"
 )
 
 type fakeSvc struct {
@@ -27,6 +28,46 @@ type fakeSvc struct {
 	createModuleFn    func(ctx context.Context, actor app.Actor, productID, parentID, name string, sortOrder int, info app.ModuleInfoInput) (app.ModuleView, error)
 	reviewStepFn      func(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID string, decision workitem.Decision, comment string, expectedVersion int64) (app.NodeOpResult, error)
 	listMyWorkItemsFn func(ctx context.Context, actor app.Actor, in app.MyWorkItemsQuery) ([]app.MyWorkItemView, error)
+	submitStepFn      func(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID string, expectedVersion int64, artifacts []app.ArtifactInput, note string, generateSummary bool) (app.NodeOpResult, error)
+	getTaskFn         func(ctx context.Context, actor app.Actor, id string) (app.TaskDetail, error)
+	getIterationFn    func(ctx context.Context, actor app.Actor, id string) (app.IterationDetail, error)
+	getArtifactFn     func(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID, kind string) (app.ArtifactView, error)
+	getNextActionFn   func(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID string) (workflow.NextActionReport, error)
+}
+
+func (f fakeSvc) SubmitStep(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID string, expectedVersion int64, artifacts []app.ArtifactInput, note string, generateSummary bool) (app.NodeOpResult, error) {
+	if f.submitStepFn == nil {
+		return app.NodeOpResult{}, nil
+	}
+	return f.submitStepFn(ctx, actor, wtype, workItemID, nodeID, expectedVersion, artifacts, note, generateSummary)
+}
+
+func (f fakeSvc) GetTask(ctx context.Context, actor app.Actor, id string) (app.TaskDetail, error) {
+	if f.getTaskFn == nil {
+		return app.TaskDetail{}, nil
+	}
+	return f.getTaskFn(ctx, actor, id)
+}
+
+func (f fakeSvc) GetIteration(ctx context.Context, actor app.Actor, id string) (app.IterationDetail, error) {
+	if f.getIterationFn == nil {
+		return app.IterationDetail{}, nil
+	}
+	return f.getIterationFn(ctx, actor, id)
+}
+
+func (f fakeSvc) GetArtifact(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID, kind string) (app.ArtifactView, error) {
+	if f.getArtifactFn == nil {
+		return app.ArtifactView{}, nil
+	}
+	return f.getArtifactFn(ctx, actor, wtype, workItemID, nodeID, kind)
+}
+
+func (f fakeSvc) GetNextAction(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID string) (workflow.NextActionReport, error) {
+	if f.getNextActionFn == nil {
+		return workflow.NextActionReport{NextActions: []workflow.ActionView{}}, nil
+	}
+	return f.getNextActionFn(ctx, actor, wtype, workItemID)
 }
 
 func (f fakeSvc) ListMyWorkItems(ctx context.Context, actor app.Actor, in app.MyWorkItemsQuery) ([]app.MyWorkItemView, error) {

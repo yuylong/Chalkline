@@ -215,14 +215,21 @@ func (d Deps) registerReadTools(s *mcp.Server) {
 
 	mcp.AddTool[struct {
 		IterationID string `json:"iterationId"`
+		detailArg
 	}, any](s, &mcp.Tool{
 		Name: "chalkline_get_iteration",
 		Description: "迭代详情：当前节点、provider 绑定、材料清单（含 inline 正文与快照）与审批时间线（含驳回理由 comment）。" +
-			"修订被驳回的材料时先用它读上一版正文与驳回原因，不必让人转述。",
+			"修订被驳回的材料时先用它读上一版正文与驳回原因，不必让人转述。" +
+			"detail=summary（默认）只回节点/工作流摘要/下一步；detail=full 返回全量材料与审批历史（仅控制台/排障用，Agent 默认不要用）。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		IterationID string `json:"iterationId"`
+		detailArg
 	}) (*mcp.CallToolResult, any, error) {
 		svc, actor, err := d.svc(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		detail, err := in.resolve()
 		if err != nil {
 			return fail(err)
 		}
@@ -230,7 +237,7 @@ func (d Deps) registerReadTools(s *mcp.Server) {
 		if err != nil {
 			return fail(err)
 		}
-		return nil, out, nil
+		return nil, d.iterationDetailOut(ctx, svc, actor, detail, out), nil
 	})
 
 	mcp.AddTool[struct {
@@ -280,14 +287,16 @@ func (d Deps) registerReadTools(s *mcp.Server) {
 		workItemRef
 		NodeID string `json:"nodeId"`
 		Kind   string `json:"kind,omitempty"`
+		detailArg
 	}, any](s, &mcp.Tool{
 		Name: "chalkline_get_artifact",
 		Description: "读取某节点当前生效的材料：inline 返回正文，git/outline 等返回 URL 与提交时快照。" +
-			"省略 kind 时返回该节点的全部材料。",
+			"省略 kind 时返回该节点的全部材料。detail 默认 full（读正文）；detail=summary 只回引用元数据、不含正文与快照。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		workItemRef
 		NodeID string `json:"nodeId"`
 		Kind   string `json:"kind,omitempty"`
+		detailArg
 	}) (*mcp.CallToolResult, any, error) {
 		svc, actor, err := d.svc(ctx)
 		if err != nil {
@@ -297,11 +306,15 @@ func (d Deps) registerReadTools(s *mcp.Server) {
 		if err != nil {
 			return fail(err)
 		}
+		detail, err := in.resolveDefault(detailFull)
+		if err != nil {
+			return fail(err)
+		}
 		out, err := svc.GetArtifact(ctx, actor, scope, in.WorkItemID, in.NodeID, in.Kind)
 		if err != nil {
 			return fail(err)
 		}
-		return nil, out, nil
+		return nil, artifactOut(out, detail), nil
 	})
 
 	mcp.AddTool[struct {
@@ -363,13 +376,20 @@ func (d Deps) registerReadTools(s *mcp.Server) {
 
 	mcp.AddTool[struct {
 		TaskID string `json:"taskId"`
+		detailArg
 	}, any](s, &mcp.Tool{
-		Name:        "chalkline_get_task",
-		Description: "任务详情：子树、关联模块、工作流节点状态、材料与审批。",
+		Name: "chalkline_get_task",
+		Description: "任务详情：子树、关联模块、工作流节点状态、材料与审批。" +
+			"detail=summary（默认）只回任务基础字段/工作流摘要/下一步；detail=full 返回全量节点、材料正文与审批历史（仅控制台/排障用，Agent 默认不要用）。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		TaskID string `json:"taskId"`
+		detailArg
 	}) (*mcp.CallToolResult, any, error) {
 		svc, actor, err := d.svc(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		detail, err := in.resolve()
 		if err != nil {
 			return fail(err)
 		}
@@ -377,7 +397,7 @@ func (d Deps) registerReadTools(s *mcp.Server) {
 		if err != nil {
 			return fail(err)
 		}
-		return nil, out, nil
+		return nil, d.taskDetailOut(ctx, svc, actor, detail, out), nil
 	})
 
 	mcp.AddTool[workItemRef, any](s, &mcp.Tool{
@@ -1000,13 +1020,15 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		workItemRef
 		NodeID          string `json:"nodeId"`
 		ExpectedVersion int64  `json:"expectedVersion,omitempty"`
+		detailArg
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_start_step",
-		Description: "开始当前可执行节点（ready → in_progress）。",
+		Description: "开始当前可执行节点（ready → in_progress）。detail 默认 summary（node/gate/nextActions），detail=full 返回完整实例。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		workItemRef
 		NodeID          string `json:"nodeId"`
 		ExpectedVersion int64  `json:"expectedVersion,omitempty"`
+		detailArg
 	}) (*mcp.CallToolResult, any, error) {
 		svc, actor, err := d.svc(ctx)
 		if err != nil {
@@ -1016,11 +1038,15 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		if err != nil {
 			return fail(err)
 		}
+		detail, err := in.resolve()
+		if err != nil {
+			return fail(err)
+		}
 		out, err := svc.StartStep(ctx, actor, scope, in.WorkItemID, in.NodeID, in.ExpectedVersion)
 		if err != nil {
 			return fail(err)
 		}
-		return nil, out, nil
+		return nil, d.nodeOpOut(ctx, svc, actor, scope, in.WorkItemID, detail, out), nil
 	})
 
 	mcp.AddTool[struct {
@@ -1032,9 +1058,10 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		// GenerateSummary 为 true 时，对未带 summary 的 inline 材料用平台 BYOK 模型生成摘要；
 		// 本地 Agent 已生成摘要时直接放在各材料的 summary 里（不会被覆盖）。
 		GenerateSummary bool `json:"generateSummary,omitempty"`
+		detailArg
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_submit_step",
-		Description: "提交节点，携带材料与说明；缺材料 422、门禁不足进入 awaiting_review。重复提交同节点返回当前状态（幂等）。generateSummary=true 时由平台大模型为未带 summary 的 inline 材料生成摘要。",
+		Description: "提交节点，携带材料与说明；缺材料 422、门禁不足进入 awaiting_review。重复提交同节点返回当前状态（幂等）。generateSummary=true 时由平台大模型为未带 summary 的 inline 材料生成摘要。detail 默认 summary（node/gate/nextActions），detail=full 返回完整实例。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		workItemRef
 		NodeID          string        `json:"nodeId"`
@@ -1042,12 +1069,17 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		Note            string        `json:"note,omitempty"`
 		ExpectedVersion int64         `json:"expectedVersion,omitempty"`
 		GenerateSummary bool          `json:"generateSummary,omitempty"`
+		detailArg
 	}) (*mcp.CallToolResult, any, error) {
 		svc, actor, err := d.svc(ctx)
 		if err != nil {
 			return fail(err)
 		}
 		scope, err := in.scope()
+		if err != nil {
+			return fail(err)
+		}
+		detail, err := in.resolve()
 		if err != nil {
 			return fail(err)
 		}
@@ -1060,26 +1092,32 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		if err != nil {
 			return fail(err)
 		}
-		return nil, out, nil
+		return nil, d.nodeOpOut(ctx, svc, actor, scope, in.WorkItemID, detail, out), nil
 	})
 
 	mcp.AddTool[struct {
 		workItemRef
 		NodeID   string      `json:"nodeId"`
 		Artifact artifactArg `json:"artifact"`
+		detailArg
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_attach_artifact",
-		Description: "挂接材料引用：provider + url/externalId，或 inline 内容。替换已进入评审的材料会重置该节点审批收集。",
+		Description: "挂接材料引用：provider + url/externalId，或 inline 内容。替换已进入评审的材料会重置该节点审批收集。detail 默认 summary（node/gate/nextActions），detail=full 返回完整实例。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		workItemRef
 		NodeID   string      `json:"nodeId"`
 		Artifact artifactArg `json:"artifact"`
+		detailArg
 	}) (*mcp.CallToolResult, any, error) {
 		svc, actor, err := d.svc(ctx)
 		if err != nil {
 			return fail(err)
 		}
 		scope, err := in.scope()
+		if err != nil {
+			return fail(err)
+		}
+		detail, err := in.resolve()
 		if err != nil {
 			return fail(err)
 		}
@@ -1087,26 +1125,32 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		if err != nil {
 			return fail(err)
 		}
-		return nil, out, nil
+		return nil, d.nodeOpOut(ctx, svc, actor, scope, in.WorkItemID, detail, out), nil
 	})
 
 	mcp.AddTool[struct {
 		workItemRef
 		ArtifactID string      `json:"artifactId"`
 		Artifact   artifactArg `json:"artifact"`
+		detailArg
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_update_artifact",
-		Description: "修改一份当前生效材料（保留 id / 作者 / 序号）。单份型仅节点尚未通过审批且尚无审批记录时允许，轮内改写原地覆盖、不归档旧版；修改人限材料作者、产品 owner 或 admin。台账型文档不参与评审轮次，可随时修改。kind 不可改，仅改摘要不换版。",
+		Description: "修改一份当前生效材料（保留 id / 作者 / 序号）。单份型仅节点尚未通过审批且尚无审批记录时允许，轮内改写原地覆盖、不归档旧版；修改人限材料作者、产品 owner 或 admin。台账型文档不参与评审轮次，可随时修改。kind 不可改，仅改摘要不换版。detail 默认 summary（node/gate/nextActions），detail=full 返回完整实例。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		workItemRef
 		ArtifactID string      `json:"artifactId"`
 		Artifact   artifactArg `json:"artifact"`
+		detailArg
 	}) (*mcp.CallToolResult, any, error) {
 		svc, actor, err := d.svc(ctx)
 		if err != nil {
 			return fail(err)
 		}
 		scope, err := in.scope()
+		if err != nil {
+			return fail(err)
+		}
+		detail, err := in.resolve()
 		if err != nil {
 			return fail(err)
 		}
@@ -1114,24 +1158,30 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		if err != nil {
 			return fail(err)
 		}
-		return nil, out, nil
+		return nil, d.nodeOpOut(ctx, svc, actor, scope, in.WorkItemID, detail, out), nil
 	})
 
 	mcp.AddTool[struct {
 		workItemRef
 		ArtifactID string `json:"artifactId"`
+		detailArg
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_copy_artifact",
-		Description: "拷贝一份归档材料（artifactId 取自 get_task / get_iteration 的 artifactHistory）为当前轮次的新材料；仅被驳回（rejected）的节点允许。拷贝后作者为操作者，可继续用 chalkline_update_artifact 修改。",
+		Description: "拷贝一份归档材料（artifactId 取自 get_task / get_iteration 的 artifactHistory）为当前轮次的新材料；仅被驳回（rejected）的节点允许。拷贝后作者为操作者，可继续用 chalkline_update_artifact 修改。detail 默认 summary（node/gate/nextActions），detail=full 返回完整实例。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		workItemRef
 		ArtifactID string `json:"artifactId"`
+		detailArg
 	}) (*mcp.CallToolResult, any, error) {
 		svc, actor, err := d.svc(ctx)
 		if err != nil {
 			return fail(err)
 		}
 		scope, err := in.scope()
+		if err != nil {
+			return fail(err)
+		}
+		detail, err := in.resolve()
 		if err != nil {
 			return fail(err)
 		}
@@ -1139,24 +1189,30 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		if err != nil {
 			return fail(err)
 		}
-		return nil, out, nil
+		return nil, d.nodeOpOut(ctx, svc, actor, scope, in.WorkItemID, detail, out), nil
 	})
 
 	mcp.AddTool[struct {
 		workItemRef
 		NodeID string `json:"nodeId"`
+		detailArg
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_generate_pre_review",
-		Description: "用平台 BYOK 大模型生成 AI 预评审报告并作为 pre_review 材料挂到节点（它是材料不是审批，不改变节点状态）。平台未配置大模型时返回 LLM_NOT_CONFIGURED。",
+		Description: "用平台 BYOK 大模型生成 AI 预评审报告并作为 pre_review 材料挂到节点（它是材料不是审批，不改变节点状态）。平台未配置大模型时返回 LLM_NOT_CONFIGURED。detail 默认 summary（result 为 node/gate/nextActions），detail=full 返回完整实例。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		workItemRef
 		NodeID string `json:"nodeId"`
+		detailArg
 	}) (*mcp.CallToolResult, any, error) {
 		svc, actor, err := d.svc(ctx)
 		if err != nil {
 			return fail(err)
 		}
 		scope, err := in.scope()
+		if err != nil {
+			return fail(err)
+		}
+		detail, err := in.resolve()
 		if err != nil {
 			return fail(err)
 		}
@@ -1164,7 +1220,10 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		if err != nil {
 			return fail(err)
 		}
-		return nil, map[string]any{"result": out, "content": content}, nil
+		return nil, map[string]any{
+			"result":  d.nodeOpOut(ctx, svc, actor, scope, in.WorkItemID, detail, out),
+			"content": content,
+		}, nil
 	})
 
 	mcp.AddTool[struct {
@@ -1173,23 +1232,29 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		Decision        string `json:"decision"`
 		Comment         string `json:"comment,omitempty"`
 		ExpectedVersion int64  `json:"expectedVersion,omitempty"`
+		detailArg
 	}, any](s, &mcp.Tool{
 		Name: "chalkline_review_step",
 		Description: "门禁驳回（**仅支持 reject**，驳回必填理由）。评审通过（approve）只能在控制台界面由评审人点击确认，" +
 			"MCP 传 approve 会返回 403 MCP_APPROVE_FORBIDDEN——评审通过前须完成线下讨论评议。" +
-			"驳回需持门禁 roles 之一，admin 恒可。",
+			"驳回需持门禁 roles 之一，admin 恒可。detail 默认 summary（node/gate/nextActions），detail=full 返回完整实例。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		workItemRef
 		NodeID          string `json:"nodeId"`
 		Decision        string `json:"decision"`
 		Comment         string `json:"comment,omitempty"`
 		ExpectedVersion int64  `json:"expectedVersion,omitempty"`
+		detailArg
 	}) (*mcp.CallToolResult, any, error) {
 		svc, actor, err := d.svc(ctx)
 		if err != nil {
 			return fail(err)
 		}
 		scope, err := in.scope()
+		if err != nil {
+			return fail(err)
+		}
+		detail, err := in.resolve()
 		if err != nil {
 			return fail(err)
 		}
@@ -1205,7 +1270,7 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		if err != nil {
 			return fail(err)
 		}
-		return nil, out, nil
+		return nil, d.nodeOpOut(ctx, svc, actor, scope, in.WorkItemID, detail, out), nil
 	})
 
 	mcp.AddTool[struct {

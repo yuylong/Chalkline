@@ -30,10 +30,10 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_list_products` | 产品列表（含迭代数、任务统计），支持 `q` 搜索 / `status` 过滤 / `limit`+`offset` 分页（M3） |
 | `chalkline_get_product` | 产品详情：模块树、产品文档、默认工作流 |
 | `chalkline_list_iterations` | 迭代列表，可按产品与状态过滤 |
-| `chalkline_get_iteration` | 迭代详情：当前节点、provider 绑定、**材料清单（inline 含正文）与审批时间线（含驳回理由）** |
-| `chalkline_get_artifact` | 读取某节点当前生效的材料：inline 返回正文，外部 provider 返回 URL 与提交时快照；均含 `summary`（纯文本摘要，≤300 字）。台账型材料（如 `meeting_minutes`）有多份时返回最新一条，全量清单见 `get_task` / `get_iteration` 的 `artifacts`（带 `entryNo`） |
+| `chalkline_get_iteration` | 迭代详情：当前节点、provider 绑定、**材料清单（inline 含正文）与审批时间线（含驳回理由）**。支持 `detail=summary|full`（默认 `summary`，见返回契约） |
+| `chalkline_get_artifact` | 读取某节点当前生效的材料：inline 返回正文，外部 provider 返回 URL 与提交时快照；均含 `summary`（纯文本摘要，≤300 字）。台账型材料（如 `meeting_minutes`）有多份时返回最新一条，全量清单见 `get_task` / `get_iteration` 的 `artifacts`（带 `entryNo`）。默认 `detail=full`；`detail=summary` 省略正文与快照 |
 | `chalkline_list_tasks` | 任务列表，可按迭代、模块、负责人、状态过滤 |
-| `chalkline_get_task` | 任务详情：子树、关联模块、工作流节点状态、材料、审批、流程记录票（`ticket`） |
+| `chalkline_get_task` | 任务详情：子树、关联模块、工作流节点状态、材料、审批、流程记录票（`ticket`）。支持 `detail=summary|full`（默认 `summary`，见返回契约） |
 | `chalkline_get_next_action` | **当前工作项下一步与阻塞原因** |
 | `chalkline_get_workflow` | 模板定义 + 本实例各节点状态 |
 | `chalkline_list_workflows` | 可用模板列表（按 scope 过滤，含内置模板） |
@@ -76,10 +76,21 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_remove_product_member` | 移除成员，要求其未终结任务已转派 | 产品 `owner` / `admin` |
 **跟踪者（`watcher`）** 为访客权限：只读、不可写、不可审批（`review_step` / 审批入口返回 403）。
 权限列与 [model.md](model.md) 的对象级权限表一致，在服务端强制执行：越权写返回 `403`，访问未加入的产品返回 `404`；`get_next_action` 对无权执行的成员不返回该工具。
+节点写工具（`start_step` / `submit_step` / `attach_artifact` / `update_artifact` / `copy_artifact` / `review_step`，以及 `generate_pre_review` 的 `result`）同 `get_task` / `get_iteration` 一样支持 `detail=summary|full`，默认 `summary`（见返回契约）。
 
 **材料来源受迭代绑定约束**（不变量 22）：材料提交时 `provider=inline` 表示内容交给 Chalkline，由绑定的成果物 provider 决定落点（外部 provider 只回填摘要与链接）；`pr` 必须来自绑定的代码库；附件（`file` / `url`）不受限。来源与绑定冲突时 `submit_step` / `attach_artifact` 返回 `422 INVALID_ARTIFACT_REF`。
 
 ## 返回契约
+
+### `detail` 返回体分级（`summary` | `full`）
+
+`chalkline_get_task` / `chalkline_get_iteration` 与节点写工具 `chalkline_start_step` / `chalkline_submit_step` / `chalkline_attach_artifact` / `chalkline_update_artifact` / `chalkline_copy_artifact` / `chalkline_review_step` / `chalkline_generate_pre_review`（`result` 字段）支持可选入参 `detail`：
+
+- `detail=summary`（默认）：节点写工具返回 `node`（`id`/`name`/`status`/`version`）+ `gate`（`passed`/`approvals`/`approvalsNeeded`/`missingArtifacts`/`pendingRejects`/`childrenBlocked`/`iterationBlocked`）+ `nextActions`（同 `get_next_action` 的 `nextActions`）；`get_task` / `get_iteration` 返回任务/迭代基础字段 + 工作流摘要（`workflowId`/`scope`/`status`/`terminal`/`progressPct`/`currentNodes`）+ `nextActions` + `permissions`。**不含** `instance.nodes` 全量、材料正文、`artifactHistory` / `approvalHistory`。
+- `detail=full`：保持原有全量结构（全部节点、材料含 inline 正文、审批与历史轮次），仅用于控制台/排障，**Agent 默认不要用**。
+- 其他取值返回 `422` 错误包络，`message` 指出应为 `summary` / `full`。
+
+`chalkline_get_artifact` 用于读取单份材料正文，默认仍为 `full`；`detail=summary` 只回引用元数据，省略 `content` 与 `snapshot`。
 
 ### `chalkline_get_next_action`
 
