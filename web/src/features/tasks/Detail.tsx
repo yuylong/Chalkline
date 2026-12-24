@@ -632,12 +632,13 @@ export default function TaskDetailPage() {
           <Typography.Text type="secondary">
             {terminal ? '任务已终结，无可操作节点。' : '当前无可推进节点。'}
           </Typography.Text>
-        ) : !perms.canEditWorkItem && !perms.canApprove ? (
-          <Typography.Text type="secondary">
-            你对该任务只有查看权限；如需推进或提交材料请联系迭代 PM。
-          </Typography.Text>
         ) : (
           <Space direction="vertical" size={14} style={{ width: '100%' }}>
+            {!perms.canEditWorkItem && !perms.canApprove && (
+              <Typography.Text type="secondary">
+                你对该任务只有查看权限；如需推进或提交材料请联系迭代 PM。
+              </Typography.Text>
+            )}
             {actionable.map((n) => {
               const meta = nodeStatusMeta[n.status] ?? { label: n.status, color: 'default' }
               return (
@@ -709,6 +710,17 @@ export default function TaskDetailPage() {
                       </Space>
                     )}
                   </div>
+                  <div style={{ marginTop: 12, borderTop: '1px dashed #f0f0f0', paddingTop: 10 }}>
+                    <NodeFilesPanel
+                      scope="task"
+                      workItemId={id}
+                      nodeId={n.id}
+                      files={t.workflow?.files}
+                      canUpload={perms.canEditWorkItem}
+                      memberNames={memberNames}
+                      onChanged={invalidate}
+                    />
+                  </div>
                 </div>
               )
             })}
@@ -773,44 +785,6 @@ export default function TaskDetailPage() {
             onEdit={setEditingArtifact}
             onView={setViewing}
           />
-        </Card>
-      )}
-
-      {!t.draft && (
-        <Card
-          title="节点文件备份（不参与评审）"
-          extra={
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              类台账：可随时上传多份，不参与评审与门禁，仅作资料备份
-            </Typography.Text>
-          }
-        >
-          {nodes.length === 0 ? (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              未加载到任务流实例。
-            </Typography.Text>
-          ) : (
-            <Space direction="vertical" size={16} style={{ width: '100%' }}>
-              {nodes.map((n) => (
-                <div key={n.id}>
-                  <Typography.Text strong style={{ fontSize: 13 }}>
-                    {n.name}
-                  </Typography.Text>
-                  <div style={{ marginTop: 6 }}>
-                    <NodeFilesPanel
-                      scope="task"
-                      workItemId={id}
-                      nodeId={n.id}
-                      files={t.workflow?.files}
-                      canUpload={perms.canEditWorkItem}
-                      memberNames={memberNames}
-                      onChanged={invalidate}
-                    />
-                  </div>
-                </div>
-              ))}
-            </Space>
-          )}
         </Card>
       )}
 
