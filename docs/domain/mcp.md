@@ -38,6 +38,7 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_get_workflow` | 模板定义 + 本实例各节点状态 |
 | `chalkline_list_workflows` | 可用模板列表（按 scope 过滤，含内置模板） |
 | `chalkline_get_pending_reviews` | 我是评审人、待我确认的门禁；条目含 `awaitingSince` 与 `overdue`（超过评审 SLA，M3） |
+| `chalkline_list_my_work_items` | 我提交/我负责/待我审批/我参与的工作项聚合：可见产品内的迭代与任务（含 `myRole` 与 `lastActedAt`，迭代附 `currentNodes`）。可选 `productId`（默认可见产品全量）、`scope`（`iteration`/`task`/`all`，默认 `all`）、`status`（`open`/`all`，默认 `open`） |
 | `chalkline_list_product_members` | 产品成员与各自的产品角色 |
 | `chalkline_list_iteration_members` | 迭代成员与角色（`pm` / `dev` / `test` / `watcher` 跟踪者只读） |
 | `chalkline_list_task_members` | 任务成员与角色（`member` / `watcher` 跟踪者只读） |
@@ -129,6 +130,28 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
   }
 }
 ```
+
+### `chalkline_list_my_work_items`
+
+```json
+{
+  "items": [
+    {
+      "type": "iteration", "id": "itr_1", "productId": "prd_1",
+      "number": "CHK-IT1", "name": "竞品调研", "status": "active",
+      "currentNodes": [{ "id": "spec", "name": "规格", "status": "awaiting_review" }],
+      "myRole": "submitter", "lastActedAt": "2026-12-24T06:00:00Z"
+    },
+    {
+      "type": "task", "id": "tsk_1", "productId": "prd_1", "iterationId": "itr_1",
+      "number": "CHK-12", "title": "工作流引擎状态判定", "status": "open",
+      "myRole": "assignee"
+    }
+  ]
+}
+```
+
+`myRole` 取最高优先级关系：`assignee`（任务负责人）> `submitter`（audit_logs 中提交过材料）> `reviewer`（已评审或当前待我评审）> `member`（可见产品成员）。`lastActedAt` 为该操作者在工作项上最近一次审计动作时间（UTC ISO 8601），无动作时省略。`scope=all` 返回迭代与任务；`status=open`（默认）只返回非终态（迭代 `planned`/`active`，任务 `open`/`draft`）。不传 `productId` 时聚合可见产品；显式传不可见产品返回 `404`。
 
 ## 错误码
 

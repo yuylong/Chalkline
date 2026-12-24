@@ -21,11 +21,19 @@ import (
 
 type fakeSvc struct {
 	app.API
-	whoamiFn        func(ctx context.Context, actor app.Actor) (app.WhoamiView, error)
-	updateProductFn func(ctx context.Context, actor app.Actor, id string, in app.ProductUpdateInput) (app.ProductView, error)
-	updateModuleFn  func(ctx context.Context, actor app.Actor, productID, moduleID string, in app.UpdateModuleInput) (app.ModuleView, error)
-	createModuleFn  func(ctx context.Context, actor app.Actor, productID, parentID, name string, sortOrder int, info app.ModuleInfoInput) (app.ModuleView, error)
-	reviewStepFn    func(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID string, decision workitem.Decision, comment string, expectedVersion int64) (app.NodeOpResult, error)
+	whoamiFn          func(ctx context.Context, actor app.Actor) (app.WhoamiView, error)
+	updateProductFn   func(ctx context.Context, actor app.Actor, id string, in app.ProductUpdateInput) (app.ProductView, error)
+	updateModuleFn    func(ctx context.Context, actor app.Actor, productID, moduleID string, in app.UpdateModuleInput) (app.ModuleView, error)
+	createModuleFn    func(ctx context.Context, actor app.Actor, productID, parentID, name string, sortOrder int, info app.ModuleInfoInput) (app.ModuleView, error)
+	reviewStepFn      func(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID string, decision workitem.Decision, comment string, expectedVersion int64) (app.NodeOpResult, error)
+	listMyWorkItemsFn func(ctx context.Context, actor app.Actor, in app.MyWorkItemsQuery) ([]app.MyWorkItemView, error)
+}
+
+func (f fakeSvc) ListMyWorkItems(ctx context.Context, actor app.Actor, in app.MyWorkItemsQuery) ([]app.MyWorkItemView, error) {
+	if f.listMyWorkItemsFn == nil {
+		return nil, nil
+	}
+	return f.listMyWorkItemsFn(ctx, actor, in)
 }
 
 func (f fakeSvc) Whoami(ctx context.Context, actor app.Actor) (app.WhoamiView, error) {
@@ -107,6 +115,20 @@ func newCreateModuleTestHandler(fn func(context.Context, app.Actor, string, stri
 	}(NewHandler(d))
 }
 
+// newListMyWorkItemsTestHandler 注入可观测的 ListMyWorkItems 实现。
+func newListMyWorkItemsTestHandler(fn func(context.Context, app.Actor, app.MyWorkItemsQuery) ([]app.MyWorkItemView, error)) http.Handler {
+	d := Deps{
+		Logger: platform.NewLogger("error"),
+		Svc:    func() app.API { return fakeSvc{listMyWorkItemsFn: fn} },
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(auth.WithActor(r.Context(),
+				app.Actor{UserID: "usr_1", Username: "agent", Roles: identity.Roles{identity.RoleDev}, ViaPAT: true})))
+		})
+	}(NewHandler(d))
+}
+
 // callMCP 发一次 JSON-RPC POST 并解析响应（JSON 或 SSE 均可）。
 func callMCP(t *testing.T, h http.Handler, method string, params map[string]any) (int, map[string]any) {
 	t.Helper()
@@ -157,7 +179,7 @@ func TestToolsListContract(t *testing.T) {
 		t.Fatalf("响应缺 tools: %v", out)
 	}
 	want := map[string]bool{
-		// 读（16）
+		// 读（17）
 		"chalkline_whoami": false, "chalkline_list_products": false,
 		"chalkline_get_product": false, "chalkline_list_iterations": false,
 		"chalkline_get_iteration": false,
@@ -165,9 +187,10 @@ func TestToolsListContract(t *testing.T) {
 		"chalkline_get_artifact":    false,
 		"chalkline_get_next_action": false, "chalkline_get_workflow": false,
 		"chalkline_list_workflows": false, "chalkline_get_pending_reviews": false,
+		"chalkline_list_my_work_items":   false,
 		"chalkline_list_product_members": false, "chalkline_list_iteration_members": false,
 		"chalkline_list_task_members": false, "chalkline_get_iteration_providers": false,
-		// 写（24）
+		// 写（26）
 		"chalkline_create_iteration": false, "chalkline_update_iteration": false,
 		"chalkline_set_iteration_members": false, "chalkline_set_task_members": false,
 		"chalkline_create_task":    false,
@@ -207,6 +230,35 @@ func TestToolsListContract(t *testing.T) {
 	}
 	if len(tools) != len(want) {
 		t.Fatalf("工具数 %d ≠ 契约 %d", len(tools), len(want))
+	}
+}
+
+func TestListMyWorkItemsToolCall(t *testing.T) {
+	var got app.MyWorkItemsQuery
+	h := newListMyWorkItemsTestHandler(func(_ context.Context, _ app.Actor, q app.MyWorkItemsQuery) ([]app.MyWorkItemView, error) {
+		got = q
+		return []app.MyWorkItemView{{
+			Type: "task", ID: "tsk_1", Number: "CHK-1", Title: "实现能力",
+			Status: "open", MyRole: app.MyWorkRoleAssignee,
+		}}, nil
+	})
+	code, out := callMCP(t, h, "tools/call", map[string]any{
+		"name":      "chalkline_list_my_work_items",
+		"arguments": map[string]any{"productId": "prd_1", "scope": "task", "status": "all"},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("tools/call 应 200，实际 %d: %v", code, out)
+	}
+	result := unwrapResult(t, out)
+	if result["isError"] == true {
+		t.Fatalf("list_my_work_items 不应报错: %v", out)
+	}
+	if got.ProductID != "prd_1" || got.Scope != "task" || got.Status != "all" {
+		t.Fatalf("参数未透传: %+v", got)
+	}
+	if body := rawJSON(result); !strings.Contains(body, "CHK-1") ||
+		!strings.Contains(body, `"myRole":"assignee"`) {
+		t.Fatalf("结果应含工作项与角色: %s", body)
 	}
 }
 

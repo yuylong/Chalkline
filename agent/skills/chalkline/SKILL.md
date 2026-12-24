@@ -11,7 +11,7 @@ Chalkline 是服务端流程引擎：状态、权限、门禁都由服务端裁�
 
 每次推进都走这六步，不要跳步：
 
-1. `chalkline_whoami` —— 确认身份、角色、可见产品。第一次对话或换人时做一次即可。
+1. `chalkline_whoami` —— 确认身份、角色、可见产品。第一次对话或换人时做一次即可。不知道要推进哪个工作项时，用 `chalkline_list_my_work_items` 列出我提交/我负责/待我审批的工作项。
 2. `chalkline_get_next_action` —— 拿到当前工作项的 `step`、`status`、`blockers`。
 3. **按 status 分支**：
    - `ready`：执行该节点要求的工作。

@@ -461,6 +461,32 @@ func (d Deps) registerReadTools(s *mcp.Server) {
 	})
 
 	mcp.AddTool[struct {
+		ProductID string `json:"productId,omitempty"`
+		Scope     string `json:"scope,omitempty"`
+		Status    string `json:"status,omitempty"`
+	}, any](s, &mcp.Tool{
+		Name: "chalkline_list_my_work_items",
+		Description: "我提交/我负责/待我审批/我参与的工作项聚合：含我提交过材料、等待评审的迭代与任务，以及我负责、未终结的任务。" +
+			"productId 可省略（按可见产品聚合）；scope=iteration/task/all（默认 all）；status=open/all（默认 open，只返回未终结）。",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		ProductID string `json:"productId,omitempty"`
+		Scope     string `json:"scope,omitempty"`
+		Status    string `json:"status,omitempty"`
+	}) (*mcp.CallToolResult, any, error) {
+		svc, actor, err := d.svc(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		out, err := svc.ListMyWorkItems(ctx, actor, app.MyWorkItemsQuery{
+			ProductID: in.ProductID, Scope: in.Scope, Status: in.Status,
+		})
+		if err != nil {
+			return fail(err)
+		}
+		return nil, map[string]any{"items": out}, nil
+	})
+
+	mcp.AddTool[struct {
 		ProductID string `json:"productId"`
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_list_product_members",

@@ -121,6 +121,8 @@ type API interface {
 	CopyArtifact(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, sourceArtifactID string) (NodeOpResult, error)
 	GetNextAction(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID string) (workflow.NextActionReport, error)
 	ListPendingReviews(ctx context.Context, actor Actor) ([]PendingReviewView, error)
+	// ListMyWorkItems 我提交/我负责/待我审批/我参与的工作项聚合（chalkline_list_my_work_items）。
+	ListMyWorkItems(ctx context.Context, actor Actor, in MyWorkItemsQuery) ([]MyWorkItemView, error)
 	GetInstanceViewByWorkItem(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID string) (InstanceView, error)
 
 	// audit（M3 审计留痕检索）
