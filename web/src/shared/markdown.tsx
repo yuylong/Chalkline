@@ -4,10 +4,14 @@
 //
 // 注意：react-markdown 默认只解析 CommonMark，GFM 表格 / 删除线 / 任务列表
 // 需要 remark-gfm 插件，否则 `| a | b |` 会原样输出成竖线文本。
+//
+// ` ```mermaid ` 代码块由 mermaid 懒加载渲染为 SVG（流程图 / 时序图 / 状态图等），
+// 渲染失败或加载中回退为源码文本。
 import { Typography } from 'antd'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { CSSProperties } from 'react'
+import { useEffect, useId, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 
 const HEADING_SIZES: Record<number, number> = { 1: 20, 2: 17, 3: 15, 4: 14, 5: 13, 6: 13 }
 
@@ -55,6 +59,63 @@ const styles: Record<string, CSSProperties> = {
   hr: { border: 0, borderTop: '1px solid #e8e8e8', margin: '12px 0' },
   a: { color: '#1677ff' },
   img: { maxWidth: '100%' },
+  mermaid: { margin: '8px 0', overflowX: 'auto', textAlign: 'center' },
+}
+
+/** 从 React 节点树中提取纯文本（code 块的子节点通常是字符串或字符串数组）。 */
+function toText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(toText).join('')
+  return ''
+}
+
+/** 若 `pre` 的子节点是 ```mermaid 代码块，返回其源码；否则返回 null。 */
+function mermaidSourceOf(children: ReactNode): string | null {
+  const child = Array.isArray(children) ? children[0] : children
+  const props = (child as { props?: { className?: string; children?: ReactNode } } | null)?.props
+  if (!props || typeof props.className !== 'string') return null
+  if (!props.className.split(/\s+/).includes('language-mermaid')) return null
+  return toText(props.children)
+}
+
+let mermaidLoader: Promise<(typeof import('mermaid'))['default']> | null = null
+
+function loadMermaid() {
+  if (!mermaidLoader) {
+    mermaidLoader = import('mermaid').then(({ default: mermaid }) => {
+      mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'default' })
+      return mermaid
+    })
+  }
+  return mermaidLoader
+}
+
+/** Mermaid 代码块渲染：懒加载 mermaid 生成 SVG；加载中或解析失败时展示源码。 */
+function MermaidChart({ code, fallback }: { code: string; fallback: ReactNode }) {
+  const [svg, setSvg] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  // useId 可能含冒号等字符，mermaid 会把它用作 DOM id，需清洗。
+  const id = `mermaid-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+
+  useEffect(() => {
+    let cancelled = false
+    setFailed(false)
+    setSvg(null)
+    loadMermaid()
+      .then((mermaid) => mermaid.render(id, code))
+      .then((result) => {
+        if (!cancelled) setSvg(result.svg)
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [code, id])
+
+  if (failed || !svg) return <>{fallback}</>
+  return <div style={styles.mermaid} dangerouslySetInnerHTML={{ __html: svg }} />
 }
 
 /** GFM 列对齐（HTML 的 align 含 char，CSS 无此值，需收窄）。 */
@@ -87,7 +148,18 @@ export function Markdown({ text }: { text: string }) {
             }
             return <code style={styles.code}>{children}</code>
           },
-          pre: ({ children }) => <pre style={styles.pre}>{children}</pre>,
+          pre: ({ children }) => {
+            const mermaidSource = mermaidSourceOf(children)
+            if (mermaidSource !== null) {
+              return (
+                <MermaidChart
+                  code={mermaidSource}
+                  fallback={<pre style={styles.pre}>{children}</pre>}
+                />
+              )
+            }
+            return <pre style={styles.pre}>{children}</pre>
+          },
           table: ({ children }) => (
             <div style={styles.tableWrap}>
               <table style={styles.table}>{children}</table>

@@ -130,7 +130,7 @@ PC 与手机共用一套代码，断点与 antd `md`（768px）对齐，判定�
 - 国际化是否在 M2 做？→ **已定**：先中文（antd ConfigProvider + dayjs zh-CN），i18n 框架预留。
 - JWT 存储位置？→ **已定**：HttpOnly + Secure + SameSite=Lax 会话 Cookie（与 Outline/ReviewBoard 同类做法，脚本不可读，规避 localStorage 的 XSS 取票风险）；默认 30 天滑动过期（每次打开控制台调 `/auth/refresh` 续期）。
 - 材料/审批数据来源？→ **已定**：由实例视图（`InstanceView.artifacts` / `.approvals`）随任务/迭代详情返回，前端不做二次聚合。- **评审时如何看成果物？**→ **已定**：审批队列每条待办提供「查看成果物」弹窗（复用实例视图缓存键，SSE 自动刷新）；任务/迭代详情提供按步骤分组的成果物卡片，待审步骤置顶。
-- inline 成果物如何渲染？→ **已定**：按 Markdown 渲染（`react-markdown` + `remark-gfm`，`web/src/shared/markdown.tsx` 统一组件）。必须启用 `remark-gfm`：`react-markdown` 默认只解析 CommonMark，**GFM 表格语法会退化成竖线纯文本**；表格横向滚动由外层包装容器承担（不能在 `<table>` 上用 `display:block`，会破坏列宽与 `border-collapse`），列对齐透传 GFM 的 `:---:`/`:---:`/`---:` 语法。列表行内显示纯文本摘要，详情弹窗显示完整渲染，附「复制原文」。
+- inline 成果物如何渲染？→ **已定**：按 Markdown 渲染（`react-markdown` + `remark-gfm`，`web/src/shared/markdown.tsx` 统一组件）。必须启用 `remark-gfm`：`react-markdown` 默认只解析 CommonMark，**GFM 表格语法会退化成竖线纯文本**；表格横向滚动由外层包装容器承担（不能在 `<table>` 上用 `display:block`，会破坏列宽与 `border-collapse`），列对齐透传 GFM 的 `:---:`/`:---:`/`---:` 语法。列表行内显示纯文本摘要，详情弹窗显示完整渲染，附「复制原文」。**图表**：` ```mermaid ` 代码块由 `mermaid`（懒加载，`securityLevel: strict`）渲染为 SVG，支持流程图、时序图、状态图、类图等 mermaid 语法；加载中或解析失败回退为源码文本。
 - 迭代页如何组织阶段成果物？→ **已定**：`gates/CurrentNodePanel.tsx`——迭代页摘要行只给计数与最新标题；节点详情页列出成果物标题/元数据（含 provider 直链），正文与编辑表单都在弹窗中，历史版本与评审意见同页可查；「最新」由 `ArtifactRef.createdAt` 倒序判定（后端 `ArtifactView` 透传）。
 ## M3 增量：实时推送与规模化视图
 
