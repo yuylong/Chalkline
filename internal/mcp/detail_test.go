@@ -151,6 +151,27 @@ func TestSubmitStepDetailDefaultsToSummary(t *testing.T) {
 	}
 }
 
+func TestSubmitStepSummaryKeepsApprovalReset(t *testing.T) {
+	out := bigNodeOpResult()
+	out.ApprovalsReset = true
+	out.ResetScope = "node"
+	h := newDetailHandler(fakeSvc{
+		submitStepFn: func(context.Context, app.Actor, workitem.Scope, string, string, int64, []app.ArtifactInput, string, bool) (app.NodeOpResult, error) {
+			return out, nil
+		},
+		getNextActionFn: func(context.Context, app.Actor, workitem.Scope, string) (workflow.NextActionReport, error) {
+			return awaitingReport(), nil
+		},
+	})
+	_, resp := callMCP(t, h, "tools/call", map[string]any{
+		"name": "chalkline_submit_step", "arguments": submitStepArgs(nil),
+	})
+	sc := structuredContent(t, resp)
+	if sc["approvalsReset"] != true || sc["resetScope"] != "node" {
+		t.Fatalf("summary 应透出 approvalsReset/resetScope: %v", rawJSON(sc))
+	}
+}
+
 func TestSubmitStepDetailFullMatchesCurrent(t *testing.T) {
 	out := bigNodeOpResult()
 	h := newDetailHandler(fakeSvc{

@@ -1061,7 +1061,7 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		detailArg
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_submit_step",
-		Description: "提交节点，携带材料与说明；缺材料 422、门禁不足进入 awaiting_review。重复提交同节点返回当前状态（幂等）。generateSummary=true 时由平台大模型为未带 summary 的 inline 材料生成摘要。detail 默认 summary（node/gate/nextActions），detail=full 返回完整实例。",
+		Description: "提交节点，推进节点状态并携带材料与说明；缺材料 422、门禁不足进入 awaiting_review。单份型材料按 kind 覆盖（实质替换会作废该节点既有审批，返回 approvalsReset/resetScope），台账型追加、不作废审批。重复提交同节点返回当前状态（幂等）。generateSummary=true 时由平台大模型为未带 summary 的 inline 材料生成摘要。detail 默认 summary（node/gate/nextActions），detail=full 返回完整实例。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		workItemRef
 		NodeID          string        `json:"nodeId"`
@@ -1102,7 +1102,7 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		detailArg
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_attach_artifact",
-		Description: "挂接材料引用：provider + url/externalId，或 inline 内容。替换已进入评审的材料会重置该节点审批收集。detail 默认 summary（node/gate/nextActions），detail=full 返回完整实例。",
+		Description: "挂接材料引用：provider + url/externalId，或 inline 内容。只改材料集合、不推进节点状态；单份型同 kind 覆盖，或 awaiting_review 下补挂新单份类型会作废该节点既有审批（返回 approvalsReset/resetScope），台账型只追加、不作废审批。detail 默认 summary（node/gate/nextActions），detail=full 返回完整实例。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		workItemRef
 		NodeID   string      `json:"nodeId"`

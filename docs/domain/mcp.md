@@ -65,8 +65,8 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `chalkline_link_module` | 增删任务与模块的关联 | pm / 任务负责人 |
 | `chalkline_update_module` | 更新模块基本信息：功能简介、技术栈、责任人、开发者、测试者（整组替换语义，不改名/不移动） | pm 产品成员 / 产品 owner / admin |
 | `chalkline_start_step` | 开始当前可执行节点 | 任务负责人 |
-| `chalkline_submit_step` | 提交节点，携带材料与说明；`generateSummary=true` 时由平台大模型为未带 `summary` 的 inline 材料生成摘要 | 任务负责人 |
-| `chalkline_attach_artifact` | 挂接材料引用：`provider` + `url`/`externalId`，或 `inline` 内容；可带 `summary` 摘要 | 任务负责人 |
+| `chalkline_submit_step` | 提交节点，**推进节点状态**并携带材料与说明：单份型材料按 kind 覆盖（实质替换作废该节点既有审批），台账型追加；`generateSummary=true` 时由平台大模型为未带 `summary` 的 inline 材料生成摘要 | 任务负责人 |
+| `chalkline_attach_artifact` | 挂接材料引用，**只改材料集合、不推进状态**：`provider` + `url`/`externalId`，或 `inline` 内容；单份型同 kind 覆盖或 `awaiting_review` 下补挂新单份类型会作废该节点既有审批，台账型只追加；可带 `summary` 摘要 | 任务负责人 |
 | `chalkline_update_artifact` | 修改当前生效材料（按 `artifactId`）：仅节点尚未通过审批且尚无审批记录；修改人限材料作者、产品 `owner`、`admin`；`kind` 不可改；实质变更归档旧版，仅改摘要不换版 | 任务负责人 / 材料作者 / 产品 owner / admin |
 | `chalkline_copy_artifact` | 拷贝归档材料（`artifactId` 取自 `artifactHistory`）为当前轮次的新材料；仅 `rejected` 节点允许，拷贝后作者为操作者 | 任务负责人 |
 | `chalkline_generate_pre_review` | 用平台 BYOK 大模型生成 AI 预评审报告并作为 `pre_review` 材料挂到节点（材料非审批，不改变节点状态）；模型未配置返回 `LLM_NOT_CONFIGURED` | 任务负责人 |
@@ -86,7 +86,7 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 
 `chalkline_get_task` / `chalkline_get_iteration` 与节点写工具 `chalkline_start_step` / `chalkline_submit_step` / `chalkline_attach_artifact` / `chalkline_update_artifact` / `chalkline_copy_artifact` / `chalkline_review_step` / `chalkline_generate_pre_review`（`result` 字段）支持可选入参 `detail`：
 
-- `detail=summary`（默认）：节点写工具返回 `node`（`id`/`name`/`status`/`version`）+ `gate`（`passed`/`approvals`/`approvalsNeeded`/`missingArtifacts`/`pendingRejects`/`childrenBlocked`/`iterationBlocked`）+ `nextActions`（同 `get_next_action` 的 `nextActions`）；`get_task` / `get_iteration` 返回任务/迭代基础字段 + 工作流摘要（`workflowId`/`scope`/`status`/`terminal`/`progressPct`/`currentNodes`）+ `nextActions` + `permissions`。**不含** `instance.nodes` 全量、材料正文、`artifactHistory` / `approvalHistory`。
+- `detail=summary`（默认）：节点写工具返回 `node`（`id`/`name`/`status`/`version`）+ `gate`（`passed`/`approvals`/`approvalsNeeded`/`missingArtifacts`/`pendingRejects`/`childrenBlocked`/`iterationBlocked`）+ `nextActions`（同 `get_next_action` 的 `nextActions`）+ `approvalsReset`（本次写材料是否真正作废了节点既有审批）与 `resetScope`（作废时为 `node`，未作废时省略）；`get_task` / `get_iteration` 返回任务/迭代基础字段 + 工作流摘要（`workflowId`/`scope`/`status`/`terminal`/`progressPct`/`currentNodes`）+ `nextActions` + `permissions`。**不含** `instance.nodes` 全量、材料正文、`artifactHistory` / `approvalHistory`。
 - `detail=full`：保持原有全量结构（全部节点、材料含 inline 正文、审批与历史轮次），仅用于控制台/排障，**Agent 默认不要用**。
 - 其他取值返回 `422` 错误包络，`message` 指出应为 `summary` / `full`。
 
@@ -213,6 +213,7 @@ Agent: chalkline_get_next_action(taskId=tsk_7f3a)
 - 写接口幂等：`submit_step` 重复提交同一节点返回当前状态而非报错。
 - **材料摘要**：`submit_step` / `attach_artifact` 的 `summary` 由调用方（本地 Agent）自行生成后直接上传；若传 `generateSummary=true`，平台会为**未带 summary 的 inline 材料**调用 BYOK 模型生成摘要（已有摘要不被覆盖，模型不可用时降级为无摘要、不阻断提交）。
 - **AI 预评审**：`chalkline_generate_pre_review` 由平台模型生成 `pre_review` 报告并挂为 inline 材料；它是材料不是审批（不计入 approvals、不改变节点状态）。模型未配置时返回 `503 LLM_NOT_CONFIGURED`。
+- **材料写入语义二分**：`submit_step` **推进节点状态**，其 `artifacts` 与既有材料按 kind 合并（单份型同 kind 覆盖，台账型追加）；`attach_artifact` **只改材料集合、不推进状态**。单份型被实质替换（含 `awaiting_review` 下补挂新单份类型、改写既有单份材料）会作废该节点**全部**既有审批（节点级，归档到 `approval_history`）；返回体 `approvalsReset` / `resetScope`（`node`）告知是否真的作废了审批，未作废时 `approvalsReset=false`、省略 `resetScope`。
 - `awaiting_review` 期间可补挂新类型材料；**修改既有单份材料**仅在节点尚未通过审批且尚无审批记录时允许，修改人限材料作者、产品 `owner`、`admin`，同轮改写覆盖本轮文档（不归档旧版，见 [workflow.md](workflow.md)「材料变更」）。**评审驳回时**本轮全部单份文档与该轮评审记录一并封存为历史轮次，后续提交进入新一轮（**评审通过时**本轮文档保留为最终成果，仍在成果物列表）。**驳回（`rejected`）节点**可用 `chalkline_copy_artifact` 把归档文档拷贝成当前轮次的新材料，拷贝后再用 `chalkline_update_artifact` 修改。**台账型材料**（`meeting_minutes` 等 `ArtifactKind.Multi()` 类型）不参与轮次（`round_no` 恒 0），同一节点可追加多份并可随时修改：`submit_step` / `attach_artifact` 只追加、不覆盖，也不作废审批；完全相同条目重复提交幂等忽略。
 - 时间字段 ISO 8601 UTC。
 - 工具名与参数一旦发布不得重命名，破坏性变更通过新工具名提供。

@@ -513,6 +513,8 @@ export interface NodeOpResult {
   node: NodeStateView
   gate?: GateResultView
   instance: InstanceView
+  approvalsReset?: boolean
+  resetScope?: 'node'
 }
 
 export interface PendingReviewView {

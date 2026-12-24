@@ -332,6 +332,10 @@ type NodeOpResult struct {
 	Node     NodeStateView   `json:"node"`
 	Gate     *GateResultView `json:"gate,omitempty"`
 	Instance InstanceView    `json:"instance"`
+	// ApprovalsReset 报告本次写材料是否真正作废了该节点既有审批（节点级）；
+	// ResetScope 在作废时为 "node"，未作废时为空。供 Agent 判断是否清空了已收集的审批。
+	ApprovalsReset bool   `json:"approvalsReset"`
+	ResetScope     string `json:"resetScope,omitempty"`
 }
 
 // GateResultView 是门禁裁决视图（GATE_BLOCKED 细节与评审人列表）。
@@ -524,6 +528,7 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 			}
 		}
 		effective, persist, replaced := mergeNodeArtifacts(existing, inRefs, cat)
+		approvalsBefore := len(li.Inputs[nodeID].Decisions)
 
 		in := li.Inputs[nodeID]
 		in.Artifacts = effective
@@ -552,6 +557,7 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 			}
 			return MapError(err)
 		}
+		out.ApprovalsReset, out.ResetScope = approvalResetOutcome(replaced, approvalsBefore)
 
 		// 材料落库（单份类型同轮改写覆盖；台账型追加，不动既有条目与审批）。
 		// 轮次按评审驳回封存划分：单份文档在同一轮内只有改写（覆盖同类型旧文档）；
@@ -750,6 +756,7 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 				return err
 			}
 		}
+		out.ApprovalsReset, out.ResetScope = approvalResetOutcome(replaced, len(li.Inputs[nodeID].Decisions))
 		toDistribute = append(toDistribute, artifactToDistribute{ID: row.ID, InstanceID: row.InstanceID,
 			Ref: ref, NodeName: nodeName, EntryNo: entryNo})
 		// 补挂成功即清掉本人同类型草稿（草稿是写作台，材料生效后无需保留）。
@@ -1054,6 +1061,7 @@ func (s *Service) CopyArtifact(ctx context.Context, actor Actor, wtype workitem.
 				return err
 			}
 		}
+		out.ApprovalsReset, out.ResetScope = approvalResetOutcome(replaced, len(li.Inputs[nodeID].Decisions))
 		toDistribute = append(toDistribute, artifactToDistribute{ID: row.ID, InstanceID: row.InstanceID,
 			Ref: ref, NodeName: nodeName, EntryNo: entryNo})
 		if err := store.DeleteArtifactDraft(ctx, q, li.Row.ID, nodeID, string(ref.Kind), actor.UserID); err != nil {
@@ -1145,6 +1153,15 @@ func emitReadyEvents(ctx context.Context, q store.Querier, wtype workitem.Scope,
 		}
 	}
 	return nil
+}
+
+// approvalResetOutcome 计算本次材料写入是否真正作废了节点既有审批：replaced 为真且原有
+// 审批 > 0 才发生作废；作废范围一律为整节点（当前实现无 kind 粒度）。
+func approvalResetOutcome(replaced bool, approvals int) (reset bool, scope string) {
+	if replaced && approvals > 0 {
+		return true, "node"
+	}
+	return false, ""
 }
 
 // mergeNodeArtifacts 计算本次提交后的生效材料集合：

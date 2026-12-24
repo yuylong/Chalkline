@@ -50,9 +50,11 @@ type detailGate struct {
 
 // nodeOpSummary 是节点写工具的 summary 返回体：不含 instance 全量节点、材料正文与历史。
 type nodeOpSummary struct {
-	Node        detailNode            `json:"node"`
-	Gate        *detailGate           `json:"gate,omitempty"`
-	NextActions []workflow.ActionView `json:"nextActions"`
+	Node           detailNode            `json:"node"`
+	Gate           *detailGate           `json:"gate,omitempty"`
+	NextActions    []workflow.ActionView `json:"nextActions"`
+	ApprovalsReset bool                  `json:"approvalsReset"`
+	ResetScope     string                `json:"resetScope,omitempty"`
 }
 
 // instanceSummary 是 InstanceView 的摘要投影：只留当前节点与进度，不含全量节点/材料/审批。
@@ -94,7 +96,9 @@ func (d Deps) nodeOpOut(ctx context.Context, svc app.API, actor app.Actor, scope
 	sum := nodeOpSummary{
 		Node: detailNode{ID: out.Node.ID, Name: out.Node.Name,
 			Status: out.Node.Status, Version: out.Node.Version},
-		NextActions: []workflow.ActionView{},
+		NextActions:    []workflow.ActionView{},
+		ApprovalsReset: out.ApprovalsReset,
+		ResetScope:     out.ResetScope,
 	}
 	if out.Gate != nil {
 		sum.Gate = &detailGate{

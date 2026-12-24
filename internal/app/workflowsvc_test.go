@@ -27,3 +27,27 @@ func TestShouldArchiveReviewedRound(t *testing.T) {
 		}
 	}
 }
+
+// TestApprovalResetOutcome 覆盖 issue #30 的返回体契约：只有真正作废了既有审批
+// （replaced 且原有审批 > 0）才回报 approvalsReset=true、resetScope=node。
+func TestApprovalResetOutcome(t *testing.T) {
+	cases := []struct {
+		name      string
+		replaced  bool
+		approvals int
+		wantReset bool
+		wantScope string
+	}{
+		{"awaiting_review 补挂新单份类型且已有审批 → 作废整节点审批", true, 2, true, "node"},
+		{"台账型追加（replaced=false） → 不作废审批", false, 2, false, ""},
+		{"单份型替换但原有零审批 → 未作废任何审批", true, 0, false, ""},
+		{"无替换无审批 → 不作废审批", false, 0, false, ""},
+	}
+	for _, c := range cases {
+		reset, scope := approvalResetOutcome(c.replaced, c.approvals)
+		if reset != c.wantReset || scope != c.wantScope {
+			t.Errorf("%s: approvalResetOutcome(%v, %d)=(%v, %q)，期望 (%v, %q)",
+				c.name, c.replaced, c.approvals, reset, scope, c.wantReset, c.wantScope)
+		}
+	}
+}
