@@ -1,7 +1,7 @@
 package app
 
-// file.go：节点文件备份（台账型）——挂在迭代 / 任务的流程节点上，可多份、随时追加，
-// 不参与评审轮次与门禁判定，仅作为资料备份（不变量 25）。文件字节落本地磁盘卷，
+// file.go：节点文件附件（台账型）——挂在迭代 / 任务的流程节点上，可多份、随时追加，
+// 不参与评审轮次与门禁判定（不变量 25）。文件字节落本地磁盘卷，
 // DB 只存元数据；上传 / 删除沿用挂材料权限，下载沿用材料查看权限（产品成员或 admin）。
 
 import (
@@ -75,7 +75,7 @@ func nodeFileDownloadURL(wtype workitem.Scope, workItemID, fileID string) string
 	return "/api/v1/" + seg + "/" + workItemID + "/files/" + fileID + "/download"
 }
 
-// UploadNodeFile 上传一份节点文件备份：先流式落盘（限大小、算 sha256），再在事务内
+// UploadNodeFile 上传一份节点文件附件：先流式落盘（限大小、算 sha256），再在事务内
 // 校验权限与节点存在并写元数据 + 审计；事务失败清理已落盘文件，避免孤儿文件。
 func (s *Service) UploadNodeFile(ctx context.Context, actor Actor, wtype workitem.Scope,
 	workItemID, nodeID string, in UploadFileInput) (NodeFileView, error) {
@@ -149,7 +149,7 @@ func (s *Service) UploadNodeFile(ctx context.Context, actor Actor, wtype workite
 	return view, nil
 }
 
-// DeleteNodeFile 删除一份节点文件备份（元数据提交后尽力删除磁盘字节）。
+// DeleteNodeFile 删除一份节点文件附件（元数据提交后尽力删除磁盘字节）。
 func (s *Service) DeleteNodeFile(ctx context.Context, actor Actor, wtype workitem.Scope,
 	workItemID, fileID string) error {
 	if s.FileStore == nil {

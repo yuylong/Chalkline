@@ -70,7 +70,7 @@ type Service struct {
 	Process ProcessRecorder
 	// Async 决定事务后分发/流程记录的执行方式；nil 时同步执行（单测确定性强）。
 	Async func(fn func())
-	// FileStore 是节点文件备份的本地磁盘存储（nil 时文件功能报内部错误）。
+	// FileStore 是节点文件附件的本地磁盘存储（nil 时文件功能报内部错误）。
 	FileStore *platform.FileStore
 	// FileMaxBytes 是单文件大小上限（字节；0 用默认 50 MiB）。
 	FileMaxBytes int64
@@ -100,7 +100,7 @@ type Options struct {
 	Process     ProcessRecorder
 	// Async 注入事务后任务的执行方式（server 用 goroutine；nil 即同步）。
 	Async func(fn func())
-	// FileStore / FileMaxBytes 注入节点文件备份的本地存储与大小上限（不变量 25）。
+	// FileStore / FileMaxBytes 注入节点文件附件的本地存储与大小上限（不变量 25）。
 	FileStore    *platform.FileStore
 	FileMaxBytes int64
 }

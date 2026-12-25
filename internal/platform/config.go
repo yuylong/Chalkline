@@ -108,7 +108,7 @@ type Config struct {
 	// EventsInterval SSE 事件尾随轮询间隔，默认 3s。
 	EventsInterval time.Duration
 
-	// ---- 节点文件备份（本地磁盘，不变量 25）----
+	// ---- 节点文件附件（本地磁盘，不变量 25）----
 
 	// FileStorageDir 是文件字节的本地存储根目录（挂载卷）；默认 ./data/files。
 	FileStorageDir string

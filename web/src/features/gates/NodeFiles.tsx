@@ -1,5 +1,5 @@
-// 节点文件备份（台账型）：挂在迭代 / 任务的流程节点上，可多份、随时上传，
-// 不参与评审与门禁判定，仅作资料备份（不变量 25）。上传 / 删除沿用挂材料权限，
+// 节点文件附件（台账型）：挂在迭代 / 任务的流程节点上，可多份、随时上传，
+// 不参与评审与门禁判定（不变量 25）。上传 / 删除沿用挂材料权限，
 // 下载沿用材料查看权限（后端强制校验）。
 import { App, Button, List, Popconfirm, Space, Typography, Upload } from 'antd'
 import type { UploadProps } from 'antd'
@@ -77,10 +77,7 @@ export function NodeFilesPanel({
   return (
     <div>
       <Space wrap>
-        <Typography.Text strong>文件备份</Typography.Text>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          （类台账：可随时上传多份，不参与评审与门禁，仅作资料备份；单文件 ≤ 50 MB）
-        </Typography.Text>
+        <Typography.Text strong>文件附件</Typography.Text>
         {canUpload && (
           <Upload {...uploadProps}>
             <Button size="small" type="primary">
@@ -92,7 +89,7 @@ export function NodeFilesPanel({
       <div style={{ marginTop: 8 }}>
         {mine.length === 0 ? (
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            该节点暂无文件。
+            该节点暂无附件。
           </Typography.Text>
         ) : (
           <List

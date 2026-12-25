@@ -8,8 +8,8 @@ import (
 	"unicode/utf8"
 )
 
-// NodeFile 是挂在流程节点上的文件备份（台账型）：可多份、随时追加，
-// 不参与评审轮次与门禁判定，仅作为资料备份（不变量 25）。
+// NodeFile 是挂在流程节点上的文件附件（台账型）：可多份、随时追加，
+// 不参与评审轮次与门禁判定（不变量 25）。
 type NodeFile struct {
 	ID          string
 	NodeID      string

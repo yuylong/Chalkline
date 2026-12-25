@@ -119,7 +119,7 @@ type API interface {
 	UpdateArtifact(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, artifactID string, in ArtifactInput) (NodeOpResult, error)
 	// CopyArtifact 把驳回轮次的归档材料拷贝为当前轮次的新材料（拷贝后可继续修改）。
 	CopyArtifact(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, sourceArtifactID string) (NodeOpResult, error)
-	// 节点文件备份（台账型，不参与评审与门禁）：上传 / 删除沿用挂材料权限，下载沿用材料查看权限。
+	// 节点文件附件（台账型，不参与评审与门禁）：上传 / 删除沿用挂材料权限，下载沿用材料查看权限。
 	UploadNodeFile(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, nodeID string, in UploadFileInput) (NodeFileView, error)
 	DeleteNodeFile(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, fileID string) error
 	DownloadNodeFile(ctx context.Context, actor Actor, wtype workitem.Scope, workItemID, fileID string) (NodeFileDownload, error)

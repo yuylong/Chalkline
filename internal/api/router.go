@@ -156,7 +156,7 @@ func NewRouter(d Deps) http.Handler {
 			g.Post("/tasks/{id}/artifacts", h.taskAttachArtifact)
 			g.Put("/tasks/{id}/artifacts/{artifactId}", h.taskUpdateArtifact)
 			g.Post("/tasks/{id}/artifacts/{artifactId}/copy", h.taskCopyArtifact)
-			// 节点文件备份（类台账，不参与评审与门禁）：上传 / 下载 / 删除，任务与迭代同构。
+			// 节点文件附件（类台账，不参与评审与门禁）：上传 / 下载 / 删除，任务与迭代同构。
 			g.Post("/tasks/{id}/files", h.taskUploadFile)
 			g.Get("/tasks/{id}/files/{fileId}/download", h.taskDownloadFile)
 			g.Delete("/tasks/{id}/files/{fileId}", h.taskDeleteFile)
@@ -179,7 +179,7 @@ func NewRouter(d Deps) http.Handler {
 			// 修改已有材料（仅未通过审批且无审批记录时）与拷贝驳回轮次的归档材料。
 			g.Put("/iterations/{id}/artifacts/{artifactId}", h.iterationUpdateArtifact)
 			g.Post("/iterations/{id}/artifacts/{artifactId}/copy", h.iterationCopyArtifact)
-			// 节点文件备份（类台账，不参与评审与门禁）：上传 / 下载 / 删除。
+			// 节点文件附件（类台账，不参与评审与门禁）：上传 / 下载 / 删除。
 			g.Post("/iterations/{id}/files", h.iterationUploadFile)
 			g.Get("/iterations/{id}/files/{fileId}/download", h.iterationDownloadFile)
 			g.Delete("/iterations/{id}/files/{fileId}", h.iterationDeleteFile)

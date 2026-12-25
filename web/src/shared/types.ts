@@ -469,11 +469,11 @@ export interface InstanceView {
   artifactHistory?: ArtifactVersionView[]
   /** 评审驳回封存 / 材料换版作废的评审意见（与 artifactHistory 同轮配对）；台账型不进入轮次。 */
   approvalHistory?: ApprovalHistoryView[]
-  /** 节点文件备份（类台账：可多份、随时追加，不参与评审与门禁；不变量 25）。 */
+  /** 节点文件附件（类台账：可多份、随时追加，不参与评审与门禁；不变量 25）。 */
   files?: NodeFileView[]
 }
 
-/** 节点文件备份（台账型，不参与评审与门禁，仅作资料备份）。 */
+/** 节点文件附件（台账型，不参与评审与门禁）。 */
 export interface NodeFileView {
   id: string
   nodeId: string

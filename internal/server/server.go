@@ -55,10 +55,10 @@ func Run(ctx context.Context) error {
 	}
 	logger := platform.NewLogger(cfg.LogLevel)
 
-	// 节点文件备份的本地磁盘存储（不变量 25）：初始化失败时文件功能不可用，其余功能照常启动。
+	// 节点文件附件的本地磁盘存储（不变量 25）：初始化失败时文件功能不可用，其余功能照常启动。
 	fileStore, ferr := platform.NewFileStore(cfg.FileStorageDir)
 	if ferr != nil {
-		logger.Error("节点文件存储初始化失败（文件备份功能不可用）", "dir", cfg.FileStorageDir, "error", ferr)
+		logger.Error("节点文件存储初始化失败（文件附件功能不可用）", "dir", cfg.FileStorageDir, "error", ferr)
 	} else {
 		logger.Info("节点文件存储就绪", "dir", fileStore.Root, "max_bytes", cfg.FileMaxBytes)
 	}
@@ -194,7 +194,7 @@ func Run(ctx context.Context) error {
 							},
 							// LDAP 认证通道（依赖倒置：app 只依赖接口，实现在 auth 包）。
 							LDAP: auth.NewLDAPClient(),
-							// 节点文件备份（不变量 25）：本地磁盘存储 + 单文件大小上限。
+							// 节点文件附件（不变量 25）：本地磁盘存储 + 单文件大小上限。
 							FileStore: fileStore, FileMaxBytes: cfg.FileMaxBytes,
 						})
 						created, berr := s.BootstrapAdmin(ctx, cfg.AdminUsername, cfg.AdminPassword)

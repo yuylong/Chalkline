@@ -1,6 +1,6 @@
 package api
 
-// handlers_file.go：节点文件备份（台账型，不参与评审与门禁）的上传 / 下载 / 删除入口。
+// handlers_file.go：节点文件附件（台账型，不参与评审与门禁）的上传 / 下载 / 删除入口。
 // 只做协议转换与安全响应头；权限、大小上限、落盘与审计全部在 app / platform 层。
 
 import (

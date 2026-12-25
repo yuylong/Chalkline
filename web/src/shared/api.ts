@@ -112,7 +112,7 @@ export function apiDelete<T>(path: string): Promise<T> {
   return request<T>('DELETE', path)
 }
 
-/** multipart 上传（节点文件备份）：不设 Content-Type，由浏览器补边界。 */
+/** multipart 上传（节点文件附件）：不设 Content-Type，由浏览器补边界。 */
 export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
   let res: Response
   try {

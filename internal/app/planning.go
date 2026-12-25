@@ -1058,7 +1058,7 @@ type InstanceView struct {
 	ArtifactHistory []ArtifactVersionView `json:"artifactHistory,omitempty"`
 	// ApprovalHistory 是材料换版时作废归档的评审意见（含轮次字段，与 ArtifactHistory 同轮配对）。
 	ApprovalHistory []ApprovalHistoryView `json:"approvalHistory,omitempty"`
-	// Files 是挂在各节点上的文件备份（台账型，不参与评审与门禁；不变量 25）。
+	// Files 是挂在各节点上的文件附件（台账型，不参与评审与门禁；不变量 25）。
 	Files []NodeFileView `json:"files,omitempty"`
 }
 

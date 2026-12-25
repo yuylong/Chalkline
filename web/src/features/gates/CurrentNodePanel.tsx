@@ -581,7 +581,7 @@ export interface CurrentNodeDetailProps {
   artifactHistory?: ArtifactVersionView[]
   /** 本实例被换版作废归档的评审意见（与 artifactHistory 同轮配对）。 */
   approvalHistory?: ApprovalHistoryView[]
-  /** 本实例全部节点文件备份（组件内按 nodeId 过滤）。 */
+  /** 本实例全部节点文件附件（组件内按 nodeId 过滤）。 */
   files?: NodeFileView[]
   blockers?: Blocker[]
   /** userId → 展示名（评审人与提交人显示用）。 */
@@ -846,7 +846,7 @@ export function CurrentNodeDetail({
         </div>
       </div>
 
-      {/* 文件备份：台账型附件，不参与评审与门禁，仅作资料备份 */}
+      {/* 文件附件：台账型，不参与评审与门禁 */}
       <NodeFilesPanel
         scope={scope}
         workItemId={workItemId}
