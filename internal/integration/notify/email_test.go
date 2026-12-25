@@ -446,3 +446,50 @@ func TestEventRows(t *testing.T) {
 		t.Fatalf("空动态信息不应产生事实行: %+v", empty)
 	}
 }
+
+// TestRenderRejectedEmailIncludesComment 驳回邮件正文必须包含评审意见 / 驳回理由原文，
+// 且多行意见保留换行；无意见时不渲染意见块（不留空占位）。
+func TestRenderRejectedEmailIncludesComment(t *testing.T) {
+	d := sampleData()
+	d.ReviewComment = "接口契约缺少错误码定义\n鉴权流程需补充时序图"
+	_, body, err := renderEventEmail(sampleEv("node.rejected"), "节点被驳回", d, true)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	html := string(body)
+	for _, want := range []string{
+		"评审意见",
+		"接口契约缺少错误码定义",
+		"鉴权流程需补充时序图",
+		"接口契约缺少错误码定义<br>鉴权流程需补充时序图",
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("驳回邮件正文应含 %q: %q", want, html)
+		}
+	}
+
+	// 中止请求被驳回：正文渲染「驳回理由」。
+	d2 := sampleData()
+	d2.ReviewComment = "该任务已进入测试阶段，不满足中止条件"
+	_, body, err = renderEventEmail(sampleEv("task.cancel_rejected"), "任务中止被驳回", d2, true)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	html = string(body)
+	for _, want := range []string{"驳回理由", "该任务已进入测试阶段，不满足中止条件"} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("中止驳回邮件正文应含 %q: %q", want, html)
+		}
+	}
+
+	// 非驳回事件：即使携带意见也不渲染意见块（模板不引用）。
+	d3 := sampleData()
+	d3.ReviewComment = "不应出现"
+	_, body, err = renderEventEmail(sampleEv("node.passed"), "节点已通过", d3, true)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	if strings.Contains(string(body), "评审意见") {
+		t.Fatalf("通过邮件不应渲染评审意见块: %q", string(body))
+	}
+}

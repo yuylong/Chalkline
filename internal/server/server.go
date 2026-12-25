@@ -399,7 +399,8 @@ func resolveNotifyEmailData(getSvc func() app.API) func(context.Context, store.O
 			NodeName:        d.NodeName, NodeID: d.NodeID,
 			ActorName: d.ActorName, ActorUsername: d.ActorUsername, ActorID: d.ActorID,
 			OverdueHours: d.OverdueHours, IterationStatus: d.IterationStatus,
-			Artifacts: artifacts,
+			ReviewComment: d.ReviewComment,
+			Artifacts:     artifacts,
 		}, true
 	}
 }

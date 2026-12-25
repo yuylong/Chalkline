@@ -38,7 +38,9 @@ type EmailData struct {
 	ActorID         string
 	OverdueHours    float64 // gate.overdue / gate.escalated 的超期时长
 	IterationStatus string  // iteration.closed 的收尾状态
-	Artifacts       []EmailArtifactSummary
+	// ReviewComment 是驳回意见原文：node.rejected 为评审意见，task.cancel_rejected 为驳回理由。
+	ReviewComment string
+	Artifacts     []EmailArtifactSummary
 	// ConsoleURL 是控制台对外地址（CHALKLINE_CONSOLE_URL 或管理台保存值）；空 = 不生成链接。
 	ConsoleURL string
 }
@@ -375,8 +377,25 @@ type emailView struct {
 	WorkItemSummary string
 	Artifacts       []artifactSummaryView
 
+	// CommentTitle 是驳回意见块的标题；ReviewComment 非空时渲染（内容换行保留）。
+	CommentTitle  string
+	ReviewComment string
+
 	// HomeURL 是控制台首页地址（页脚「登录控制台」链接；空则不渲染链接）。
 	HomeURL string
+}
+
+// CommentLines 把驳回意见按行拆分，模板经 html/template 逐行转义并用 <br> 保留换行。
+func (v emailView) CommentLines() []string {
+	raw := strings.ReplaceAll(v.ReviewComment, "\r\n", "\n")
+	parts := strings.Split(raw, "\n")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // emailTemplateSrc 是全部邮件模板：统一布局 + 按事件正文 + 事实表。
@@ -485,9 +504,23 @@ const emailTemplateSrc = `
 {{template "frame_foot" .}}
 {{end}}
 
+{{define "review_comment"}}
+{{if .CommentLines}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:12px;">
+<tr>
+<td style="padding:10px 14px;background-color:#fef2f2;border-left:3px solid #dc2626;border-radius:4px;">
+<div style="margin:0 0 4px 0;font-size:12px;line-height:18px;color:#b91c1c;">{{.CommentTitle}}</div>
+<div style="margin:0;font-size:13px;line-height:20px;color:#33383f;word-break:break-word;">{{range $i, $l := .CommentLines}}{{if $i}}<br>{{end}}{{$l}}{{end}}</div>
+</td>
+</tr>
+</table>
+{{end}}
+{{end}}
+
 {{define "evt_node_rejected"}}
 {{template "frame_head" .}}
 <p>{{template "ref" .Data.WorkItemRef}} 的节点 {{template "ref" .Data.NodeRef}} 被驳回，请按评审意见修改后重新提交。</p>
+{{template "review_comment" .}}
 {{template "facts" .Rows}}
 {{template "overview" .}}
 {{template "cta" .CTA}}
@@ -551,6 +584,7 @@ const emailTemplateSrc = `
 {{define "evt_task_cancel_rejected"}}
 {{template "frame_head" .}}
 <p>{{template "ref" .Data.WorkItemRef}} 的中止请求被驳回，请查看驳回理由；如仍需终止可修正后重新发起。</p>
+{{template "review_comment" .}}
 {{template "facts" .Rows}}
 {{template "overview" .}}
 {{template "cta" .CTA}}
@@ -629,6 +663,13 @@ func renderEventEmail(ev store.OutboxRow, label string, d EmailData, hasData boo
 		view.SummaryTitle = d.SummaryTitle()
 		view.WorkItemSummary = d.WorkItemSummaryPreview()
 		view.Artifacts = d.ArtifactSummaries()
+		view.ReviewComment = strings.TrimSpace(d.ReviewComment)
+		switch ev.EventType {
+		case "node.rejected":
+			view.CommentTitle = "评审意见"
+		case "task.cancel_rejected":
+			view.CommentTitle = "驳回理由"
+		}
 	}
 	view.HomeURL = d.link("/")
 	view.CTA = d.ctaFor(ev.EventType)

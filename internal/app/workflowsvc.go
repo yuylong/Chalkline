@@ -1330,7 +1330,7 @@ func (s *Service) ReviewStep(ctx context.Context, actor Actor, wtype workitem.Sc
 		switch st.Status {
 		case workitem.StatusRejected:
 			_ = store.InsertOutbox(ctx, q, "node.rejected", string(wtype), workItemID,
-				map[string]any{"node": nodeID, "reviewer": actor.UserID})
+				map[string]any{"node": nodeID, "reviewer": actor.UserID, "comment": comment})
 		case workitem.StatusPassed:
 			_ = store.InsertOutbox(ctx, q, "node.passed", string(wtype), workItemID,
 				map[string]any{"node": nodeID, "reviewer": actor.UserID})

@@ -152,7 +152,9 @@ type EmailData struct {
 	ActorID         string
 	OverdueHours    float64 // gate.overdue / gate.escalated 的超期时长
 	IterationStatus string  // iteration.closed 的收尾状态
-	Artifacts       []EmailArtifactSummary
+	// ReviewComment 是驳回意见原文：node.rejected 为评审意见，task.cancel_rejected 为驳回理由。
+	ReviewComment string
+	Artifacts     []EmailArtifactSummary
 }
 
 // EmailArtifactSummary 是节点当前材料的摘要信息（邮件正文展示用）。
@@ -218,6 +220,10 @@ func (s *Service) NotifyEmailData(ctx context.Context, ev store.OutboxRow) (Emai
 	}
 	if hours, ok := payloadFloat(ev.Payload, "hours_overdue"); ok {
 		d.OverdueHours = hours
+	}
+	// 驳回类事件把意见原文带入邮件正文（node.rejected 的评审意见 / task.cancel_rejected 的驳回理由）。
+	if ev.EventType == "node.rejected" || ev.EventType == "task.cancel_rejected" {
+		d.ReviewComment = payloadString(ev.Payload, "comment")
 	}
 	return d, true
 }
