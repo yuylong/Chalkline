@@ -551,8 +551,8 @@ export default function TaskDetailPage() {
       <Card
         title={
           prefs.taskNodeView === 'list'
-            ? '流程节点（任务流 · 按模板顺序纵向排列）'
-            : '流程节点（任务流 · 并行节点并列展示）'
+            ? '流程节点'
+            : '流程节点'
         }
         extra={
           <Segmented
@@ -737,14 +737,7 @@ export default function TaskDetailPage() {
       )}
 
       {!t.draft && (
-        <Card
-          title="台账列表（不参与轮次）"
-          extra={
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              台账型文档 round_no 恒 0，可随时修改
-            </Typography.Text>
-          }
-        >
+        <Card title="台账列表">
           <LedgerArtifactsList
             artifacts={t.workflow?.artifacts}
             nodes={nodes}
@@ -781,14 +774,13 @@ export default function TaskDetailPage() {
             ? { userId: t.assigneeId, label: memberNameOf(memberNames, t.assigneeId) }
             : undefined
         }
-        extraNote="任务成员只能从所属迭代成员中选择；负责人固定列在首位，变更请通过「编辑任务」修改（原负责人自动转为成员，新负责人若原为成员或跟踪者自动转为负责人）。跟踪者（watcher）仅订阅任务进展邮件，不影响权限。"
       />
 
       <Card
         title={
           prefs.taskSubtaskView === 'list'
-            ? '子任务（树形列表 · 逐级展开）'
-            : '子任务（卡片）'
+            ? '子任务列表'
+            : '子任务卡片'
         }
         extra={
           <Space>
@@ -863,14 +855,7 @@ export default function TaskDetailPage() {
       </Card>
 
       {historyNodeIds.length > 0 && (
-        <Card
-          title="历史轮次（评审驳回封存）"
-          extra={
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              评审驳回后本轮文档与评审记录一并封存，按轮次依次展示
-            </Typography.Text>
-          }
-        >
+        <Card title="历史轮次">
           <Space direction="vertical" size={16} style={{ width: '100%' }}>
             {historyNodeIds.map((nodeId) => (
               <div key={nodeId}>
