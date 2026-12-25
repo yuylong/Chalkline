@@ -74,7 +74,7 @@ import {
   ArtifactHistoryRounds,
   LedgerArtifactsList,
 } from '../gates/CurrentNodePanel'
-import { NodeFilesPanel } from '../gates/NodeFiles'
+import { TaskNodeFilesCard } from '../gates/NodeFiles'
 import { ReviewActions } from '../gates/ReviewAction'
 import TaskTree from './components/TaskTree'
 
@@ -710,17 +710,6 @@ export default function TaskDetailPage() {
                       </Space>
                     )}
                   </div>
-                  <div style={{ marginTop: 12, borderTop: '1px dashed #f0f0f0', paddingTop: 10 }}>
-                    <NodeFilesPanel
-                      scope="task"
-                      workItemId={id}
-                      nodeId={n.id}
-                      files={t.workflow?.files}
-                      canUpload={perms.canEditWorkItem}
-                      memberNames={memberNames}
-                      onChanged={invalidate}
-                    />
-                  </div>
                 </div>
               )
             })}
@@ -786,6 +775,18 @@ export default function TaskDetailPage() {
             onView={setViewing}
           />
         </Card>
+      )}
+
+      {!t.draft && (
+        <TaskNodeFilesCard
+          workItemId={id}
+          files={t.workflow?.files}
+          nodes={nodes}
+          uploadNodeId={actionable[0]?.id}
+          canUpload={perms.canEditWorkItem}
+          memberNames={memberNames}
+          onChanged={invalidate}
+        />
       )}
 
       <MembersCard
