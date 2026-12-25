@@ -8,6 +8,7 @@ import 'dayjs/locale/zh-cn'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import AppRoutes from './app/routes'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import './index.css'
 
 dayjs.locale('zh-cn')
@@ -26,7 +27,9 @@ createRoot(document.getElementById('root')!).render(
     <ConfigProvider locale={zhCN}>
       <AntdApp>
         <QueryClientProvider client={queryClient}>
-          <AppRoutes />
+          <ErrorBoundary>
+            <AppRoutes />
+          </ErrorBoundary>
         </QueryClientProvider>
       </AntdApp>
     </ConfigProvider>

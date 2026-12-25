@@ -304,7 +304,7 @@ export default function TaskDetailPage() {
   const nodes = t.workflow?.nodes ?? []
   const actionable = nodes.filter((n) => ACTIONABLE_STATUSES.has(n.status))
   const blockersOf = (nodeId: string): Blocker[] | undefined =>
-    nextQuery.data?.nextActions.find((a) => a.nodeId === nodeId)?.blockers
+    (nextQuery.data?.nextActions ?? []).find((a) => a.nodeId === nodeId)?.blockers
   const approvals = t.workflow?.approvals
   const nodeName = (nodeId: string) => nodes.find((n) => n.id === nodeId)?.name ?? nodeId
   const nodeStatusOf = (nodeId: string) => nodes.find((n) => n.id === nodeId)?.status ?? ''

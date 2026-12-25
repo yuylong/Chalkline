@@ -1607,9 +1607,11 @@ func (s *Service) GetNextAction(ctx context.Context, actor Actor, wtype workitem
 	}
 
 	// 权限过滤（mcp.md：对无权执行的成员不返回该工具）。
+	// 置为空数组而非 nil：序列化后必须是 [] 而不是 null（next_action.go 的返回契约，
+	// 控制台直接对 nextActions 调 .find，null 会抛异常把整页打白）。
 	if !s.canOperateWorkItem(ctx, q, actor, mc, wtype, workItemID) {
-		report.NextActions = nil
-		report.AllowedActions = nil
+		report.NextActions = []workflow.ActionView{}
+		report.AllowedActions = []string{}
 		switch report.Status {
 		case "done":
 		case "awaiting_review":

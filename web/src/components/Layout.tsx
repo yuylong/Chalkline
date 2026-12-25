@@ -21,6 +21,7 @@ import type {
   WhoamiView,
 } from '../shared/types'
 import { ITERATIONS_MORE_PREFIX, PRODUCTS_MORE_KEY, useProductNavItems } from './ProductNav'
+import { ErrorBoundary } from './ErrorBoundary'
 
 const REVIEW_POLL_MS = 10_000
 // 用户文档入口：GitHub Wiki（Home 页），见 docs/modules/console.md「导航结构」。
@@ -386,7 +387,9 @@ export default function Layout() {
               minHeight: 0,
             }}
           >
-            <Outlet />
+            <ErrorBoundary resetKey={location.pathname}>
+              <Outlet />
+            </ErrorBoundary>
           </AntLayout.Content>
         </AntLayout>
       </AntLayout>

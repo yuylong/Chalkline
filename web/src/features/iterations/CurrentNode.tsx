@@ -113,7 +113,7 @@ export default function IterationCurrentNodePage() {
 
   const it = itQuery.data
   const meta = nodeStatusMeta[node.status] ?? { label: node.status, color: 'default' }
-  const blockers = nextQuery.data?.nextActions.find((a) => a.nodeId === nodeId)?.blockers
+  const blockers = (nextQuery.data?.nextActions ?? []).find((a) => a.nodeId === nodeId)?.blockers
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

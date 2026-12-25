@@ -237,8 +237,10 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
 
   const stages = wfQuery.data?.nodes ?? []
   const actionable = stages.filter((n) => ACTIONABLE_STATUSES.has(n.status))
+  // nextActions 可能为 null（只读查看人：服务端权限过滤后返回空数组，历史版本返回 null），
+  // 不能直接 .find，否则整页渲染抛异常。
   const blockersOf = (nodeId: string): Blocker[] | undefined =>
-    nextQuery.data?.nextActions.find((a) => a.nodeId === nodeId)?.blockers
+    (nextQuery.data?.nextActions ?? []).find((a) => a.nodeId === nodeId)?.blockers
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
