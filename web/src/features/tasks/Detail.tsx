@@ -357,6 +357,11 @@ export default function TaskDetailPage() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <Card
+        title={
+          <Button size="small" onClick={() => navigate(backTarget)}>
+            {backLabel}
+          </Button>
+        }
         extra={
           <Space>
             {t.draft && perms.canEditWorkItem && (
@@ -414,9 +419,9 @@ export default function TaskDetailPage() {
       >
         <Space direction="vertical" size={6} style={{ width: '100%' }}>
           <Space wrap>
-            <Button onClick={() => navigate(backTarget)}>{backLabel}</Button>
             <Typography.Title level={4} style={{ margin: 0 }}>
-              {t.draft ? '草稿任务' : `${t.number}`} {t.title}
+              <Tag>{t.draft ? '草稿' : t.number}</Tag>
+              {t.title}
             </Typography.Title>
             <Tag color={taskStatusMeta[t.status]?.color}>
               {taskStatusMeta[t.status]?.label ?? t.status}

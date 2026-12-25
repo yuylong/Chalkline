@@ -53,6 +53,7 @@ import type {
   MemberView,
   ModuleView,
   NextActionReport,
+  ProductDetail,
   TaskView,
   WhoamiView,
   WorkflowView,
@@ -145,6 +146,11 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
   })
 
   const productId = itQuery.data?.productId ?? ''
+  const productQuery = useQuery({
+    queryKey: ['product', productId],
+    queryFn: () => apiGet<ProductDetail>(`/products/${productId}`),
+    enabled: productId !== '',
+  })
   const membersQuery = useQuery({
     queryKey: ['members', productId],
     queryFn: () => apiGet<ListEnvelope<MemberView>>(`/products/${productId}/members`),
@@ -245,6 +251,11 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <Card
+        title={
+          <Button size="small" onClick={() => navigate(`/products/${it.productId}`)}>
+            ← 返回产品
+          </Button>
+        }
         extra={
           <Space>
             {perms.canEditWorkItem && (
@@ -272,7 +283,8 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         <Space direction="vertical" size={6} style={{ width: '100%' }}>
           <Space wrap>
             <Typography.Title level={4} style={{ margin: 0 }}>
-              {it.number} {it.name}
+              <Tag>{it.number}</Tag>
+              {it.name}
             </Typography.Title>
             <Tag color={iterationStatusMeta[it.status]?.color}>
               {iterationStatusMeta[it.status]?.label ?? it.status}
@@ -290,9 +302,14 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
             </span>
             <span>未终结任务：{it.openTasks}</span>
             <span>生命周期模板：{it.workflowName}</span>
-            <Typography.Link onClick={() => navigate(`/products/${it.productId}`)}>
-              所属产品
-            </Typography.Link>
+            <span>
+              所属产品：
+              <Typography.Link onClick={() => navigate(`/products/${it.productId}`)}>
+                {productQuery.data
+                  ? `${productQuery.data.name}（${productQuery.data.key}）`
+                  : '…'}
+              </Typography.Link>
+            </span>
           </Space>
           <Space size={8}>
             <span>生命周期进度</span>
