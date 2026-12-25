@@ -133,7 +133,7 @@ export function MembersCard({
         title={title}
         extra={
           canManage ? (
-            <Button size="small" onClick={() => setAddOpen(true)}>
+            <Button size="small" type="primary" onClick={() => setAddOpen(true)}>
               添加成员
             </Button>
           ) : (
