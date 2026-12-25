@@ -23,7 +23,7 @@ export default function TaskList({ tasks, workflows, memberNames, loading }: Tas
 
   if (loading) return <Skeleton active paragraph={{ rows: 6 }} />
   if (tasks.length === 0) {
-    return <Empty description="迭代下暂无任务（正式任务须在允许阶段创建；任意阶段可先建草稿）" />
+    return <Empty description="迭代下暂无任务" />
   }
 
   // 泳道顺序：首个可用模板的节点序优先，其余模板追加未见过的节点名。

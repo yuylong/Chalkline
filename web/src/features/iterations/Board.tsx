@@ -22,7 +22,7 @@ export default function TaskBoard({ tasks, workflows, memberNames, loading }: Bo
 
   if (loading) return <Skeleton active paragraph={{ rows: 6 }} />
   if (tasks.length === 0) {
-    return <Empty description="迭代下暂无任务（正式任务须在允许阶段创建；任意阶段可先建草稿）" />
+    return <Empty description="迭代下暂无任务" />
   }
 
   const laneTitles = orderedLanes(workflows)
