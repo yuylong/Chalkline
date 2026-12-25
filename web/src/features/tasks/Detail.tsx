@@ -1,5 +1,6 @@
 // 任务详情：基本信息、流程节点（卡片 / 列表）、当前节点操作（材料提交与补挂
-// 走弹窗）、成果物列表、子任务（树形列表 / 卡片）、历史轮次（页面最底部，归档材料回看）。
+// 走弹窗）、成果物列表（各阶段内附本阶段评审记录）、子任务（树形列表 / 卡片）、
+// 历史轮次（页面最底部，归档材料回看）。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
@@ -19,7 +20,6 @@ import {
   Skeleton,
   Space,
   Tag,
-  Timeline,
   TreeSelect,
   Typography,
 } from 'antd'
@@ -715,41 +715,15 @@ export default function TaskDetailPage() {
             })}
           </Space>
         )}
-        {!t.draft && approvals && approvals.length > 0 && (
-          <div style={{ marginTop: 16, borderTop: '1px dashed #f0f0f0', paddingTop: 12 }}>
-            <Typography.Text strong>审批记录</Typography.Text>
-            <Timeline
-              style={{ marginTop: 12 }}
-              items={approvals.map((a, i) => ({
-                key: `${a.reviewerId}-${i}`,
-                color: a.decision === 'approve' ? 'green' : 'red',
-                children: (
-                  <div>
-                    <Space wrap>
-                      <Typography.Text strong>{memberNameOf(memberNames, a.reviewerId)}</Typography.Text>
-                      <Tag color={a.decision === 'approve' ? 'green' : 'red'}>
-                        {a.decision === 'approve' ? '通过' : '驳回'}
-                      </Tag>
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        {a.nodeId ? `${nodeName(a.nodeId)} · ` : ''}
-                        {fmtTime(a.createdAt)}
-                      </Typography.Text>
-                    </Space>
-                    {a.comment && <div style={{ whiteSpace: 'pre-wrap' }}>{a.comment}</div>}
-                  </div>
-                ),
-              }))}
-            />
-          </div>
-        )}
       </Card>
 
       {!t.draft && (
-        <Card title="成果物列表（按步骤组织 · 当前轮次单份文档）">
+        <Card title="成果物列表">
           <ArtifactBrowser
             artifacts={roundArtifacts}
             nodes={t.workflow?.nodes}
             memberNames={memberNames}
+            approvals={approvals}
             documentContext={{ scope: 'task', workItemId: id }}
             canEdit={canEditCurrentArtifact}
             onEdit={setEditingArtifact}

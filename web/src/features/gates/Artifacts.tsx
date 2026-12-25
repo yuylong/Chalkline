@@ -15,6 +15,7 @@ import {
   Select,
   Space,
   Tag,
+  Timeline,
   Typography,
 } from 'antd'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -231,6 +232,8 @@ export interface ArtifactBrowserProps {
   focusNodeId?: string
   /** userId → 显示名（可选）。 */
   memberNames?: Record<string, string>
+  /** 当前轮次的评审记录：传入后在各阶段分组内展示本阶段评审记录；无记录（含无门禁）的阶段不显示。 */
+  approvals?: ApprovalRecord[]
   /** 来源工作项：传入后每条成果物提供「全屏」入口（新标签独立页面）。 */
   documentContext?: DocumentViewContext
   /** 当前材料是否可编辑（节点未审批且操作者是作者/产品 owner/admin）。 */
@@ -239,12 +242,13 @@ export interface ArtifactBrowserProps {
   onEdit?: (artifact: ArtifactRef) => void
 }
 
-/** 成果物浏览器：按工作流步骤分组，逐条点开查看。 */
+/** 成果物浏览器：按工作流步骤分组，逐条点开查看；各阶段内附本阶段评审记录。 */
 export function ArtifactBrowser({
   artifacts,
   nodes,
   focusNodeId,
   memberNames,
+  approvals,
   documentContext,
   canEdit,
   onEdit,
@@ -252,7 +256,7 @@ export function ArtifactBrowser({
   const [detail, setDetail] = useState<ArtifactDetail | null>(null)
   const { labelOf } = useArtifactKindOptions()
 
-  if (!artifacts || artifacts.length === 0) {
+  if ((artifacts ?? []).length === 0 && (approvals ?? []).length === 0) {
     return (
       <Empty
         image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -268,12 +272,18 @@ export function ArtifactBrowser({
     order.set(n.id, i)
   }
   const groups = new Map<string, ArtifactRef[]>()
-  for (const a of artifacts) {
+  for (const a of artifacts ?? []) {
     const list = groups.get(a.nodeId) ?? []
     list.push(a)
     groups.set(a.nodeId, list)
   }
-  const nodeIds = [...groups.keys()].sort((x, y) => {
+  const approvalGroups = new Map<string, ApprovalRecord[]>()
+  for (const a of approvals ?? []) {
+    const list = approvalGroups.get(a.nodeId) ?? []
+    list.push(a)
+    approvalGroups.set(a.nodeId, list)
+  }
+  const nodeIds = [...new Set([...groups.keys(), ...approvalGroups.keys()])].sort((x, y) => {
     if (focusNodeId) {
       if (x === focusNodeId) return -1
       if (y === focusNodeId) return 1
@@ -287,6 +297,8 @@ export function ArtifactBrowser({
         const node = (nodes ?? []).find((n) => n.id === nodeId)
         const meta = node ? nodeStatusMeta[node.status] : undefined
         const focused = nodeId === focusNodeId
+        const nodeArtifacts = groups.get(nodeId) ?? []
+        const nodeApprovals = approvalGroups.get(nodeId) ?? []
         return (
           <Card
             key={nodeId}
@@ -299,59 +311,96 @@ export function ArtifactBrowser({
               </Space>
             }
           >
-            <Space direction="vertical" size={6} style={{ width: '100%' }}>
-              {(groups.get(nodeId) ?? []).map((a, i) => (
-                <div
-                  key={a.id ?? `${a.kind}-${i}`}
-                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
-                >
-                  <Space wrap size={[8, 4]}>
-                    <Tag color="orange">{labelOf(a.kind)}</Tag>
-                    {(a.entryNo ?? 0) > 1 ? <Tag>第 {a.entryNo} 份</Tag> : null}
-                    <Tag>{a.provider}</Tag>
-                    {a.title || a.url || a.externalId ? (
-                      <Typography.Text ellipsis style={{ maxWidth: 360 }}>
-                        {a.title || a.url || a.externalId}
-                      </Typography.Text>
-                    ) : a.content ? (
-                      <MarkdownInlineSummary text={a.content} />
-                    ) : (
-                      <Typography.Text type="secondary">—</Typography.Text>
-                    )}
-                    {a.submittedBy && (
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        {memberNameOf(memberNames ?? {}, a.submittedBy)}
-                      </Typography.Text>
-                    )}
-                  </Space>
-                  <Space size={0}>
-                    {onEdit && a.id && (!canEdit || canEdit(a)) && (
-                      <Button size="small" type="link" onClick={() => onEdit(a)}>
-                        编辑
-                      </Button>
-                    )}
-                    <Button
-                      size="small"
-                      type="link"
-                      onClick={() => setDetail({ artifact: a, nodeName: names.get(nodeId) })}
+            <Space direction="vertical" size={8} style={{ width: '100%' }}>
+              {nodeArtifacts.length > 0 && (
+                <Space direction="vertical" size={6} style={{ width: '100%' }}>
+                  {nodeArtifacts.map((a, i) => (
+                    <div
+                      key={a.id ?? `${a.kind}-${i}`}
+                      style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
                     >
-                      查看
-                    </Button>
-                    {a.id && documentContext && (
-                      <Button
-                        size="small"
-                        type="link"
-                        href={documentViewerPath(documentContext.scope, documentContext.workItemId, a.id)}
-                        target="_blank"
-                        rel="noreferrer"
-                        title="在新标签页全屏查看，适合评审投屏"
-                      >
-                        全屏
-                      </Button>
-                    )}
-                  </Space>
+                      <Space wrap size={[8, 4]}>
+                        <Tag color="orange">{labelOf(a.kind)}</Tag>
+                        {(a.entryNo ?? 0) > 1 ? <Tag>第 {a.entryNo} 份</Tag> : null}
+                        <Tag>{a.provider}</Tag>
+                        {a.title || a.url || a.externalId ? (
+                          <Typography.Text ellipsis style={{ maxWidth: 360 }}>
+                            {a.title || a.url || a.externalId}
+                          </Typography.Text>
+                        ) : a.content ? (
+                          <MarkdownInlineSummary text={a.content} />
+                        ) : (
+                          <Typography.Text type="secondary">—</Typography.Text>
+                        )}
+                        {a.submittedBy && (
+                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            {memberNameOf(memberNames ?? {}, a.submittedBy)}
+                          </Typography.Text>
+                        )}
+                      </Space>
+                      <Space size={0}>
+                        {onEdit && a.id && (!canEdit || canEdit(a)) && (
+                          <Button size="small" type="link" onClick={() => onEdit(a)}>
+                            编辑
+                          </Button>
+                        )}
+                        <Button
+                          size="small"
+                          type="link"
+                          onClick={() => setDetail({ artifact: a, nodeName: names.get(nodeId) })}
+                        >
+                          查看
+                        </Button>
+                        {a.id && documentContext && (
+                          <Button
+                            size="small"
+                            type="link"
+                            href={documentViewerPath(documentContext.scope, documentContext.workItemId, a.id)}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="在新标签页全屏查看，适合评审投屏"
+                          >
+                            全屏
+                          </Button>
+                        )}
+                      </Space>
+                    </div>
+                  ))}
+                </Space>
+              )}
+              {nodeApprovals.length > 0 && (
+                <div
+                  style={{
+                    borderTop: nodeArtifacts.length > 0 ? '1px dashed #f0f0f0' : undefined,
+                    paddingTop: nodeArtifacts.length > 0 ? 8 : 0,
+                  }}
+                >
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    本阶段评审记录
+                  </Typography.Text>
+                  <Timeline
+                    style={{ marginTop: 8 }}
+                    items={nodeApprovals.map((a, i) => ({
+                      key: `${a.reviewerId}-${i}`,
+                      color: a.decision === 'approve' ? 'green' : 'red',
+                      children: (
+                        <div>
+                          <Space wrap size={6}>
+                            <Typography.Text strong>{memberNameOf(memberNames ?? {}, a.reviewerId)}</Typography.Text>
+                            <Tag color={a.decision === 'approve' ? 'green' : 'red'}>
+                              {a.decision === 'approve' ? '通过' : '驳回'}
+                            </Tag>
+                            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                              {fmtTime(a.createdAt)}
+                            </Typography.Text>
+                          </Space>
+                          {a.comment && <div style={{ whiteSpace: 'pre-wrap' }}>{a.comment}</div>}
+                        </div>
+                      ),
+                    }))}
+                  />
                 </div>
-              ))}
+              )}
             </Space>
           </Card>
         )
