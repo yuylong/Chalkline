@@ -1,13 +1,14 @@
 // 「当前节点」摘要与详情（两个组件）：
 // - CurrentNodeSummary：迭代页「当前节点摘要」卡中的可点行——阶段名、状态、
 //   成果物/评审计数、最新成果物标题、阻塞计数；点击进入节点详情页。
-// - CurrentNodeDetail：节点详情页主体——阻塞提示、按节点状态给出的操作
-//   （开始 / 录入并提交成果物 / 通过·驳回）、节点内成果物清单与评审意见。
+// - CurrentNodeDetail：节点详情页主体——阻塞提示、节点内成果物清单与评审意见；
+//   台账列表 / 文件附件 / 历史轮次拆成独立卡片。按节点状态给出的操作按钮
+//   （开始 / 录入并提交成果物 / 通过·驳回）放在「节点详情」卡片标题右侧。
 //   详情页只展示文档标题与元数据（含外部 provider 文档的直达链接）与三行摘要，
 //   正文与编辑表单都在弹窗里，不就地渲染。
 //
 // 数据来源：实例视图（父组件已持有 wfQuery）与 next-action 阻塞项，均为服务端事实。
-import { App, Button, Modal, Popconfirm, Space, Tag, Timeline, Typography } from 'antd'
+import { App, Button, Card, Modal, Popconfirm, Space, Tag, Timeline, Typography } from 'antd'
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { apiPost } from '../../shared/api'
@@ -705,118 +706,115 @@ export function CurrentNodeDetail({
     }
   }
 
-  return (
-    <Space direction="vertical" size={14} style={{ width: '100%' }}>
-      <BlockerList blockers={blockers} />
+  const readOnly = !canEditWorkItem && !canApprove
+  const canStart = node.status === 'ready' && canEditWorkItem && !!onStart
+  const canSubmit =
+    (node.status === 'in_progress' || node.status === 'rejected') && canEditWorkItem
+  const canReview = node.status === 'awaiting_review' && (canApprove || canEditWorkItem)
+  let actionHint: string | null = null
+  if (readOnly) {
+    actionHint = '你对该工作项只有查看权限；如需推进或提交材料请联系迭代 PM。'
+  } else if (node.status === 'ready' && !canStart) {
+    actionHint = '该阶段尚未开始，请先开始阶段后再操作。'
+  } else if (node.status === 'passed') {
+    actionHint = '该阶段已通过，不可再提交。'
+  } else if (!ACTIONABLE_STATUSES.has(node.status) && node.status !== 'passed') {
+    actionHint = '该阶段暂不可操作。'
+  }
 
-      {/* 操作区：按节点状态与查看人权限给出可执行动作（只读访客不展示操作按钮） */}
-      <div>
-        {!canEditWorkItem && !canApprove ? (
-          <Typography.Text type="secondary">
-            你对该工作项只有查看权限；如需推进或提交材料请联系迭代 PM。
-          </Typography.Text>
-        ) : (
-          <>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              操作
-            </Typography.Text>
-            <div style={{ marginTop: 6 }}>
-              {node.status === 'ready' &&
-                (canEditWorkItem && onStart ? (
-                  <Button type="primary" size="small" loading={starting} onClick={onStart}>
-                    开始阶段
-                  </Button>
-                ) : (
-                  <Typography.Text type="secondary">
-                    该阶段尚未开始，请先开始阶段后再操作。
-                  </Typography.Text>
-                ))}
-              {(node.status === 'in_progress' || node.status === 'rejected') && canEditWorkItem && (
-                <Button type="primary" size="small" onClick={() => setFormOpen(true)}>
-                  录入并提交成果物
+  const nodeActions = (
+    <Space size={8} wrap>
+      {canStart && onStart && (
+        <Button type="primary" size="small" loading={starting} onClick={onStart}>
+          开始阶段
+        </Button>
+      )}
+      {canSubmit && (
+        <Button type="primary" size="small" onClick={() => setFormOpen(true)}>
+          录入并提交成果物
+        </Button>
+      )}
+      {node.status === 'awaiting_review' && (
+        <>
+          {canApprove && (
+            <ReviewActions scope={scope} workItemId={workItemId} nodeId={node.id} onDone={onDone} />
+          )}
+          {canEditWorkItem && (
+            <>
+              <Button size="small" onClick={() => setFormOpen(true)}>
+                补挂材料
+              </Button>
+              <Popconfirm
+                title="生成 AI 预评审？"
+                description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为 pre_review 材料挂到本节点（材料不是审批，不改变节点状态；替换已有 pre_review 按材料变更处理，已有审批记录后不可替换）"
+                onConfirm={runPreReview}
+              >
+                <Button size="small" loading={aiBusy}>
+                  AI 预评审
                 </Button>
-              )}
-              {node.status === 'awaiting_review' && (
+              </Popconfirm>
+            </>
+          )}
+        </>
+      )}
+    </Space>
+  )
+
+  return (
+    <>
+      <Card
+        title="节点详情"
+        extra={canStart || canSubmit || canReview ? nodeActions : undefined}
+      >
+        <Space direction="vertical" size={14} style={{ width: '100%' }}>
+          <BlockerList blockers={blockers} />
+          {actionHint && <Typography.Text type="secondary">{actionHint}</Typography.Text>}
+
+          {/* 评审意见：与成果物列表同级的小节标题 */}
+          <div>
+            <Typography.Text strong>评审意见</Typography.Text>
+            <div style={{ marginTop: 8 }}>
+              <NodeApprovals approvals={approvals} nodeId={node.id} memberNames={memberNames} />
+            </div>
+          </div>
+
+          {/* 节点成果物（单份类型，标题 + 三行摘要预览） */}
+          <div>
+            <Typography.Text strong>节点成果物</Typography.Text>
+            <div style={{ marginTop: 8 }}>
+              {roundDocs.length === 0 ? (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {node.status === 'passed'
+                    ? '该阶段已通过，暂无单份文档。'
+                    : '当前轮次暂无单份文档。'}
+                </Typography.Text>
+              ) : (
                 <Space direction="vertical" size={8} style={{ width: '100%' }}>
-                  {canApprove && (
-                    <ReviewActions scope={scope} workItemId={workItemId} nodeId={node.id} onDone={onDone} />
-                  )}
-                  {canEditWorkItem && (
-                    <Space size={8} wrap>
-                      <Button size="small" onClick={() => setFormOpen(true)}>
-                        补挂材料
-                      </Button>
-                      <Popconfirm
-                        title="生成 AI 预评审？"
-                        description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为 pre_review 材料挂到本节点（材料不是审批，不改变节点状态；替换已有 pre_review 按材料变更处理，已有审批记录后不可替换）"
-                        onConfirm={runPreReview}
-                      >
-                        <Button size="small" loading={aiBusy}>
-                          AI 预评审
-                        </Button>
-                      </Popconfirm>
-                    </Space>
-                  )}
+                  {roundDocs.map((a, i) => (
+                    <ArtifactRow
+                      key={`${a.kind}-${i}`}
+                      artifact={a}
+                      memberNames={memberNames}
+                      showSummary
+                      actions={
+                        editable && canEditArtifact?.(a) && a.id ? (
+                          <Button size="small" type="link" onClick={() => setEditingArtifact(a)}>
+                            编辑
+                          </Button>
+                        ) : undefined
+                      }
+                      onView={() => setViewing(a)}
+                    />
+                  ))}
                 </Space>
               )}
-              {node.status === 'passed' && (
-                <Typography.Text type="secondary">该阶段已通过，不可再提交。</Typography.Text>
-              )}
-              {!ACTIONABLE_STATUSES.has(node.status) && node.status !== 'passed' && (
-                <Typography.Text type="secondary">该阶段暂不可操作。</Typography.Text>
-              )}
             </div>
-          </>
-        )}
-      </div>
-
-      {/* 评审意见：与成果物列表同级的小节标题 */}
-      <div>
-        <Typography.Text strong>评审意见（本阶段）</Typography.Text>
-        <div style={{ marginTop: 8 }}>
-          <NodeApprovals approvals={approvals} nodeId={node.id} memberNames={memberNames} />
-        </div>
-      </div>
-
-      {/* 当前轮次文档（单份类型，标题 + 三行摘要预览） */}
-      <div>
-        <Typography.Text strong>当前轮次文档（单份类型）</Typography.Text>
-        <div style={{ marginTop: 8 }}>
-          {roundDocs.length === 0 ? (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {node.status === 'passed'
-                ? '该阶段已通过，暂无单份文档。'
-                : '当前轮次暂无单份文档。'}
-            </Typography.Text>
-          ) : (
-            <Space direction="vertical" size={8} style={{ width: '100%' }}>
-              {roundDocs.map((a, i) => (
-                <ArtifactRow
-                  key={`${a.kind}-${i}`}
-                  artifact={a}
-                  memberNames={memberNames}
-                  showSummary
-                  actions={
-                    editable && canEditArtifact?.(a) && a.id ? (
-                      <Button size="small" type="link" onClick={() => setEditingArtifact(a)}>
-                        编辑
-                      </Button>
-                    ) : undefined
-                  }
-                  onView={() => setViewing(a)}
-                />
-              ))}
-            </Space>
-          )}
-        </div>
-      </div>
+          </div>
+        </Space>
+      </Card>
 
       {/* 台账列表：台账型（会议纪要等）不参与轮次，可随时修改 */}
-      <div>
-        <Typography.Text strong>台账列表</Typography.Text>
-        <Typography.Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>
-          （台账型文档不参与评审轮次，round_no 恒 0，可随时修改）
-        </Typography.Text>
+      <Card title="台账列表">
         <div style={{ marginTop: 8 }}>
           {ledgerDocs.length === 0 ? (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -844,7 +842,7 @@ export function CurrentNodeDetail({
             </Space>
           )}
         </div>
-      </div>
+      </Card>
 
       {/* 文件附件：台账型，不参与评审与门禁 */}
       <NodeFilesPanel
@@ -858,9 +856,8 @@ export function CurrentNodeDetail({
       />
 
       {/* 历史轮次：按提交轮次分组容器，每轮同时列出该轮材料与评审意见。 */}
-      <div>
-        <Typography.Text strong>历史轮次</Typography.Text>
-        <Typography.Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>
+      <Card title="历史轮次">
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           （评审驳回后本轮文档与评审记录一并封存，按轮次依次展示）
         </Typography.Text>
         <div style={{ marginTop: 8 }}>
@@ -880,7 +877,7 @@ export function CurrentNodeDetail({
             />
           )}
         </div>
-      </div>
+      </Card>
 
       <ArtifactDocumentModal
         artifact={viewing}
@@ -953,7 +950,7 @@ export function CurrentNodeDetail({
           />
         )}
       </Modal>
-    </Space>
+    </>
   )
 }
 /** 判定节点是否处于「当前可操作」状态（与 ACTIONABLE_STATUSES 一致，供父组件筛选）。 */

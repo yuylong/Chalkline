@@ -134,26 +134,24 @@ export default function IterationCurrentNodePage() {
         </Space>
       </Card>
 
-      <Card title="节点详情">
-        <CurrentNodeDetail
-          scope="iteration"
-          workItemId={id}
-          node={node}
-          artifacts={wfQuery.data.artifacts}
-          approvals={wfQuery.data.approvals}
-          artifactHistory={wfQuery.data.artifactHistory}
-          approvalHistory={wfQuery.data.approvalHistory}
-          files={wfQuery.data.files}
-          blockers={blockers}
-          memberNames={memberNames}
-          canEditArtifact={canEditArtifact}
-          canEditWorkItem={perms.canEditWorkItem}
-          canApprove={perms.canApprove}
-          onStart={node.status === 'ready' && perms.canEditWorkItem ? () => startMut.mutate() : undefined}
-          starting={startMut.isPending}
-          onDone={invalidate}
-        />
-      </Card>
+      <CurrentNodeDetail
+        scope="iteration"
+        workItemId={id}
+        node={node}
+        artifacts={wfQuery.data.artifacts}
+        approvals={wfQuery.data.approvals}
+        artifactHistory={wfQuery.data.artifactHistory}
+        approvalHistory={wfQuery.data.approvalHistory}
+        files={wfQuery.data.files}
+        blockers={blockers}
+        memberNames={memberNames}
+        canEditArtifact={canEditArtifact}
+        canEditWorkItem={perms.canEditWorkItem}
+        canApprove={perms.canApprove}
+        onStart={node.status === 'ready' && perms.canEditWorkItem ? () => startMut.mutate() : undefined}
+        starting={startMut.isPending}
+        onDone={invalidate}
+      />
     </div>
   )
 }

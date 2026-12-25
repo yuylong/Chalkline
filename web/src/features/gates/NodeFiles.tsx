@@ -124,34 +124,33 @@ export function NodeFilesPanel({
     .sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))
 
   return (
-    <div>
-      <Space wrap>
-        <Typography.Text strong>文件附件</Typography.Text>
-        {canUpload && (
+    <Card
+      title="文件附件"
+      extra={
+        canUpload ? (
           <Upload {...uploadProps}>
             <Button size="small" type="primary">
               上传文件
             </Button>
           </Upload>
-        )}
-      </Space>
-      <div style={{ marginTop: 8 }}>
-        {mine.length === 0 ? (
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            该节点暂无附件。
-          </Typography.Text>
-        ) : (
-          <List
-            size="small"
-            bordered
-            dataSource={mine}
-            renderItem={(f) =>
-              nodeFileRow(f, canUpload, memberNames ?? {}, (x) => void remove(x))
-            }
-          />
-        )}
-      </div>
-    </div>
+        ) : undefined
+      }
+    >
+      {mine.length === 0 ? (
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          该节点暂无附件。
+        </Typography.Text>
+      ) : (
+        <List
+          size="small"
+          bordered
+          dataSource={mine}
+          renderItem={(f) =>
+            nodeFileRow(f, canUpload, memberNames ?? {}, (x) => void remove(x))
+          }
+        />
+      )}
+    </Card>
   )
 }
 
