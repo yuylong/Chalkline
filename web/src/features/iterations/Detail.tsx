@@ -304,8 +304,8 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
       <Card
         title={
           prefs.iterationNodeView === 'list'
-            ? '阶段列表（生命周期节点 · 按模板顺序纵向排列）'
-            : '阶段泳道（生命周期节点 · 并行阶段并列展示）'
+            ? '阶段列表'
+            : '阶段泳道'
         }
         extra={
           <Segmented
@@ -411,7 +411,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         title={
           prefs.iterationTaskView === 'list'
             ? '任务列表'
-            : '任务看板（按各任务工作流当前节点分列）'
+            : '任务看板'
         }
         extra={
           <Space>
