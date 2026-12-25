@@ -566,12 +566,12 @@ export default function TaskDetailPage() {
       >
         {t.draft ? (
           <Typography.Text type="secondary">
-            草稿未实例化任务流；转正后此处显示流程节点。
+            草稿转正后显示流程节点。
           </Typography.Text>
         ) : prefsLoading ? (
           <Skeleton active paragraph={{ rows: 2 }} />
         ) : nodes.length === 0 ? (
-          <Typography.Text type="secondary">未加载到任务流实例。</Typography.Text>
+          <Typography.Text type="secondary">未加载到任务流节点。</Typography.Text>
         ) : prefs.taskNodeView === 'list' ? (
           <List
             size="small"
@@ -631,7 +631,7 @@ export default function TaskDetailPage() {
       <Card title="当前任务的操作">
         {t.draft ? (
           <Typography.Text type="secondary">
-            草稿未实例化任务流；转正后此处显示节点推进与门禁操作。
+            草稿转正后显示节点操作。
           </Typography.Text>
         ) : actionable.length === 0 ? (
           <Typography.Text type="secondary">
@@ -703,7 +703,7 @@ export default function TaskDetailPage() {
                             </Button>
                             <Popconfirm
                               title="生成 AI 预评审？"
-                              description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为 pre_review 材料挂到本节点（材料不是审批，不改变节点状态；替换已有 pre_review 按材料变更处理，已有审批记录后不可替换）"
+                              description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为材料挂到本节点。"
                               onConfirm={() => runPreReview(n.id, n.name)}
                             >
                               <Button size="small" loading={aiBusyNode === n.id}>

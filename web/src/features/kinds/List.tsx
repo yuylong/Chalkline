@@ -158,8 +158,7 @@ export default function ArtifactKindList() {
       </Typography.Title>
       <Space direction="vertical" size={12} style={{ width: '100%' }}>
         <Typography.Text type="secondary">
-          材料类型决定门禁材料的允许来源与单份/台账语义。内置类型不可删除；被工作流模板或存量材料
-          引用的类型不可删除/归档，只能先解除引用（归档后既有数据仍可读，但新建下拉框不再出现）。
+          内置类型不可删除；被引用的类型需先解除引用才能删除或归档。
         </Typography.Text>
         {query.isError && <ApiErrorBanner error={query.error as Error} />}
         <Space>

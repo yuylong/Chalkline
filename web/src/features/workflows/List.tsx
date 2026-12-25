@@ -199,9 +199,9 @@ export default function WorkflowList() {
       >
         <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
           {editor?.mode === 'import'
-            ? '粘贴导出的 YAML：id/名称冲突时服务端会换 id 或升版本。'
+            ? '粘贴导出的 YAML 导入工作流。'
             : editor?.mode === 'edit'
-              ? '保存即生成新版本（版本号自动递增），已运行实例不受影响。'
+              ? '保存即生成新版本，已运行实例不受影响。'
               : '节点类型：normal / auto / terminal；门禁字段：gate.approvals、gate.roles、gate.artifacts。'}
         </Typography.Paragraph>
         <Input.TextArea

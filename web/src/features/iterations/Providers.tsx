@@ -239,9 +239,6 @@ export function ProviderBindingFields() {
   return (
     <Space direction="vertical" size={4} style={{ width: '100%' }}>
       <Typography.Text strong>成果物 provider（必选）</Typography.Text>
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        {PROVIDER_CATEGORY_META.artifact.hint}；选 inline 表示直接存入 Chalkline，外部 provider 只回填摘要与链接。
-      </Typography.Text>
       <Form.Item
         name="artifactProvider"
         label="记录位置"
@@ -296,9 +293,6 @@ export function ProviderBindingFields() {
       <Typography.Text strong style={{ marginTop: 8 }}>
         流程记录 provider（可选）
       </Typography.Text>
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        {PROVIDER_CATEGORY_META.process.hint}：每个阶段与任务在该 project 建票，节点动作追加回复。
-      </Typography.Text>
       <Form.Item name="processProvider" label="流程记录">
         <Select allowClear placeholder="不记录" options={CATEGORY_PROVIDER_OPTIONS.process} />
       </Form.Item>
@@ -335,9 +329,6 @@ export function ProviderBindingFields() {
 
       <Typography.Text strong style={{ marginTop: 8 }}>
         代码库 provider（可选，可多个）
-      </Typography.Text>
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        {PROVIDER_CATEGORY_META.code.hint}：绑定后 pr 材料可关联到代码库，成果物也可推送到仓库目录。
       </Typography.Text>
       <Form.List name="codeProviders">
         {(fields, { add, remove }) => (
@@ -473,7 +464,7 @@ export function ProviderBindingSummary({ providers }: { providers?: IterationPro
         return (
           <div key={cat}>
             <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
-              {meta.label} · {meta.hint}
+              {meta.label}{meta.hint}
             </Typography.Text>
             {group.length === 0 ? (
               <Typography.Text type="secondary">未配置</Typography.Text>
@@ -631,7 +622,7 @@ export function IterationProvidersCard({
           style={{ marginTop: 8, marginBottom: 12 }}
         />
         <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
-          凭据加密保存、永不回显；绑定冻结后仍可更换（公司定期轮换 Key 时使用）。密码留空表示保持原值。
+          凭据加密保存、永不回显；绑定冻结后仍可更换。密码留空表示保持原值。
         </Typography.Paragraph>
         <Form
           form={credForm}

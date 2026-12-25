@@ -55,7 +55,6 @@ export function MembersCard({
   roleOptions,
   canManage,
   onChanged,
-  extraNote,
   assignee,
 }: {
   title: string
@@ -65,7 +64,6 @@ export function MembersCard({
   roleOptions: { value: string; label: string; color: string }[]
   canManage: boolean
   onChanged: () => void
-  extraNote?: string
   /** 固定展示的负责人（任务成员列表使用）：只读，不参与成员整组替换。 */
   assignee?: { userId: string; label: string }
 }) {
@@ -143,11 +141,6 @@ export function MembersCard({
           )
         }
       >
-        {extraNote && (
-          <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 8 }}>
-            {extraNote}
-          </Typography.Paragraph>
-        )}
         <Table<MemberRowView>
           rowKey="userId"
           size="small"

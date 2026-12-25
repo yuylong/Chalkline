@@ -140,7 +140,7 @@ export default function MyCredentials() {
 
   return (
     <Card
-      title="我的凭据（个人 Provider Key）"
+      title="我的凭据"
       extra={
         <Button type="primary" size="small" onClick={openCreate}>
           + 添加凭据
@@ -148,9 +148,7 @@ export default function MyCredentials() {
       }
     >
       <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-        提交成果物 / 流程记录到外部系统（Outline / Redmine / Git / SVN）时，优先以你的个人 Key
-        出站——外部系统里能看到是你提交的。未配置时回退公共凭据（迭代级 Key → 服务端环境变量），
-        迭代详情页会给出提示。Key 加密保存、永不回显；留空提交表示保持已保存的凭据。
+        提交外部系统时优先以你的个人 Key 出站；未配置时回退公共凭据。Key 加密保存、永不回显。
       </Typography.Paragraph>
       {isError ? (
         <ApiErrorBanner error={error} />
@@ -161,7 +159,7 @@ export default function MyCredentials() {
           scroll={{ x: 'max-content' }}
           dataSource={data?.items ?? []}
           pagination={false}
-          locale={{ emptyText: '暂无个人凭据（外部提交将以公共凭据出站）' }}
+          locale={{ emptyText: '暂无个人凭据' }}
           columns={[
             {
               title: 'Provider',
@@ -184,7 +182,7 @@ export default function MyCredentials() {
                 v ? (
                   <Typography.Text code>{v}</Typography.Text>
                 ) : (
-                  <Typography.Text type="secondary">（历史行：未指定地址）</Typography.Text>
+                  <Typography.Text type="secondary">未指定地址</Typography.Text>
                 ),
             },
             {

@@ -182,7 +182,7 @@ function ArtifactDetailModal({
           {a.content && (
             <div>
               <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
-                内容（Markdown 渲染）
+                内容
               </Typography.Text>
               <div style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: '8px 12px' }}>
                 <Markdown text={a.content} />
@@ -200,7 +200,7 @@ function ArtifactDetailModal({
           {a.snapshot && (
             <div>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                提交时点快照（评审看到的是提交时的事实）
+                提交时点快照
               </Typography.Text>
               <pre
                 style={{
@@ -259,7 +259,7 @@ export function ArtifactBrowser({
     return (
       <Empty
         image={Empty.PRESENTED_IMAGE_SIMPLE}
-        description="暂无成果物（节点提交材料后会在此按步骤展示）"
+        description="暂无成果物"
       />
     )
   }
@@ -457,7 +457,7 @@ export function WorkItemArtifactsModal({
       onCancel={onClose}
       footer={null}
       width={720}
-      title="成果物（按步骤组织）"
+      title="成果物"
     >
       {isPending ? (
         <PageLoading tip="加载成果物…" />
@@ -572,7 +572,7 @@ function ArtifactFields({
         rules={[{ required: true, message: '请选择材料类型' }]}
         extra={
           kind && multiKinds.has(kind)
-            ? '台账型材料：每次提交追加一条，不参与评审轮次（round_no 恒 0），可随时修改。'
+            ? '台账型材料：每次提交追加一条，不参与评审轮次，可随时修改。'
             : undefined
         }
       >
@@ -602,7 +602,7 @@ function ArtifactFields({
             )}
           </Space>
         }
-        extra={`纯文本，最多 ${ARTIFACT_SUMMARY_MAX} 字；列表显示前三行，留空则用正文前三行。${ai ? '也可由本地 Agent 生成后直接填入。' : ''}`}
+        extra={`最多 ${ARTIFACT_SUMMARY_MAX} 字`}
       >
         <Input.TextArea rows={2} maxLength={ARTIFACT_SUMMARY_MAX} showCount />
       </Form.Item>
@@ -615,7 +615,7 @@ function ArtifactFields({
             return (
               <Form.Item
                 name={[...(prefix ?? []), 'content']}
-                label="内容（inline Markdown）"
+                label="内容（Markdown）"
                 rules={[{ required: true, message: 'inline 材料必须填写内容' }]}
               >
                 <Input.TextArea rows={3} />
@@ -729,13 +729,6 @@ function ExistingArtifactsNotice({
               </Space>
             ))}
           </Space>
-          <div style={{ fontSize: 12, marginTop: 4 }}>
-            单份类型在评审前重新提交会改写本轮已有文档（覆盖同类型，不保留旧版，不影响其他类型）；
-            评审驳回后本轮文档与评审记录一并封存，后续提交进入新一轮；评审通过则本轮文档保留为最终成果。
-            已有审批记录后单份材料不可修改，
-            尚未审批时仅材料作者、产品 owner 或 admin 可修改。会议纪要等台账型材料每次提交追加一条，
-            不参与轮次、既有条目与审批都不受影响，可随时修改。
-          </div>
         </>
       }
     />
@@ -975,8 +968,8 @@ export function ArtifactSubmitForm({
       <Form form={form} layout="vertical" onFinish={submit}>
         <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
           {editingMulti
-            ? `修改台账「${editing.title || labelOf(editing.kind)}」：台账型文档不参与评审轮次，可随时修改；材料类型不可改。`
-            : `修改材料「${editing.title || labelOf(editing.kind)}」：节点尚未通过审批且尚无审批记录时可修改；同轮改写覆盖本轮文档、不保留旧版，材料类型不可改。`}
+            ? `修改台账「${editing.title || labelOf(editing.kind)}」：材料类型不可改。`
+            : `修改材料「${editing.title || labelOf(editing.kind)}」：保存后覆盖当前文档，不保留旧版；材料类型不可改。`}
         </Typography.Text>
         {identityHint}
         <ArtifactFields
@@ -998,10 +991,7 @@ export function ArtifactSubmitForm({
     return (
       <Form form={form} layout="vertical" onFinish={submit}>
         <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-          向节点「{nodeTitle}」补挂材料：
-          {attachMulti
-            ? '会议纪要等台账型材料每次提交追加一条，不参与评审轮次，不覆盖既有条目，也不作废审批。'
-            : '评审驳回后本轮单份文档已封存，再提交进入新一轮；评审通过则保留为最终成果。已有审批记录后不可替换已有材料，尚无审批记录时仅材料作者、产品 owner 或 admin 可修改。'}
+          向节点「{nodeTitle}」补挂材料：不改变节点状态{attachMulti ? '，台账型材料每次提交追加一条' : ''}。
         </Typography.Text>
         {identityHint}
         <ExistingArtifactsNotice artifacts={nodeArtifacts} memberNames={memberNames} />
@@ -1025,8 +1015,7 @@ export function ArtifactSubmitForm({
   return (
     <Form form={form} layout="vertical" onFinish={submit}>
       <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-        提交节点「{nodeTitle}」：单份类型同轮改写覆盖本轮已有文档，不同类型互不覆盖；评审驳回后本轮文档封存，
-        后续提交进入新一轮，评审通过则保留为最终成果。提交后无门禁直接通过；有门禁则进入待评审。文档较长可先「暂存草稿」，改好后再提交。
+        提交节点「{nodeTitle}」：同类型材料会覆盖本轮已有文档；有门禁的节点提交后进入待评审。
       </Typography.Text>
       {identityHint}
       <ExistingArtifactsNotice artifacts={nodeArtifacts} memberNames={memberNames} />

@@ -337,7 +337,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         {prefsLoading ? (
           <Skeleton active paragraph={{ rows: 2 }} />
         ) : stages.length === 0 ? (
-          <Typography.Text type="secondary">未加载到生命周期实例。</Typography.Text>
+          <Typography.Text type="secondary">未加载到生命周期节点。</Typography.Text>
         ) : prefs.iterationNodeView === 'list' ? (
           <List
             size="small"
@@ -527,7 +527,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
             <DatePicker.RangePicker style={{ width: '100%' }} />
           </Form.Item>
           <Typography.Text type="secondary">
-            编号（{it.number}）与生命周期模板创建时固化，不可修改。
+            编号与生命周期模板创建后不可修改。
           </Typography.Text>
         </Form>
       </Modal>
@@ -550,12 +550,12 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
             name="title"
             label="标题"
             rules={[{ required: true, message: '请输入标题' }]}
-            extra="不勾选「创建为草稿」时，仅当前阶段 allows_task_kinds 白名单包含所选类型可创建；缺陷（bug）只能作为一级任务"
+            extra="正式任务仅可在当前阶段允许的类型中创建；缺陷只能作为一级任务"
           >
             <Input />
           </Form.Item>
           <Form.Item name="draft" label="创建为草稿" valuePropName="checked" initialValue={false}
-            extra="草稿不占任务编号、不进入流程；等迭代走到允许该类型的阶段再「转正」">
+            extra="草稿不占任务编号，不进入流程，转正后才开始执行">
             <Switch checkedChildren="草稿" unCheckedChildren="正式" />
           </Form.Item>
           <Form.Item name="description" label="描述（可选）">

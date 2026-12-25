@@ -163,8 +163,7 @@ export default function ProviderConfigs() {
       }
     >
       <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-        每条记录一个外部服务器的类型、名称与地址。迭代绑定 Provider、个人凭据等
-        任何选择处都可从列表选取，也可手填额外地址；列表只存地址与展示名，不存任何凭据。
+        全局外部服务器列表，供迭代 Provider 绑定与个人凭据选择使用；不保存任何凭据。
       </Typography.Paragraph>
       <Segmented
         value={kindFilter}
@@ -181,7 +180,7 @@ export default function ProviderConfigs() {
           scroll={{ x: 'max-content' }}
           dataSource={filtered}
           pagination={false}
-          locale={{ emptyText: '暂无服务器（添加后，选择 provider 的地方会出现下拉建议）' }}
+          locale={{ emptyText: '暂无服务器' }}
           columns={[
             {
               title: '类型',

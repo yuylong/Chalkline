@@ -71,7 +71,7 @@ export default function McpKeys() {
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Card title="MCP 连接信息（只读）">
+      <Card title="MCP 连接信息">
         <Alert
           type="info"
           showIcon
@@ -93,7 +93,7 @@ export default function McpKeys() {
           </Descriptions.Item>
         </Descriptions>
         <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
-          API Key 仅用于 MCP 接入，不可用于控制台登录；工具清单与错误码见平台文档（docs/domain/mcp.md）。
+          API Key 仅用于 MCP 接入，不可用于控制台登录。
         </Typography.Paragraph>
       </Card>
 

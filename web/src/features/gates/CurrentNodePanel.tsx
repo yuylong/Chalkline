@@ -94,7 +94,7 @@ function ArtifactDocumentBody({ artifact }: { artifact: ArtifactRef }) {
         </div>
       ) : (
         <Typography.Text type="secondary">
-          {artifact.url ? '正文在外部系统，点上方链接查看。' : '（无正文：外部引用）'}
+          {artifact.url ? '正文在外部系统，点上方链接查看。' : '无正文'}
         </Typography.Text>
       )}
       {artifact.snapshot && Object.keys(artifact.snapshot).length > 0 && (
@@ -746,7 +746,7 @@ export function CurrentNodeDetail({
               </Button>
               <Popconfirm
                 title="生成 AI 预评审？"
-                description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为 pre_review 材料挂到本节点（材料不是审批，不改变节点状态；替换已有 pre_review 按材料变更处理，已有审批记录后不可替换）"
+                description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为材料挂到本节点。"
                 onConfirm={runPreReview}
               >
                 <Button size="small" loading={aiBusy}>
