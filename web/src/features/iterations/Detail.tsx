@@ -410,7 +410,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
       <Card
         title={
           prefs.iterationTaskView === 'list'
-            ? '任务列表（按各任务工作流当前节点分组）'
+            ? '任务列表'
             : '任务看板（按各任务工作流当前节点分列）'
         }
         extra={
