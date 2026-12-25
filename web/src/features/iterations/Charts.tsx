@@ -139,7 +139,7 @@ export default function IterationCharts({ tasks, workflows, members, startsOn, e
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
       <div style={{ background: '#fff', padding: 12, border: '1px solid #f0f0f0', borderRadius: 8 }}>
-        <h4 style={{ margin: '4px 0 12px' }}>燃尽图（剩余任务数 · 理想 / 实际 / 规划）</h4>
+        <h4 style={{ margin: '4px 0 12px' }}>燃尽图</h4>
         {burndown.length === 0 ? (
           <div style={{ color: '#999', padding: 24 }}>暂无可绘制的迭代数据</div>
         ) : (
@@ -150,7 +150,7 @@ export default function IterationCharts({ tasks, workflows, members, startsOn, e
               <YAxis allowDecimals={false} fontSize={11} />
               <Tooltip />
               <Legend />
-              <Line type="monotone" dataKey="remaining" name="实际（剩余）" stroke="#1677ff" dot={false} />
+              <Line type="monotone" dataKey="remaining" name="实际" stroke="#1677ff" dot={false} />
               <Line
                 type="monotone"
                 dataKey="ideal"
@@ -162,7 +162,7 @@ export default function IterationCharts({ tasks, workflows, members, startsOn, e
               <Line
                 type="monotone"
                 dataKey="planned"
-                name="规划（按任务结束日期）"
+                name="规划"
                 stroke="#52c41a"
                 strokeDasharray="2 3"
                 dot={false}
@@ -199,7 +199,7 @@ export default function IterationCharts({ tasks, workflows, members, startsOn, e
       </div>
 
       <div style={{ background: '#fff', padding: 12, border: '1px solid #f0f0f0', borderRadius: 8 }}>
-        <h4 style={{ margin: '4px 0 12px' }}>成员负载（未终结任务数）</h4>
+        <h4 style={{ margin: '4px 0 12px' }}>成员负载</h4>
         {loadData.length === 0 ? (
           <div style={{ color: '#999', padding: 24 }}>暂无未终结任务</div>
         ) : (

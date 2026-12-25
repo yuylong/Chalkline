@@ -17,9 +17,9 @@ import type {
 
 /** 分类展示元数据。 */
 export const PROVIDER_CATEGORY_META: Record<string, { label: string; color: string; hint: string }> = {
-  artifact: { label: '成果物', color: 'orange', hint: '必选：成果物记录到哪里' },
-  process: { label: '流程记录', color: 'blue', hint: '可选：节点/任务建票与动作回复（Redmine）' },
-  code: { label: '代码库', color: 'geekblue', hint: '可选：成果物可关联代码引用（可多个）' },
+  artifact: { label: '成果物', color: 'orange', hint: '（必选）' },
+  process: { label: '流程记录', color: 'blue', hint: '（可选）' },
+  code: { label: '代码库', color: 'geekblue', hint: '（可选）' },
 }
 
 /** 每类可选的 provider（与后端 workitem.categoryProviders 对齐）。 */
