@@ -828,7 +828,6 @@ export function CurrentNodeDetail({
                   artifact={a}
                   memberNames={memberNames}
                   showSummary
-                  extra={(a.entryNo ?? 0) > 1 ? <Tag>第 {a.entryNo} 份</Tag> : undefined}
                   actions={
                     canEditArtifact?.(a) && a.id ? (
                       <Button size="small" type="link" onClick={() => setEditingArtifact(a)}>
@@ -857,13 +856,10 @@ export function CurrentNodeDetail({
 
       {/* 历史轮次：按提交轮次分组容器，每轮同时列出该轮材料与评审意见。 */}
       <Card title="历史轮次">
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          （评审驳回后本轮文档与评审记录一并封存，按轮次依次展示）
-        </Typography.Text>
         <div style={{ marginTop: 8 }}>
           {!hasHistory ? (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              尚未有已封存的评审轮次（评审驳回后会在此按轮次回看）。
+              尚未有已封存的评审轮次。
             </Typography.Text>
           ) : (
             <ArtifactHistoryRounds
@@ -1001,12 +997,7 @@ export function LedgerArtifactsList({
           artifact={a}
           memberNames={memberNames}
           showSummary
-          extra={
-            <>
-              {(a.entryNo ?? 0) > 1 ? <Tag>第 {a.entryNo} 份</Tag> : null}
-              {nodes && a.nodeId ? <Tag>{nodeName(a.nodeId)}</Tag> : null}
-            </>
-          }
+          extra={nodes && a.nodeId ? <Tag>{nodeName(a.nodeId)}</Tag> : undefined}
           actions={
             canEdit?.(a) && onEdit && a.id ? (
               <Button size="small" type="link" onClick={() => onEdit(a)}>
