@@ -3,10 +3,10 @@
 // 保存 = 保存草稿并通知来源表单回填；最终的提交节点 / 补挂材料仍在原表单完成。
 // 首次保存前的输入会写一份本地备份，窗口刷新不丢。
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { App, Input, Result, Space, Tag, Typography } from 'antd'
+import { App, Button, Input, Result, Space, Tag, Typography } from 'antd'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useParams } from 'react-router'
-import { apiGet, apiPut } from '../../shared/api'
+import { apiGet, apiPost, apiPut } from '../../shared/api'
 import { emitEditorEvent } from '../../shared/editorChannel'
 import { DocumentEditor } from '../../shared/DocumentEditor'
 import { DetailError, PageLoading } from '../../shared/ui'
@@ -72,6 +72,7 @@ export default function ArtifactDraftEditorPage() {
   const [restored, setRestored] = useState(false)
   const [sourceMode, setSourceMode] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [generating, setGenerating] = useState(false)
 
   useEffect(() => {
     if (!valid || draftsQuery.isPending || initialized) return
@@ -227,6 +228,29 @@ export default function ArtifactDraftEditorPage() {
     }
   }
 
+  const generateSummary = async () => {
+    if (generating || readonlyReason) return
+    if (content.trim() === '') {
+      message.warning('先填写材料内容，再生成摘要')
+      return
+    }
+    setGenerating(true)
+    try {
+      const res = await apiPost<{ summary: string }>(`/${scope}s/${workItemId}/ai/summary`, {
+        nodeId,
+        kind,
+        title,
+        content,
+      })
+      setSummary(res.summary)
+      message.success('摘要已生成，可继续修改后再保存')
+    } catch (err) {
+      if (err instanceof Error) message.error(err.message)
+    } finally {
+      setGenerating(false)
+    }
+  }
+
   return (
     <EditorShell
       title={`草稿 · ${labelOf(kind)}`}
@@ -262,12 +286,22 @@ export default function ArtifactDraftEditorPage() {
             />
           </div>
           <div>
-            <Typography.Text
-              type="secondary"
-              style={{ fontSize: 12, display: 'block', marginBottom: 4 }}
-            >
-              摘要（可选）
-            </Typography.Text>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                摘要（可选）
+              </Typography.Text>
+              {provider === 'inline' && (
+                <Button
+                  size="small"
+                  type="link"
+                  loading={generating}
+                  disabled={!!readonlyReason}
+                  onClick={() => void generateSummary()}
+                >
+                  AI 生成
+                </Button>
+              )}
+            </div>
             <Input.TextArea
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
