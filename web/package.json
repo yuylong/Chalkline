@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@ant-design/v5-patch-for-react-19": "^1.0.3",
+    "@milkdown/crepe": "^7.27.0",
     "@tanstack/react-query": "^5.80.2",
     "antd": "^5.26.4",
     "dayjs": "^1.11.13",

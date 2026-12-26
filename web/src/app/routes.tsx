@@ -6,7 +6,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Spin } from 'antd'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
-import type { ReactElement } from 'react'
+import { lazy, Suspense, type ReactElement } from 'react'
 import Layout from '../components/Layout'
 import { probeSession } from '../shared/api'
 import AuditList from '../features/audit/List'
@@ -28,6 +28,35 @@ import SystemConfig from '../features/system/Config'
 import TaskDetail from '../features/tasks/Detail'
 import UserList from '../features/users/List'
 import WorkflowList from '../features/workflows/List'
+
+// 独立编辑窗口按需加载：Milkdown Crepe 编辑器体积较大，不进入控制台首屏包。
+const ArtifactEditorPage = lazy(() => import('../features/editor/ArtifactEditor'))
+const ArtifactDraftEditorPage = lazy(() => import('../features/editor/ArtifactDraftEditor'))
+const TaskDescriptionEditorPage = lazy(() => import('../features/editor/TaskDescriptionEditor'))
+const LocalEditorPage = lazy(() => import('../features/editor/LocalEditor'))
+
+function EditorRoute({ children }: { children: ReactElement }) {
+  return (
+    <RequireAuth>
+      <Suspense
+        fallback={
+          <div
+            style={{
+              minHeight: '100vh',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Spin size="large" />
+          </div>
+        }
+      >
+        {children}
+      </Suspense>
+    </RequireAuth>
+  )
+}
 
 function RequireAuth({ children }: { children: ReactElement }) {
   const { data, isPending, isError } = useQuery({
@@ -73,6 +102,39 @@ export default function AppRoutes() {
             <RequireAuth>
               <DocumentViewerPage />
             </RequireAuth>
+          }
+        />
+        {/* 独立文档编辑窗口：无侧栏/顶栏，所见即所得，保存后回写来源页（Issue #40） */}
+        <Route
+          path="/editor/artifact/:scope/:workItemId/:artifactId"
+          element={
+            <EditorRoute>
+              <ArtifactEditorPage />
+            </EditorRoute>
+          }
+        />
+        <Route
+          path="/editor/artifact-draft/:scope/:workItemId/:nodeId/:kind"
+          element={
+            <EditorRoute>
+              <ArtifactDraftEditorPage />
+            </EditorRoute>
+          }
+        />
+        <Route
+          path="/editor/task-description/:taskId"
+          element={
+            <EditorRoute>
+              <TaskDescriptionEditorPage />
+            </EditorRoute>
+          }
+        />
+        <Route
+          path="/editor/local/:sessionId"
+          element={
+            <EditorRoute>
+              <LocalEditorPage />
+            </EditorRoute>
           }
         />
         <Route

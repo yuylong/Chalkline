@@ -12,7 +12,7 @@ import { App, Button, Card, Modal, Popconfirm, Space, Tag, Timeline, Typography 
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { apiPost } from '../../shared/api'
-import { documentViewerPath, type DocumentViewContext } from '../../shared/documents'
+import { artifactEditorPath, documentViewerPath, openEditorWindow, type DocumentViewContext } from '../../shared/documents'
 import { Markdown } from '../../shared/markdown'
 import { ACTIONABLE_STATUSES, fmtTime, memberNameOf, nodeStatusMeta } from '../../shared/status'
 import { BlockerList } from '../../shared/ui'
@@ -664,6 +664,14 @@ export function CurrentNodeDetail({
     setFormOpen(false)
     onDone()
   }
+  /** 修改材料：inline 正文打开独立编辑窗口（保存即生效）；外部引用仍走弹窗改标题/摘要/外链。 */
+  const editArtifact = (a: ArtifactRef) => {
+    if (a.provider === 'inline' && a.id) {
+      openEditorWindow(artifactEditorPath(scope, workItemId, a.id))
+      return
+    }
+    setEditingArtifact(a)
+  }
 
   /** 拷贝驳回轮次的归档文档为当前轮次的新材料（拷贝后可继续编辑）。 */
   const copyArtifact = async (a: ArtifactRef) => {
@@ -798,7 +806,7 @@ export function CurrentNodeDetail({
                       showSummary
                       actions={
                         editable && canEditArtifact?.(a) && a.id ? (
-                          <Button size="small" type="link" onClick={() => setEditingArtifact(a)}>
+                          <Button size="small" type="link" onClick={() => editArtifact(a)}>
                             编辑
                           </Button>
                         ) : undefined
@@ -830,7 +838,7 @@ export function CurrentNodeDetail({
                   showSummary
                   actions={
                     canEditArtifact?.(a) && a.id ? (
-                      <Button size="small" type="link" onClick={() => setEditingArtifact(a)}>
+                      <Button size="small" type="link" onClick={() => editArtifact(a)}>
                         编辑
                       </Button>
                     ) : undefined

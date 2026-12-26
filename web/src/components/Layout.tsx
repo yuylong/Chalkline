@@ -8,6 +8,7 @@ import type { MenuProps } from 'antd'
 import { useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { apiGet, apiLogout, refreshSession } from '../shared/api'
+import { useEditorEvents } from '../shared/editorChannel'
 import { openEventStream } from '../shared/events'
 import { type RecentView, useRecentViews } from '../shared/preferences'
 import { useIsMobile } from '../shared/responsive'
@@ -79,6 +80,34 @@ export default function Layout() {
       queryClient.invalidateQueries({ queryKey: ['overview'] })
     })
   }, [queryClient])
+
+  // 独立编辑窗口保存成功后通过 BroadcastChannel 通知：失效对应查询，页面自动刷新。
+  useEditorEvents((ev) => {
+    switch (ev.type) {
+      case 'artifact-saved':
+        queryClient.invalidateQueries({
+          queryKey: [ev.scope === 'task' ? 'task-workflow' : 'iteration-workflow', ev.workItemId],
+        })
+        queryClient.invalidateQueries({
+          queryKey: [ev.scope === 'task' ? 'task' : 'iteration', ev.workItemId],
+        })
+        queryClient.invalidateQueries({ queryKey: ['tasks'] })
+        queryClient.invalidateQueries({ queryKey: ['reviews'] })
+        queryClient.invalidateQueries({ queryKey: ['overview'] })
+        break
+      case 'artifact-draft-saved':
+        queryClient.invalidateQueries({
+          queryKey: ['artifact-drafts', ev.scope, ev.workItemId],
+        })
+        break
+      case 'task-description-saved':
+        queryClient.invalidateQueries({ queryKey: ['task', ev.taskId] })
+        queryClient.invalidateQueries({ queryKey: ['tasks'] })
+        break
+      case 'local-saved':
+        break
+    }
+  })
 
   const roles = whoami?.user.roles ?? []
   const isAdmin = roles.includes('admin')

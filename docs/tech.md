@@ -35,6 +35,8 @@ Rust 的表达力最贴合状态机，但此项目的瓶颈不在 CPU，付出�
 | UI 组件 | Ant Design 5 | 表格、表单、树、审批流密集，管理台适配好 |
 | 数据请求 | TanStack Query | 缓存与失效策略统一 |
 | 图表 | Recharts | 燃尽图、状态分布 |
+| Markdown 渲染 | react-markdown + remark-gfm + mermaid | 成果物 / 任务描述等只读展示，GFM 表格与 mermaid 图 |
+| Markdown 编辑 | Milkdown（Crepe） | 独立文档编辑窗口的所见即所得编辑（Issue #40）；存储仍是 Markdown，按路由懒加载，不进控制台首屏包 |
 | 部署 | docker compose + nginx | nginx 终止 TLS，反代 API/MCP，直接托管前端静态产物 |
 | 集成 | provider 适配器（net/http、net/smtp） | Git/SVN、Outline、Redmine、邮件、Webhook，只存引用 |
 | 测试 | go test + testcontainers-go | 集成测试跑真实 PG |
@@ -50,6 +52,7 @@ Rust 的表达力最贴合状态机，但此项目的瓶颈不在 CPU，付出�
 - **通知走 outbox**：状态流转写事件表，由投递器异步发送，失败重试且不阻断流程。
 - **实时推送用 SSE，不用 WebSocket**（M3）：控制台只需要服务端→客户端单向推送；SSE 走普通 HTTP 长连接，nginx 反代仅需关缓冲，鉴权复用 JWT 头。事件源是 outbox 的只读投影（进程内 hub 分发），轮询保留兜底。双向交互（如协作光标）不在产品目标内，需要时再评估。
 - **前端静态产物由 nginx 托管**：Go 进程不承担静态文件服务，SPA 路由回退在 nginx 用 `try_files` 处理。
+- **独立文档编辑窗口用 Milkdown Crepe（Issue #40）**：Markdown 正文的编辑统一放进独立窗口（`/editor/...`，与文档全屏展示同一套路），存储格式仍是 Markdown，因此需要 Markdown 原生的所见即所得编辑器（加载 Markdown → 编辑 → 序列化回 Markdown）。Milkdown Crepe 基于 ProseMirror，支持 GFM 表格、任务列表、代码块，自带工具栏与中文本地化入口，按路由懒加载，不进入控制台首屏包。TipTap 的 Markdown 往返需要自行拼装扩展，Toast UI 维护活跃度与样式体系不适配，均未采用。WYSIWYG 保存会重新序列化 Markdown（列表符号、表格对齐等可能被规范化），窗口提供「源码模式」作为兜底；`mermaid` 代码块按代码块编辑，不在编辑器内渲染为图。
 
 ## 常用命令
 

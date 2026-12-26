@@ -79,3 +79,14 @@ body {
     max-width: 100%;
   }
 }
+
+/* 独立文档编辑窗口：Milkdown Crepe 编辑区贴合页面宽度，给正文留出足够高度 */
+.chalkline-editor-surface .milkdown {
+  background: transparent;
+  padding: 0;
+}
+
+.chalkline-editor-surface .milkdown .ProseMirror {
+  padding: 8px 0 24px;
+  min-height: 60vh;
+}

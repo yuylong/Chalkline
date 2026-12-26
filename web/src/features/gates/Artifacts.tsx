@@ -21,7 +21,15 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { apiDelete, apiGet, apiPost, apiPut } from '../../shared/api'
-import { documentViewerPath, type DocumentViewContext } from '../../shared/documents'
+import { DocumentPreview } from '../../shared/DocumentField'
+import {
+  artifactDraftEditorPath,
+  documentViewerPath,
+  navigateEditorWindow,
+  openBlankEditorWindow,
+  type DocumentViewContext,
+} from '../../shared/documents'
+import { useEditorEvents } from '../../shared/editorChannel'
 import { Markdown, MarkdownInlineSummary } from '../../shared/markdown'
 import { ARTIFACT_KINDS, ARTIFACT_PROVIDERS, MULTI_ARTIFACT_KINDS, fmtTime, memberNameMap, memberNameOf, nodeStatusMeta } from '../../shared/status'
 import { ApiErrorBanner, PageLoading } from '../../shared/ui'
@@ -518,6 +526,25 @@ interface AiSummaryContext {
   nodeId: string
 }
 
+/** inline 材料正文的表单字段：只读 Markdown 预览 + 打开独立编辑窗口。 */
+function InlineContentField({
+  value,
+  onEdit,
+}: {
+  value?: string
+  onChange?: (value: string) => void
+  onEdit: () => void
+}) {
+  return (
+    <div>
+      <DocumentPreview value={value} placeholder="尚未填写正文" />
+      <Button size="small" style={{ marginTop: 6 }} onClick={onEdit}>
+        {(value ?? '').trim() ? '在独立窗口编辑正文' : '在独立窗口编写正文'}
+      </Button>
+    </div>
+  )
+}
+
 function ArtifactFields({
   prefix,
   bindingHint,
@@ -536,7 +563,55 @@ function ArtifactFields({
   const [generating, setGenerating] = useState(false)
   const { options: kindOptions, multi: multiKinds } = useArtifactKindOptions()
   const kindName = prefix === undefined ? 'kind' : ['artifacts', ...prefix, 'kind']
+  const providerName = prefix === undefined ? 'provider' : ['artifacts', ...prefix, 'provider']
   const kind = Form.useWatch(kindName, form) as string | undefined
+  const providerValue = Form.useWatch(providerName, form) as string | undefined
+
+  /** 打开新建 inline 材料的草稿编辑窗口：先选好类型与来源，当前表单内容先落草稿再编辑。 */
+  const openDraftEditor = async () => {
+    if (!ai) {
+      message.warning('当前表单不支持打开编辑窗口')
+      return
+    }
+    if (!kind || !providerValue) {
+      message.warning('先选择材料类型与来源，再打开编辑窗口')
+      return
+    }
+    const raw = (prefix === undefined
+      ? form.getFieldsValue()
+      : form.getFieldValue(['artifacts', ...prefix])) as ArtifactFormValues | undefined
+    const body: DraftBody = {
+      kind,
+      provider: providerValue,
+      title: raw?.title,
+      summary: raw?.summary,
+      url: raw?.url,
+      content: raw?.content,
+    }
+    const hasAny = [body.title, body.summary, body.url, body.content].some(
+      (v) => (v ?? '').trim() !== '',
+    )
+    // 先同步开空白窗口占位（保持用户手势，避免异步保存后被拦截），再暂存草稿并跳转。
+    const win = openBlankEditorWindow()
+    if (!win) {
+      message.warning('浏览器拦截了新标签页，请允许弹窗后重试')
+      return
+    }
+    try {
+      if (hasAny) {
+        await apiPut<ArtifactDraft>(draftPath(ai.scope, ai.workItemId), {
+          nodeId: ai.nodeId,
+          artifact: body,
+        })
+      }
+      if (!navigateEditorWindow(win, artifactDraftEditorPath(ai.scope, ai.workItemId, ai.nodeId, kind))) {
+        message.warning('无法打开编辑窗口，请允许弹窗后重试')
+      }
+    } catch (err) {
+      win.close()
+      if (err instanceof Error) message.error(err.message)
+    }
+  }
 
   /** 用当前表单里的正文调平台大模型生成摘要（模型未配置时后端返回 503，消息直接展示）。 */
   const generate = async () => {
@@ -618,7 +693,7 @@ function ArtifactFields({
                 label="内容（Markdown）"
                 rules={[{ required: true, message: 'inline 材料必须填写内容' }]}
               >
-                <Input.TextArea rows={3} />
+                <InlineContentField onEdit={() => void openDraftEditor()} />
               </Form.Item>
             )
           }
@@ -791,6 +866,40 @@ export function ArtifactSubmitForm({
     () => (artifacts ?? []).filter((a) => a.nodeId === nodeId),
     [artifacts, nodeId],
   )
+
+  // 独立编辑窗口保存草稿后回填当前材料表单（按材料类型匹配行）。
+  useEditorEvents((ev) => {
+    if (ev.type !== 'artifact-draft-saved') return
+    if (ev.scope !== scope || ev.workItemId !== workItemId || ev.nodeId !== nodeId) return
+    const d = ev.draft
+    if (d) {
+      if (mode === 'attach') {
+        if (form.getFieldValue('kind') === ev.kind) {
+          form.setFieldsValue({
+            kind: d.kind || ev.kind,
+            provider: d.provider || 'inline',
+            title: d.title,
+            summary: d.summary,
+            url: d.url,
+            content: d.content,
+          } as ArtifactFormValues)
+        }
+      } else if (mode === 'submit') {
+        const list =
+          (form.getFieldValue('artifacts') as ArtifactFormValues[] | undefined) ?? []
+        const idx = list.findIndex((v) => v?.kind === ev.kind)
+        if (idx >= 0) {
+          form.setFieldValue(['artifacts', idx, 'kind'], d.kind || ev.kind)
+          form.setFieldValue(['artifacts', idx, 'provider'], d.provider || 'inline')
+          form.setFieldValue(['artifacts', idx, 'title'], d.title)
+          form.setFieldValue(['artifacts', idx, 'summary'], d.summary)
+          form.setFieldValue(['artifacts', idx, 'url'], d.url)
+          form.setFieldValue(['artifacts', idx, 'content'], d.content)
+        }
+      }
+    }
+    void queryClient.invalidateQueries({ queryKey: ['artifact-drafts', scope, workItemId] })
+  })
 
   // 首次拿到草稿时回填表单（只做一次：之后用户的编辑不被覆盖）。
   const restored = useRef(false)

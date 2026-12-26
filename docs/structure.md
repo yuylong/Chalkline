@@ -31,7 +31,7 @@ Chalkline/
 ├── migrations/                goose SQL 迁移，只增不改
 ├── web/                       React 前端
 │   └── src/
-│       ├── features/          按功能切分（products/iterations/tasks/gates/reviews）
+│       ├── features/          按功能切分（products/iterations/tasks/gates/reviews/editor）
 │       └── shared/            通用组件、API 客户端、类型
 ├── docs/                      产品与技术文档（见下）
 ├── agent/

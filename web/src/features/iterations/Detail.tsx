@@ -25,6 +25,7 @@ import dayjs from 'dayjs'
 import { useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../../shared/api'
+import { LocalDocumentField } from '../../shared/DocumentField'
 import { DISPLAY_MODE_OPTIONS, useUserPreferences } from '../../shared/preferences'
 import {
   ACTIONABLE_STATUSES,
@@ -559,7 +560,11 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
             <Switch checkedChildren="草稿" unCheckedChildren="正式" />
           </Form.Item>
           <Form.Item name="description" label="描述（可选）">
-            <Input.TextArea rows={2} />
+            <LocalDocumentField
+              title="任务描述"
+              context={`新建任务 · 迭代 ${it.name}`}
+              placeholder="暂无描述"
+            />
           </Form.Item>
           <Space size={12} wrap>
             <Form.Item name="kind" label="类型" initialValue="dev">

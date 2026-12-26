@@ -27,6 +27,8 @@ import dayjs from 'dayjs'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../../shared/api'
+import { DocumentPreview, LocalDocumentField } from '../../shared/DocumentField'
+import { artifactEditorPath, openEditorWindow, taskDescriptionEditorPath } from '../../shared/documents'
 import { Markdown } from '../../shared/markdown'
 import { DISPLAY_MODE_OPTIONS, useUserPreferences } from '../../shared/preferences'
 import {
@@ -254,7 +256,6 @@ export default function TaskDetailPage() {
   const [editOpen, setEditOpen] = useState(false)
   const [editForm] = Form.useForm<{
     title: string
-    description: string
     priority: string
     assigneeId?: string
     moduleIds?: string[]
@@ -263,7 +264,6 @@ export default function TaskDetailPage() {
   const updateMut = useMutation({
     mutationFn: (v: {
       title: string
-      description: string
       priority: string
       assigneeId?: string
       moduleIds?: string[]
@@ -271,7 +271,6 @@ export default function TaskDetailPage() {
     }) =>
       apiPatch<TaskView>(`/tasks/${id}`, {
         title: v.title,
-        description: v.description,
         priority: v.priority,
         assigneeId: v.assigneeId ?? '',
         moduleIds: v.moduleIds ?? [],
@@ -314,6 +313,14 @@ export default function TaskDetailPage() {
     canEditArtifactAs(a, me)
   // 台账型文档不参与评审轮次：作者 / 产品 owner / admin 可随时修改。
   const canEditLedgerArtifact = (a: ArtifactRef) => canEditArtifactAs(a, me)
+  /** 修改材料：inline 正文打开独立编辑窗口（保存即生效）；外部引用仍走弹窗改标题/摘要/外链。 */
+  const editArtifact = (a: ArtifactRef) => {
+    if (a.provider === 'inline' && a.id) {
+      openEditorWindow(artifactEditorPath('task', id, a.id))
+      return
+    }
+    setEditingArtifact(a)
+  }
   const roundArtifacts = (t.workflow?.artifacts ?? []).filter((a) => !multiKinds.has(a.kind))
 
   /** 拷贝驳回轮次的归档文档为当前轮次的新材料（拷贝后可继续编辑）。 */
@@ -381,7 +388,6 @@ export default function TaskDetailPage() {
                 onClick={() => {
                   editForm.setFieldsValue({
                     title: t.title,
-                    description: t.description,
                     priority: t.priority,
                     assigneeId: t.assigneeId || undefined,
                     moduleIds: (t.modules ?? []).map((m) => m.id),
@@ -498,9 +504,30 @@ export default function TaskDetailPage() {
               },
             ]}
           />
-          {t.description && (
-            <Markdown text={t.description} />
-          )}
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'flex-start',
+              gap: 8,
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 0 }}>
+              {t.description ? (
+                <Markdown text={t.description} />
+              ) : (
+                <Typography.Text type="secondary">暂无描述</Typography.Text>
+              )}
+            </div>
+            {perms.canEditWorkItem && (
+              <Button
+                size="small"
+                onClick={() => openEditorWindow(taskDescriptionEditorPath(t.id))}
+              >
+                编辑描述
+              </Button>
+            )}
+          </div>
           {t.draft && (
             <Alert
               type="warning"
@@ -731,7 +758,7 @@ export default function TaskDetailPage() {
             approvals={approvals}
             documentContext={{ scope: 'task', workItemId: id }}
             canEdit={canEditCurrentArtifact}
-            onEdit={setEditingArtifact}
+            onEdit={editArtifact}
           />
         </Card>
       )}
@@ -743,7 +770,7 @@ export default function TaskDetailPage() {
             nodes={nodes}
             memberNames={memberNames}
             canEdit={canEditLedgerArtifact}
-            onEdit={setEditingArtifact}
+            onEdit={editArtifact}
             onView={setViewing}
           />
         </Card>
@@ -984,7 +1011,11 @@ export default function TaskDetailPage() {
                       <Input />
                     </Form.Item>
                     <Form.Item name={[field.name, 'description']} label="描述（可选）">
-                      <Input.TextArea rows={2} />
+                      <LocalDocumentField
+                        title="子任务描述"
+                        context={`拆解子任务 · 子任务 ${field.name + 1}`}
+                        placeholder="暂无描述"
+                      />
                     </Form.Item>
                     <Space size={12}>
                       <Form.Item name={[field.name, 'kind']} label="类型" initialValue="dev">
@@ -1091,18 +1122,26 @@ export default function TaskDetailPage() {
           layout="vertical"
           onFinish={(v: {
             title: string
-            description: string
             priority: string
             assigneeId?: string
             moduleIds?: string[]
+            range?: [dayjs.Dayjs, dayjs.Dayjs]
           }) => updateMut.mutate(v)}
           style={{ marginTop: 16 }}
         >
           <Form.Item name="title" label="标题" rules={[{ required: true, message: '请输入标题' }]}>
             <Input />
           </Form.Item>
-          <Form.Item name="description" label="描述">
-            <Input.TextArea autoSize={{ minRows: 8, maxRows: 20 }} />
+          <Form.Item label="描述">
+            <Space direction="vertical" size={8} style={{ width: '100%' }}>
+              <DocumentPreview value={t.description} placeholder="暂无描述" />
+              <Button
+                size="small"
+                onClick={() => openEditorWindow(taskDescriptionEditorPath(t.id))}
+              >
+                在独立窗口编辑
+              </Button>
+            </Space>
           </Form.Item>
           <Form.Item name="priority" label="优先级">
             <Select
