@@ -1,7 +1,12 @@
 // Markdown 源码编辑器（CodeMirror 6），仅在窗口切到「源码模式」时按需懒加载。
-// 语法高亮覆盖 Markdown 本身，以及代码块中的 C/C++、JavaScript/TypeScript（GFM 解析）。
+// 语法高亮覆盖 Markdown 本身，以及代码块中的 C/C++、JavaScript/TypeScript（GFM 解析），
+// 以及 JSON、Python、Go、Bash/Shell 等常见语言。
 // 语言包只引入显式列表，不引入 @codemirror/language-data（150+ 语言包会拖垮低配构建）。
 import { cppLanguage } from '@codemirror/lang-cpp'
+import { goLanguage } from '@codemirror/lang-go'
+import { jsonLanguage } from '@codemirror/lang-json'
+import { pythonLanguage } from '@codemirror/lang-python'
+import { shell } from '@codemirror/legacy-modes/mode/shell'
 import {
   javascriptLanguage,
   jsxLanguage,
@@ -13,6 +18,7 @@ import {
   bracketMatching,
   defaultHighlightStyle,
   indentOnInput,
+  StreamLanguage,
   syntaxHighlighting,
   type Language,
 } from '@codemirror/language'
@@ -28,6 +34,8 @@ import {
   lineNumbers,
 } from '@codemirror/view'
 import { useEffect, useRef } from 'react'
+
+const shellLanguage = StreamLanguage.define(shell)
 
 function codeLanguageFor(info: string): Language | null {
   const name = info.trim().toLowerCase().split(/\s+/)[0] ?? ''
@@ -54,6 +62,21 @@ function codeLanguageFor(info: string): Language | null {
       return typescriptLanguage
     case 'tsx':
       return tsxLanguage
+    case 'json':
+    case 'jsonc':
+      return jsonLanguage
+    case 'py':
+    case 'python':
+    case 'python3':
+      return pythonLanguage
+    case 'go':
+    case 'golang':
+      return goLanguage
+    case 'bash':
+    case 'sh':
+    case 'shell':
+    case 'zsh':
+      return shellLanguage
     default:
       return null
   }
