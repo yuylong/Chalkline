@@ -8,7 +8,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { useParams } from 'react-router'
 import { apiGet, apiPut } from '../../shared/api'
 import { emitEditorEvent } from '../../shared/editorChannel'
-import { MarkdownEditor } from '../../shared/MarkdownEditor'
+import { DocumentEditor } from '../../shared/DocumentEditor'
 import { DetailError, PageLoading } from '../../shared/ui'
 import type { DocumentScope } from '../../shared/documents'
 import type {
@@ -281,26 +281,13 @@ export default function ArtifactDraftEditorPage() {
         </Space>
       }
     >
-      {sourceMode ? (
-        <Input.TextArea
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          readOnly={!!readonlyReason}
-          autoSize={{ minRows: 18 }}
-          style={{
-            fontFamily:
-              "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace",
-            fontSize: 13,
-          }}
-        />
-      ) : (
-        <MarkdownEditor
-          value={content}
-          onChange={setContent}
-          readOnly={!!readonlyReason}
-          placeholder="开始编写文档…"
-        />
-      )}
+      <DocumentEditor
+        value={content}
+        onChange={setContent}
+        readOnly={!!readonlyReason}
+        sourceMode={sourceMode}
+        placeholder="开始编写文档…"
+      />
     </EditorShell>
   )
 }

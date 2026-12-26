@@ -1,7 +1,7 @@
 // 未保存内容的本地编辑窗口（新建任务 / 子任务说明等实体尚未创建的场景）。
 // 内容来自浏览器本地会话，保存后写回会话并通知来源弹窗回填字段；不直接落库。
 // 刷新窗口可从本地会话恢复；来源弹窗的「创建」才会真正保存实体。
-import { Alert, App, Input, Result } from 'antd'
+import { Alert, App, Result } from 'antd'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useParams } from 'react-router'
 import { emitEditorEvent } from '../../shared/editorChannel'
@@ -9,7 +9,7 @@ import {
   readLocalEditorSession,
   updateLocalEditorSession,
 } from '../../shared/editorSessions'
-import { MarkdownEditor } from '../../shared/MarkdownEditor'
+import { DocumentEditor } from '../../shared/DocumentEditor'
 import { EditorShell } from './EditorShell'
 
 const fullPageCenter: CSSProperties = {
@@ -91,20 +91,12 @@ export default function LocalEditorPage() {
         />
       }
     >
-      {sourceMode ? (
-        <Input.TextArea
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          autoSize={{ minRows: 18 }}
-          style={{
-            fontFamily:
-              "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace",
-            fontSize: 13,
-          }}
-        />
-      ) : (
-        <MarkdownEditor value={content} onChange={setContent} placeholder="开始输入…" />
-      )}
+      <DocumentEditor
+        value={content}
+        onChange={setContent}
+        sourceMode={sourceMode}
+        placeholder="开始输入…"
+      />
     </EditorShell>
   )
 }

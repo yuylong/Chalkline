@@ -36,7 +36,7 @@ Rust 的表达力最贴合状态机，但此项目的瓶颈不在 CPU，付出�
 | 数据请求 | TanStack Query | 缓存与失效策略统一 |
 | 图表 | Recharts | 燃尽图、状态分布 |
 | Markdown 渲染 | react-markdown + remark-gfm + mermaid | 成果物 / 任务描述等只读展示，GFM 表格与 mermaid 图 |
-| Markdown 编辑 | Milkdown（kit 核心 + CommonMark/GFM） | 独立文档编辑窗口的所见即所得编辑（Issue #40）；存储仍是 Markdown，按路由懒加载，不进入控制台首屏包 |
+| Markdown 编辑 | Milkdown（kit 核心 + CommonMark/GFM）+ CodeMirror 6（源码模式） | 独立文档编辑窗口的所见即所得编辑与源码模式语法高亮（Issue #40）；源码编辑器按需懒加载，存储仍是 Markdown，不进入控制台首屏包 |
 | 部署 | docker compose + nginx | nginx 终止 TLS，反代 API/MCP，直接托管前端静态产物 |
 | 集成 | provider 适配器（net/http、net/smtp） | Git/SVN、Outline、Redmine、邮件、Webhook，只存引用 |
 | 测试 | go test + testcontainers-go | 集成测试跑真实 PG |
@@ -52,7 +52,7 @@ Rust 的表达力最贴合状态机，但此项目的瓶颈不在 CPU，付出�
 - **通知走 outbox**：状态流转写事件表，由投递器异步发送，失败重试且不阻断流程。
 - **实时推送用 SSE，不用 WebSocket**（M3）：控制台只需要服务端→客户端单向推送；SSE 走普通 HTTP 长连接，nginx 反代仅需关缓冲，鉴权复用 JWT 头。事件源是 outbox 的只读投影（进程内 hub 分发），轮询保留兜底。双向交互（如协作光标）不在产品目标内，需要时再评估。
 - **前端静态产物由 nginx 托管**：Go 进程不承担静态文件服务，SPA 路由回退在 nginx 用 `try_files` 处理。
-- **独立文档编辑窗口用 Milkdown 核心（Issue #40）**：Markdown 正文的编辑统一放进独立窗口（`/editor/...`，与文档全屏展示同一套路），存储格式仍是 Markdown，因此需要 Markdown 原生的所见即所得编辑器（加载 Markdown → 编辑 → 序列化回 Markdown）。采用 `@milkdown/kit` 的核心 + CommonMark / GFM 预置 + listener / history / indent / trailing 插件，自带基础格式工具栏，按路由懒加载，不进入控制台首屏包。**不使用重量级的 `@milkdown/crepe`**（会额外引入 Vue、CodeMirror、KaTeX、YAML、浮动工具栏等）：项目目标部署环境可能只有 1 核 2GB 内存，Crepe + Mermaid 会让 Vite 构建模块数膨胀到 4500+、在默认约 1GB Node 堆下 OOM 或长时间换页。构建优化：`mermaid` 使用包内预构建 UMD（`mermaid/dist/mermaid.min.js?url`）作为静态资源按需注入脚本，不进入 Rollup 打包图（只渲染含 mermaid 代码块的文档时加载），模块数降到约 2900；编辑器代码块保留纯文本编辑、不预置 CodeMirror 语言高亮（窗口提供「源码模式」兜底）。WYSIWYG 保存会重新序列化 Markdown（列表符号、表格对齐等可能被规范化）；`mermaid` 代码块在编辑器里按代码块编辑，不在编辑器内渲染为图。
+- **独立文档编辑窗口用 Milkdown 核心（Issue #40）**：Markdown 正文的编辑统一放进独立窗口（`/editor/...`，与文档全屏展示同一套路），存储格式仍是 Markdown，因此需要 Markdown 原生的所见即所得编辑器（加载 Markdown → 编辑 → 序列化回 Markdown）。采用 `@milkdown/kit` 的核心 + CommonMark / GFM 预置 + listener / history / indent / trailing 插件，自带基础格式工具栏，按路由懒加载，不进入控制台首屏包。**不使用重量级的 `@milkdown/crepe`**（会额外引入 Vue、CodeMirror、KaTeX、YAML、浮动工具栏等）：项目目标部署环境可能只有 1 核 2GB 内存，Crepe + Mermaid 会让 Vite 构建模块数膨胀到 4500+、在默认约 1GB Node 堆下 OOM 或长时间换页。构建优化：`mermaid` 使用包内预构建 UMD（`mermaid/dist/mermaid.min.js?url`）作为静态资源按需注入脚本，不进入 Rollup 打包图（只渲染含 mermaid 代码块的文档时加载），模块数降到约 2900；窗口「源码模式」使用按需懒加载的 CodeMirror 6 源码编辑器，提供 Markdown 语法高亮与 fenced code 中的 C/C++、JavaScript/TypeScript 高亮（只引入显式语言包，不引入 `@codemirror/language-data` 全量语言列表；JS/TS 语言包已由 `@codemirror/lang-markdown` 经 `lang-html` 间接引入，保留几乎无增量）；WYSIWYG 正文里的代码块按纯文本编辑，不在编辑器内渲染为图。WYSIWYG 保存会重新序列化 Markdown（列表符号、表格对齐等可能被规范化）；`mermaid` 代码块在编辑器里按代码块编辑。
 
 ## 常用命令
 

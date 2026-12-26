@@ -8,7 +8,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { useParams } from 'react-router'
 import { apiGet, apiPut } from '../../shared/api'
 import { emitEditorEvent } from '../../shared/editorChannel'
-import { MarkdownEditor } from '../../shared/MarkdownEditor'
+import { DocumentEditor } from '../../shared/DocumentEditor'
 import { DetailError, PageLoading } from '../../shared/ui'
 import type { DocumentScope } from '../../shared/documents'
 import type {
@@ -301,26 +301,13 @@ export default function ArtifactEditorPage() {
       }
     >
       {supportsBody ? (
-        sourceMode ? (
-          <Input.TextArea
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            readOnly={!editable}
-            autoSize={{ minRows: 18 }}
-            style={{
-              fontFamily:
-                "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace",
-              fontSize: 13,
-            }}
-          />
-        ) : (
-          <MarkdownEditor
-            key={artifact.id}
-            value={content}
-            onChange={setContent}
-            readOnly={!editable}
-          />
-        )
+        <DocumentEditor
+          key={artifact.id}
+          value={content}
+          onChange={setContent}
+          readOnly={!editable}
+          sourceMode={sourceMode}
+        />
       ) : (
         <Alert
           type="info"

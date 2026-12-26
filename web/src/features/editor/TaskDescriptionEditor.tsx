@@ -1,12 +1,12 @@
 // 任务描述的独立编辑窗口：直接写回任务字段（PATCH { description }，只改描述，不动其它字段）。
 // 从「编辑任务」弹窗拆出：弹窗只保留标题、优先级等字段，描述编辑在独立窗口完成。
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { App, Input, Result, Tag } from 'antd'
+import { App, Result, Tag } from 'antd'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useParams } from 'react-router'
 import { apiGet, apiPatch } from '../../shared/api'
 import { emitEditorEvent } from '../../shared/editorChannel'
-import { MarkdownEditor } from '../../shared/MarkdownEditor'
+import { DocumentEditor } from '../../shared/DocumentEditor'
 import { DetailError, PageLoading } from '../../shared/ui'
 import type { TaskDetail, TaskView } from '../../shared/types'
 import { EditorShell } from './EditorShell'
@@ -101,26 +101,13 @@ export default function TaskDescriptionEditorPage() {
       onToggleSource={() => setSourceMode((v) => !v)}
       backPath={`/tasks/${taskId}`}
     >
-      {sourceMode ? (
-        <Input.TextArea
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          readOnly={!!readonlyReason}
-          autoSize={{ minRows: 18 }}
-          style={{
-            fontFamily:
-              "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace",
-            fontSize: 13,
-          }}
-        />
-      ) : (
-        <MarkdownEditor
-          value={content}
-          onChange={setContent}
-          readOnly={!!readonlyReason}
-          placeholder="开始编写任务描述…"
-        />
-      )}
+      <DocumentEditor
+        value={content}
+        onChange={setContent}
+        readOnly={!!readonlyReason}
+        sourceMode={sourceMode}
+        placeholder="开始编写任务描述…"
+      />
     </EditorShell>
   )
 }

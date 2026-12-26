@@ -256,3 +256,36 @@ body {
 .chalkline-editor-surface .ProseMirror img {
   max-width: 100%;
 }
+
+/* 源码模式（CodeMirror 6）：等宽字体、行号与高亮样式由 CodeMirror 注入 */
+.chalkline-source-editor .cm-editor {
+  min-height: 60vh;
+  font-size: 13px;
+  background: #fff;
+}
+
+.chalkline-source-editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+.chalkline-source-editor .cm-scroller {
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  line-height: 1.6;
+}
+
+.chalkline-source-editor .cm-content {
+  min-height: 60vh;
+  padding: 8px 0 24px;
+  caret-color: #1677ff;
+}
+
+.chalkline-source-editor .cm-gutters {
+  border-right: 1px solid #f0f0f0;
+  background: #fff;
+  color: #bfbfbf;
+}
+
+.chalkline-source-editor .cm-activeLine,
+.chalkline-source-editor .cm-activeLineGutter {
+  background: #f5f8ff;
+}
