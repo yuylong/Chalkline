@@ -1,9 +1,20 @@
 // 节点文件附件（台账型）：挂在迭代 / 任务的流程节点上，可多份、随时上传，
 // 不参与评审与门禁判定（不变量 25）。上传 / 删除沿用挂材料权限，
 // 下载沿用材料查看权限（后端强制校验）。
-import { App, Button, Card, List, Modal, Popconfirm, Space, Tag, Typography, Upload } from 'antd'
-import type { UploadProps } from 'antd'
-import { useState } from 'react'
+import {
+  App,
+  Button,
+  Card,
+  List,
+  Modal,
+  Popconfirm,
+  Progress,
+  Space,
+  Tag,
+  Typography,
+  Upload,
+} from 'antd'
+import { useEffect, useRef, useState } from 'react'
 import { apiDelete, apiUpload } from '../../shared/api'
 import { fmtTime, memberNameOf } from '../../shared/status'
 import type { NodeFileView, NodeStateView } from '../../shared/types'
@@ -39,43 +50,139 @@ function UploadDragIcon() {
   )
 }
 
-/** 上传文件弹窗：可拖拽文件到框内，或点击「选择文件」打开文件对话框。 */
+export type NodeFileUploader = (
+  file: File,
+  onProgress: (percent: number) => void,
+) => Promise<void>
+
+interface UploadItem {
+  uid: number
+  name: string
+  size: number
+  percent: number
+  status: 'uploading' | 'done' | 'error'
+  error?: string
+}
+
+/** 上传文件弹窗：可拖拽文件到框内，或点击「选择文件」打开文件对话框；列出文件与上传进度。 */
 export function NodeFileUploadModal({
   open,
   onClose,
-  uploadProps,
+  uploadFile,
 }: {
   open: boolean
   onClose: () => void
-  uploadProps: UploadProps
+  uploadFile: NodeFileUploader
 }) {
+  const { message } = App.useApp()
+  const [items, setItems] = useState<UploadItem[]>([])
+  const nextUid = useRef(0)
+
+  // 每次重新打开时清空上一轮的已完成列表；仍在进行的上传保留以便继续展示进度。
+  useEffect(() => {
+    if (open) {
+      setItems((prev) =>
+        prev.length === 0 || prev.some((it) => it.status === 'uploading') ? prev : [],
+      )
+    }
+  }, [open])
+
+  const patch = (uid: number, next: Partial<UploadItem>) => {
+    setItems((prev) => prev.map((it) => (it.uid === uid ? { ...it, ...next } : it)))
+  }
+
+  const startUpload = (file: File) => {
+    const uid = ++nextUid.current
+    if (file.size > NODE_FILE_MAX_BYTES) {
+      const error = '超过单文件上限 50 MB'
+      message.error(`「${file.name}」${error}`)
+      setItems((prev) => [
+        ...prev,
+        { uid, name: file.name, size: file.size, percent: 0, status: 'error', error },
+      ])
+      return
+    }
+    setItems((prev) => [
+      ...prev,
+      { uid, name: file.name, size: file.size, percent: 0, status: 'uploading' },
+    ])
+    uploadFile(file, (percent) => patch(uid, { percent }))
+      .then(() => patch(uid, { percent: 100, status: 'done' }))
+      .catch((err) =>
+        patch(uid, { status: 'error', error: err instanceof Error ? err.message : '上传失败' }),
+      )
+  }
+
+  const hasFiles = items.length > 0
+
   return (
-    <Modal
-      open={open}
-      title="上传文件"
-      footer={null}
-      width={480}
-      onCancel={onClose}
-      destroyOnHidden
-    >
+    <Modal open={open} title="上传文件" footer={null} width={480} onCancel={onClose}>
       <Upload.Dragger
-        {...uploadProps}
+        name="file"
+        showUploadList={false}
+        multiple
         hasControlInside
-        beforeUpload={(file, fileList) => {
-          const result = uploadProps.beforeUpload?.(file, fileList)
-          if (file.size <= NODE_FILE_MAX_BYTES) onClose()
-          return result
+        style={hasFiles ? { borderColor: '#52c41a', background: '#f6ffed' } : undefined}
+        beforeUpload={(file) => {
+          startUpload(file)
+          return Upload.LIST_IGNORE
         }}
       >
-        <div style={{ color: '#1677ff', marginBottom: 8 }}>
+        <div style={{ color: hasFiles ? '#52c41a' : '#1677ff', marginBottom: 8 }}>
           <UploadDragIcon />
         </div>
         <p className="ant-upload-text" style={{ marginBottom: 12 }}>
-          将文件拖到此处，或
+          {hasFiles ? '继续拖拽或选择文件' : '将文件拖到此处，或'}
         </p>
         <Button type="primary">选择文件</Button>
         <p className="ant-upload-hint">任意类型文件，单文件不超过 50 MB</p>
       </Upload.Dragger>
+      {hasFiles && (
+        <List
+          size="small"
+          bordered
+          style={{ marginTop: 12, maxHeight: 240, overflowY: 'auto' }}
+          dataSource={items}
+          renderItem={(it) => (
+            <List.Item>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Typography.Text ellipsis style={{ fontSize: 13, flex: 1 }}>
+                    {it.name}
+                  </Typography.Text>
+                  {it.status === 'done' && (
+                    <Tag color="success" style={{ marginInlineEnd: 0 }}>
+                      已上传
+                    </Tag>
+                  )}
+                  {it.status === 'error' && (
+                    <Tag color="error" style={{ marginInlineEnd: 0 }}>
+                      失败
+                    </Tag>
+                  )}
+                </div>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {fmtSize(it.size)}
+                  {it.status === 'uploading' ? ` · 上传中 ${it.percent}%` : ''}
+                </Typography.Text>
+                {it.status === 'uploading' && (
+                  <Progress
+                    percent={it.percent}
+                    size="small"
+                    showInfo={false}
+                    style={{ margin: '4px 0 0' }}
+                  />
+                )}
+                {it.status === 'error' && it.error && (
+                  <Typography.Text type="danger" style={{ fontSize: 12, display: 'block' }}>
+                    {it.error}
+                  </Typography.Text>
+                )}
+              </div>
+            </List.Item>
+          )}
+        />
+      )}
     </Modal>
   )
 }
@@ -88,26 +195,19 @@ export function useNodeFileUpload(
   onChanged?: () => void,
 ) {
   const { message } = App.useApp()
-  const uploadProps: UploadProps = {
-    name: 'file',
-    showUploadList: false,
-    multiple: true,
-    beforeUpload: (file) => {
-      if (file.size > NODE_FILE_MAX_BYTES) {
-        message.error(`「${file.name}」超过单文件上限 50 MB`)
-        return Upload.LIST_IGNORE
-      }
-      const form = new FormData()
-      form.append('nodeId', nodeId)
-      form.append('file', file, file.name)
-      apiUpload(`/${scope}s/${workItemId}/files`, form)
-        .then(() => {
-          message.success(`已上传「${file.name}」`)
-          onChanged?.()
-        })
-        .catch((err) => message.error(err instanceof Error ? err.message : '上传失败'))
-      return Upload.LIST_IGNORE
-    },
+  const uploadFile: NodeFileUploader = async (file, onProgress) => {
+    const form = new FormData()
+    form.append('nodeId', nodeId)
+    form.append('file', file, file.name)
+    try {
+      await apiUpload(`/${scope}s/${workItemId}/files`, form, { onProgress })
+      message.success(`已上传「${file.name}」`)
+      onChanged?.()
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '上传失败'
+      message.error(`「${file.name}」上传失败：${msg}`)
+      throw err
+    }
   }
   const remove = async (f: NodeFileView) => {
     try {
@@ -118,7 +218,7 @@ export function useNodeFileUpload(
       message.error(err instanceof Error ? err.message : '删除失败')
     }
   }
-  return { uploadProps, remove }
+  return { uploadFile, remove }
 }
 
 function nodeFileRow(
@@ -182,7 +282,7 @@ export function NodeFilesPanel({
   memberNames,
   onChanged,
 }: NodeFilesPanelProps) {
-  const { uploadProps, remove } = useNodeFileUpload(scope, workItemId, nodeId, onChanged)
+  const { uploadFile, remove } = useNodeFileUpload(scope, workItemId, nodeId, onChanged)
   const [uploadOpen, setUploadOpen] = useState(false)
   const mine = (files ?? [])
     .filter((f) => f.nodeId === nodeId)
@@ -219,7 +319,7 @@ export function NodeFilesPanel({
         <NodeFileUploadModal
           open={uploadOpen}
           onClose={() => setUploadOpen(false)}
-          uploadProps={uploadProps}
+          uploadFile={uploadFile}
         />
       )}
     </>
@@ -251,7 +351,7 @@ export function TaskNodeFilesCard({
   onChanged,
 }: TaskNodeFilesCardProps) {
   const uploadEnabled = canUpload && !!uploadNodeId
-  const { uploadProps, remove } = useNodeFileUpload('task', workItemId, uploadNodeId ?? '', onChanged)
+  const { uploadFile, remove } = useNodeFileUpload('task', workItemId, uploadNodeId ?? '', onChanged)
   const [uploadOpen, setUploadOpen] = useState(false)
   const all = [...(files ?? [])].sort((a, b) =>
     (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id),
@@ -289,7 +389,7 @@ export function TaskNodeFilesCard({
         <NodeFileUploadModal
           open={uploadOpen}
           onClose={() => setUploadOpen(false)}
-          uploadProps={uploadProps}
+          uploadFile={uploadFile}
         />
       )}
     </>

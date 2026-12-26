@@ -112,35 +112,54 @@ export function apiDelete<T>(path: string): Promise<T> {
   return request<T>('DELETE', path)
 }
 
-/** multipart 上传（节点文件附件）：不设 Content-Type，由浏览器补边界。 */
-export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
-  let res: Response
-  try {
-    res = await fetch(`${BASE}${path}`, {
-      method: 'POST',
-      body: form,
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json' },
-    })
-  } catch {
-    throw new ApiError(0, 'NETWORK_ERROR', '网络错误：无法连接服务器')
-  }
-  let payload: unknown = null
-  try {
-    payload = await res.json()
-  } catch {
-    payload = null
-  }
-  if (!res.ok) {
-    const env = payload as Envelope | null
-    const code = env?.error?.code ?? 'UNKNOWN'
-    const message = env?.error?.message?.trim() || fallbackMessage(res.status)
-    if (res.status === 401) {
-      if (!window.location.pathname.startsWith('/login')) window.location.assign('/login')
+export interface UploadOptions {
+  /** 上传进度（0–100）。 */
+  onProgress?: (percent: number) => void
+  signal?: AbortSignal
+}
+
+/** multipart 上传（节点文件附件）：不设 Content-Type，由浏览器补边界；经 XHR 提供上传进度。 */
+export function apiUpload<T>(path: string, form: FormData, opts: UploadOptions = {}): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${BASE}${path}`)
+    xhr.setRequestHeader('Accept', 'application/json')
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        opts.onProgress?.(Math.min(100, Math.round((e.loaded / e.total) * 100)))
+      }
     }
-    throw new ApiError(res.status, code, message, env?.error?.details)
-  }
-  return payload as T
+    xhr.onload = () => {
+      let payload: unknown = null
+      try {
+        payload = xhr.responseText ? JSON.parse(xhr.responseText) : null
+      } catch {
+        payload = null
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        opts.onProgress?.(100)
+        resolve(payload as T)
+        return
+      }
+      const env = payload as Envelope | null
+      const code = env?.error?.code ?? 'UNKNOWN'
+      const message = env?.error?.message?.trim() || fallbackMessage(xhr.status)
+      if (xhr.status === 401) {
+        if (!window.location.pathname.startsWith('/login')) window.location.assign('/login')
+      }
+      reject(new ApiError(xhr.status, code, message, env?.error?.details))
+    }
+    xhr.onerror = () => reject(new ApiError(0, 'NETWORK_ERROR', '网络错误：无法连接服务器'))
+    xhr.onabort = () => reject(new ApiError(0, 'ABORTED', '上传已取消'))
+    if (opts.signal) {
+      if (opts.signal.aborted) {
+        xhr.abort()
+        return
+      }
+      opts.signal.addEventListener('abort', () => xhr.abort(), { once: true })
+    }
+    xhr.send(form)
+  })
 }
 
 /** 登录：用户名密码换会话（服务端下发 HttpOnly Cookie）；失败返回 401 且不触发跳转。 */
