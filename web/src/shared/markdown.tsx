@@ -6,10 +6,12 @@
 // 需要 remark-gfm 插件，否则 `| a | b |` 会原样输出成竖线文本。
 //
 // ` ```mermaid ` 代码块由 mermaid 懒加载渲染为 SVG（流程图 / 时序图 / 状态图等），
-// 渲染失败或加载中回退为源码文本。
+// 渲染失败或加载中回退为源码文本。mermaid 使用包内预构建 ESM 作为静态资源按需加载，
+// 不进入 Vite/Rollup 打包图，避免低配构建机上模块过多导致构建内存溢出与超时。
 import { Typography } from 'antd'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import mermaidUrl from 'mermaid/dist/mermaid.min.js?url'
 import { useEffect, useId, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 
@@ -78,13 +80,35 @@ function mermaidSourceOf(children: ReactNode): string | null {
   return toText(props.children)
 }
 
-let mermaidLoader: Promise<(typeof import('mermaid'))['default']> | null = null
+interface MermaidApi {
+  initialize: (config: Record<string, unknown>) => void
+  render: (id: string, text: string) => Promise<{ svg: string }>
+}
 
-function loadMermaid() {
+let mermaidLoader: Promise<MermaidApi> | null = null
+
+function loadMermaid(): Promise<MermaidApi> {
   if (!mermaidLoader) {
-    mermaidLoader = import('mermaid').then(({ default: mermaid }) => {
-      mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'default' })
-      return mermaid
+    mermaidLoader = new Promise<MermaidApi>((resolve, reject) => {
+      const api = (window as unknown as { mermaid?: MermaidApi }).mermaid
+      const ready = (m: MermaidApi) => {
+        m.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'default' })
+        resolve(m)
+      }
+      if (api) {
+        ready(api)
+        return
+      }
+      const script = document.createElement('script')
+      script.src = mermaidUrl
+      script.async = true
+      script.onload = () => {
+        const loaded = (window as unknown as { mermaid?: MermaidApi }).mermaid
+        if (loaded) ready(loaded)
+        else reject(new Error('Mermaid 加载失败'))
+      }
+      script.onerror = () => reject(new Error('Mermaid 加载失败'))
+      document.head.appendChild(script)
     })
   }
   return mermaidLoader

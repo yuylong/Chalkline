@@ -29,7 +29,7 @@ import TaskDetail from '../features/tasks/Detail'
 import UserList from '../features/users/List'
 import WorkflowList from '../features/workflows/List'
 
-// 独立编辑窗口按需加载：Milkdown Crepe 编辑器体积较大，不进入控制台首屏包。
+// 独立编辑窗口按需加载：编辑器体积较大，不进入控制台首屏包。
 const ArtifactEditorPage = lazy(() => import('../features/editor/ArtifactEditor'))
 const ArtifactDraftEditorPage = lazy(() => import('../features/editor/ArtifactDraftEditor'))
 const TaskDescriptionEditorPage = lazy(() => import('../features/editor/TaskDescriptionEditor'))

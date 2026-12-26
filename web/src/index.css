@@ -80,13 +80,179 @@ body {
   }
 }
 
-/* 独立文档编辑窗口：Milkdown Crepe 编辑区贴合页面宽度，给正文留出足够高度 */
-.chalkline-editor-surface .milkdown {
-  background: transparent;
-  padding: 0;
+/* 独立文档编辑窗口：Milkdown 核心编辑器工具栏与正文样式（不依赖 Crepe 主题） */
+.chalkline-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 0 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid #f0f0f0;
 }
 
-.chalkline-editor-surface .milkdown .ProseMirror {
-  padding: 8px 0 24px;
+.chalkline-editor-tool {
+  height: 28px;
+  min-width: 30px;
+  padding: 0 8px;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  background: #fff;
+  color: rgba(0, 0, 0, 0.88);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.chalkline-editor-tool:hover:not(:disabled) {
+  border-color: #1677ff;
+  color: #1677ff;
+}
+
+.chalkline-editor-tool:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.chalkline-editor-surface {
+  position: relative;
+}
+
+.chalkline-editor-placeholder {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  color: #bfbfbf;
+  font-size: 16px;
+  pointer-events: none;
+}
+
+.chalkline-editor-surface .ProseMirror {
   min-height: 60vh;
+  padding: 8px 0 24px;
+  outline: none;
+  color: rgba(0, 0, 0, 0.88);
+  font-size: 16px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.chalkline-editor-surface .ProseMirror:focus {
+  outline: none;
+}
+
+.chalkline-editor-surface .ProseMirror > *:first-child {
+  margin-top: 0;
+}
+
+.chalkline-editor-surface .ProseMirror p {
+  margin: 0 0 8px;
+}
+
+.chalkline-editor-surface .ProseMirror h1,
+.chalkline-editor-surface .ProseMirror h2,
+.chalkline-editor-surface .ProseMirror h3,
+.chalkline-editor-surface .ProseMirror h4,
+.chalkline-editor-surface .ProseMirror h5,
+.chalkline-editor-surface .ProseMirror h6 {
+  margin: 16px 0 8px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.chalkline-editor-surface .ProseMirror h1 {
+  font-size: 24px;
+}
+
+.chalkline-editor-surface .ProseMirror h2 {
+  font-size: 20px;
+}
+
+.chalkline-editor-surface .ProseMirror h3 {
+  font-size: 17px;
+}
+
+.chalkline-editor-surface .ProseMirror h4,
+.chalkline-editor-surface .ProseMirror h5,
+.chalkline-editor-surface .ProseMirror h6 {
+  font-size: 15px;
+}
+
+.chalkline-editor-surface .ProseMirror ul,
+.chalkline-editor-surface .ProseMirror ol {
+  margin: 0 0 8px;
+  padding-left: 24px;
+}
+
+.chalkline-editor-surface .ProseMirror li {
+  margin: 2px 0;
+}
+
+.chalkline-editor-surface .ProseMirror li p {
+  margin: 0;
+}
+
+.chalkline-editor-surface .ProseMirror blockquote {
+  margin: 8px 0;
+  padding: 4px 12px;
+  border-left: 3px solid #d46b08;
+  background: #fff7e6;
+  color: #595959;
+}
+
+.chalkline-editor-surface .ProseMirror code {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.06);
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 0.9em;
+}
+
+.chalkline-editor-surface .ProseMirror pre {
+  margin: 8px 0;
+  padding: 12px;
+  border: 1px solid #eaeef2;
+  border-radius: 6px;
+  background: #f6f8fa;
+  overflow-x: auto;
+}
+
+.chalkline-editor-surface .ProseMirror pre code {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+}
+
+.chalkline-editor-surface .ProseMirror table {
+  width: 100%;
+  margin: 8px 0;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.chalkline-editor-surface .ProseMirror th,
+.chalkline-editor-surface .ProseMirror td {
+  padding: 6px 12px;
+  border: 1px solid #e8e8e8;
+  text-align: left;
+  vertical-align: top;
+}
+
+.chalkline-editor-surface .ProseMirror th {
+  background: #fafafa;
+  font-weight: 600;
+}
+
+.chalkline-editor-surface .ProseMirror hr {
+  margin: 16px 0;
+  border: 0;
+  border-top: 1px solid #e8e8e8;
+}
+
+.chalkline-editor-surface .ProseMirror a {
+  color: #1677ff;
+}
+
+.chalkline-editor-surface .ProseMirror img {
+  max-width: 100%;
 }

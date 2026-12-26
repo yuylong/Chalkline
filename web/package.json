@@ -11,12 +11,12 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && node --max-old-space-size=1536 node_modules/vite/bin/vite.js build",
+    "build": "tsc -b && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
     "@ant-design/v5-patch-for-react-19": "^1.0.3",
-    "@milkdown/crepe": "^7.27.0",
+    "@milkdown/kit": "7.27.0",
     "@tanstack/react-query": "^5.80.2",
     "antd": "^5.26.4",
     "dayjs": "^1.11.13",

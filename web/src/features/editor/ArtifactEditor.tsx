@@ -183,6 +183,13 @@ export default function ArtifactEditorPage() {
       </div>
     )
   }
+  if (initializedId !== artifact.id) {
+    return (
+      <div style={fullPageCenter}>
+        <PageLoading tip="加载文档…" />
+      </div>
+    )
+  }
 
   const item = itemQuery.data
   const itemLabel = item
