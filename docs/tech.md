@@ -52,7 +52,7 @@ Rust 的表达力最贴合状态机，但此项目的瓶颈不在 CPU，付出�
 - **通知走 outbox**：状态流转写事件表，由投递器异步发送，失败重试且不阻断流程。
 - **实时推送用 SSE，不用 WebSocket**（M3）：控制台只需要服务端→客户端单向推送；SSE 走普通 HTTP 长连接，nginx 反代仅需关缓冲，鉴权复用 JWT 头。事件源是 outbox 的只读投影（进程内 hub 分发），轮询保留兜底。双向交互（如协作光标）不在产品目标内，需要时再评估。
 - **前端静态产物由 nginx 托管**：Go 进程不承担静态文件服务，SPA 路由回退在 nginx 用 `try_files` 处理。
-- **独立文档编辑窗口用 Milkdown Crepe（Issue #40）**：Markdown 正文的编辑统一放进独立窗口（`/editor/...`，与文档全屏展示同一套路），存储格式仍是 Markdown，因此需要 Markdown 原生的所见即所得编辑器（加载 Markdown → 编辑 → 序列化回 Markdown）。Milkdown Crepe 基于 ProseMirror，支持 GFM 表格、任务列表、代码块，自带工具栏与中文本地化入口，按路由懒加载，不进入控制台首屏包。TipTap 的 Markdown 往返需要自行拼装扩展，Toast UI 维护活跃度与样式体系不适配，均未采用。WYSIWYG 保存会重新序列化 Markdown（列表符号、表格对齐等可能被规范化），窗口提供「源码模式」作为兜底；`mermaid` 代码块按代码块编辑，不在编辑器内渲染为图。
+- **独立文档编辑窗口用 Milkdown Crepe（Issue #40）**：Markdown 正文的编辑统一放进独立窗口（`/editor/...`，与文档全屏展示同一套路），存储格式仍是 Markdown，因此需要 Markdown 原生的所见即所得编辑器（加载 Markdown → 编辑 → 序列化回 Markdown）。Milkdown Crepe 基于 ProseMirror，支持 GFM 表格、任务列表、代码块，自带工具栏与中文本地化入口，按路由懒加载，不进入控制台首屏包。TipTap 的 Markdown 往返需要自行拼装扩展，Toast UI 维护活跃度与样式体系不适配，均未采用。WYSIWYG 保存会重新序列化 Markdown（列表符号、表格对齐等可能被规范化），窗口提供「源码模式」作为兜底；`mermaid` 代码块按代码块编辑，不在编辑器内渲染为图。构建方面：`vite.config.ts` 用 alias 把 `@codemirror/language-data` 换成轻量空语言列表（避免 Crepe 静态引入 150+ 语言包推高构建内存与编辑器产物体积），`web/package.json` 的 `build` 为 Vite 预留 `--max-old-space-size=1536`（容器默认 Node 堆约 1GB，打包 Milkdown + Mermaid 会 OOM）。
 
 ## 常用命令
 

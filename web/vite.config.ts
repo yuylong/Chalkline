@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
@@ -10,6 +11,14 @@ export default defineConfig({
     __VUE_OPTIONS_API__: 'true',
     __VUE_PROD_DEVTOOLS__: 'false',
     __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false',
+  },
+  resolve: {
+    alias: {
+      // Crepe 的代码块特性默认导入全部 CodeMirror 语言包：替换为轻量列表，避免构建内存峰值与体积膨胀。
+      '@codemirror/language-data': fileURLToPath(
+        new URL('./src/shared/codemirrorLanguages.ts', import.meta.url),
+      ),
+    },
   },
   server: {
     proxy: {
