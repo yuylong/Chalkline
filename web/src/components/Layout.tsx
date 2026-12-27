@@ -26,10 +26,10 @@ import { ITERATIONS_MORE_PREFIX, PRODUCTS_MORE_KEY, useProductNavItems } from '.
 import { ErrorBoundary } from './ErrorBoundary'
 
 const REVIEW_POLL_MS = 10_000
-// 用户文档入口：GitHub Wiki 对应语言主页（English → Home，简体中文 → Home-zh），
+// 用户文档入口：GitHub Wiki 对应语言主页（English → Home，简体中文 → zh_CN-Home），
 // 见 docs/modules/console.md「导航结构」。
 const WIKI_HOME_EN_URL = 'https://github.com/yuylong/Chalkline/wiki'
-const WIKI_HOME_ZH_URL = 'https://github.com/yuylong/Chalkline/wiki/Home-zh'
+const WIKI_HOME_ZH_URL = 'https://github.com/yuylong/Chalkline/wiki/zh_CN-Home'
 
 export default function Layout() {
   const navigate = useNavigate()
