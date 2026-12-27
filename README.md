@@ -1,4 +1,4 @@
-# Chalkline
+<h1><img src="web/public/favicon.svg" width="36" height="36" alt="Chalkline" /> Chalkline</h1>
 
 > Snap the line. Build to it.
 
