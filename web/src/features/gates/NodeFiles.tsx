@@ -32,7 +32,7 @@ function UploadDragIcon() {
   return (
     <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
       <path
-        d="M24 31V13m0 0-6 6m6-6 6 6"
+        d="M24 28V17m0 0-4.5 4.5m4.5-4.5 4.5 4.5"
         fill="none"
         stroke="currentColor"
         strokeWidth="2.5"
