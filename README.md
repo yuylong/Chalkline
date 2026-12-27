@@ -1,3 +1,307 @@
+# Chalkline
+
+> Snap the line. Build to it.
+
+Chalkline is a specification-driven development (SDD) collaboration platform for engineering teams. It brings **Product → Module → Iteration → Task** into customizable workflows, enforces "spec first, review on record, step-by-step progress" with server-side gates, and lets every team member's coding agent connect to the same source of truth over MCP.
+
+A carpenter strikes a chalk line before building, and every component follows it. Chalkline strikes the line for specs.
+
+## What problem does it solve
+
+| Approach | Where it gets stuck |
+| --- | --- |
+| Pushing AI forward in the chat box | No stable context; drifts as you chat; starts over in a new session; no multi-person collaboration |
+| Local SDD tools (Spec Kit / OpenSpec) | Specs are just local Markdown; no roles, no gates, no progress view |
+| spec-workflow-mcp | Phase sequence is hard-coded, workflows are not customizable; MCP is stdio, so team collaboration needs a bridge + dual-headed git sync |
+| **Chalkline** | Workflow is configuration, gates are adjudicated server-side, one instance for multiple users, agents connect natively over HTTP |
+
+## Core concepts
+
+| Concept | Description |
+| --- | --- |
+| Developer | Platform member holding roles (admin / product manager / reviewer / developer / tester / test manager); tasks are assigned to specific people |
+| Product | Top-level container owning product documents, a module tree, and multiple iterations; members only see products they have joined |
+| Product member | A member's relation to a product: `owner` / `member` / `guest`, determining product-level visibility and management rights |
+| Module | Multi-level tree under a product; the "block" tasks belong to; a task can span multiple modules |
+| Iteration | **One delivery cycle = one full lifecycle**, from research to summary, carrying tasks |
+| Task | Work item under an iteration, linked to modules, supports multi-level subtask breakdown, with a single owner |
+| Workflow | Customizable node graph; gates can be attached between nodes; iterations and tasks each choose their template |
+| Gate | Entry condition on a node: requires N confirmations from specified roles + specified artifacts uploaded, both mandatory |
+| Artifact | **References** to evidence required by gates: Outline documents, Git/SVN changes, test reports, attachments; kinds are defined by the **artifact kind registry** (built-in + custom); single-document kinds are replaced on resubmission, ledger kinds (e.g. meeting minutes) append multiple entries |
+| Node file | Files attached to an iteration / task workflow node: multiple files, upload / download / delete anytime, **not part of review rounds or gate decisions** |
+
+## Lifecycle
+
+**An iteration is a full lifecycle**, and a product is a sequence of iterations. The default template looks like this; every gate can be changed:
+
+```
+Iteration (lifecycle), parallel branches supported:
+  Competitive research ◆ → { Product planning ◆ → Task breakdown ◆  ∥  Technical research ◆ } → { Development ∥ Test design ◆ } → Assessment ◆ → Release ◆ → Summary ◆
+
+  {} denotes parallel branches; the two joins require both "breakdown + technical research" and "development + test design" to pass.
+  Tasks live under phases that allow task creation (breakdown / development / test design): CHK-12 → CHK-12.3 (each runs its own task workflow)
+```
+
+Research, testing, and summary are not appendages of coding tasks but independent task kinds (`research` / `test` / `summary`), each with its own workflow and required artifacts:
+
+| Phase / node | Gate requirement |
+| --- | --- |
+| Competitive research / Technical research | Research report (technical research also needs verification code) |
+| Product planning | Spec document |
+| Task breakdown | Human confirmation of the task tree (does the top-level tree cover the spec, is the granularity assignable) |
+| Test design / Test case review | Test plan, test case set |
+| Test execution / Assessment | Execution record, test report |
+| Release | Test report + code link |
+| Summary | Iteration or task summary document |
+
+There is also a hard constraint between phases: only "Task breakdown", "Development", and "Test design" allow creating tasks, so nobody can start work until research and planning gates pass. Built-in templates are just defaults and can be edited or copied anytime. See [docs/domain/workflow.md](docs/domain/workflow.md).
+
+## Boundaries with external systems
+
+Chalkline does not host code, act as a document library, or run a notification center. It only stores **references** and **events**; capabilities stay in the tools your team already uses:
+
+| Capability | Provided by | Stored in Chalkline |
+| --- | --- | --- |
+| Code | Git / GitLab / Gitea / SVN | Branch, commit / MR links |
+| Documents & knowledge base | Outline | Document URL, `docId`, title snapshot |
+| Progress notes | Redmine | Issue id and link (one-way export) |
+| Notifications | Email (SMTP), Webhook | Event content and delivery records |
+| LLM | Admin-configured BYOK endpoint (OpenAI-compatible, optional custom headers) | Generated summaries and `pre_review` reports (artifacts only, never gate decisions) |
+| Attachments | Local / object storage | File metadata |
+
+The benefit: teams don't have to move. Keep existing tools; Chalkline only adds the process and gate layer. See [docs/domain/integrations.md](docs/domain/integrations.md).
+
+## Key mechanisms
+
+**Workflow as configuration.** Iteration and task workflows are defined in YAML: nodes, edges, and gate conditions are all editable. Built-in templates are just seed data, fully equivalent to custom ones.
+
+**Gates are adjudicated server-side.** Pass/fail is decided by the server, never by conversation context. An agent saying "review passed" in chat has no effect — without a reviewer clicking confirm on the platform and an artifact upload record, the state will not advance; the API returns `409 GATE_BLOCKED` and explains what is missing.
+
+**Ask for the next action instead of guessing.** Agents call `get_next_action` and get structured `{step, status, blockers[]}`: only `ready` permits starting work; `blocked` tells them exactly which gate is blocking, which artifact is missing, and who should approve. Error responses can also carry `hint` (a next-step hint you can relay directly), `details`, and a rule-doc anchor `docs`, in addition to `code` and `message`.
+
+**Transparent within a product, isolated across products.** Joining a product grants read access to all of its iterations, tasks, artifacts, and approvals; without joining you can't see it — the API returns `404` instead of `403`, not revealing whether the product exists. Write permissions are decided by "product role + global role + owner": not your task and no matching role means read-only; `guest` is read-only. Gates are stricter: approvers must hold the roles declared by the gate, all decided server-side; if the submitter is also an eligible reviewer, self-review is allowed, but approval (`approve`) can only be clicked by a reviewer in the console — MCP `review_step` only allows rejection (reason required), and passing `approve` returns `403 MCP_APPROVE_FORBIDDEN` — ensuring submitted artifacts always go through offline discussion before approval.
+
+**Process only; artifacts stay external.** Gates only validate that artifact references exist and are well-formed; Outline or Git do not need to be online — an external outage should not block reviews. Notifications go through an outbox delivered asynchronously with retries, without affecting state transitions.
+
+**Extensible artifact kinds, reviewable history rounds.** Artifact kinds are managed by a registry (built-in + custom, maintained by `pm` / `admin`): single-document kinds are recorded by review round from round 1; resubmission within a round overwrites documents of the same kind (different kinds never overwrite each other); when a review rejects, that round's single documents and review records are archived together as a history round, and subsequent submissions enter a new round (when a review passes, the round's documents remain in the artifact list); ledger kinds (e.g. `meeting_minutes`) do not participate in rounds (`round_no` is always 0), multiple entries are appended to the same node without invalidating approvals, shown in a separate ledger list and editable anytime.
+
+**Node files are independent of artifacts.** Iteration and task workflow nodes can upload multiple file attachments anytime (default single-file limit 50 MiB); download and delete take effect immediately; files do not participate in review rounds or gate decisions.
+
+**Tasks can be drafted, cancelled, but never deleted.** Formal tasks can only be created on nodes whose template permits the task kind; at any phase you can create drafts (no number, no workflow instance) and promote the entire draft tree at once when the node permits it; to terminate, go through "cancel request → approval". `bug` is a task kind and can only be a top-level task.
+
+**AI produces artifacts, never adjudicates.** The platform's BYOK LLM (OpenAI-compatible endpoint, supports custom headers) powers artifact summaries (generated on submission or in the editor window) and AI pre-review reports: `pre_review` is an artifact attached to a node, does not count as an approval and does not change node state; if no model is configured, the API returns `LLM_NOT_CONFIGURED` and the flow is not blocked.
+
+**One instance for everyone.** Deployed server-side (docker compose); MCP over HTTP natively supports many concurrent users; no bridge like supergateway and no git-based spec syncing.
+
+## Design philosophy
+
+**Put process and gates on AI development; let humans only adjudicate.** Humans don't move information around, they only make decisions at gates; agents propose, draft, and execute, but can never declare approval themselves.
+
+- **Gate enforcement over automation**: better less automation than a bypassable process.
+- **Server adjudicates, clients suggest**: permissions and state decisions happen server-side; agents, skills, and the console only initiate requests.
+- **Process is data, not code**: workflows are expressed as YAML configuration; adding workflows doesn't touch engine code.
+- **Own only the process**: code, docs, and notifications stay in the team's existing tools; the platform only stores references and events.
+- **Converged by default**: fixed response structures, finite states, readable errors; no open DSLs or plugin systems.
+- **Non-goals**: no agent orchestration or model invocation, no general project management (Gantt / timesheets / OKR), no code hosting or document knowledge base, no multi-tenant SaaS (one deployment per team).
+
+See [docs/product.md](docs/product.md) for fuller product context.
+
+## Architecture
+
+```
+┌───────────────┐   ┌───────────────┐   ┌───────────────┐
+│ Trae / Claude │   │ Cursor /      │   │ Browser       │
+│ Code  (Agent) │   │ Other Agents  │   │ (Console)     │
+└───────┬───────┘   └───────┬───────┘   └───────┬───────┘
+        │ MCP over HTTPS    │                   │ HTTPS
+        └───────────┬───────┘                   │
+                    ▼                           ▼
+        ┌───────────────────────────────────────────┐
+        │ nginx (TLS termination / reverse proxy /  │
+        │        static frontend hosting)           │
+        └───────────────────┬───────────────────────┘
+                            ▼
+        ┌───────────────────────────────────────────┐
+        │           chalklined (Go monolith)        │
+        │ MCP gateway │ HTTP API │ Workflow engine  │
+        │   Auth │ integration adapters (outbound)  │
+        └──────────┬────────────────────┬───────────┘
+                   ▼                    │ references / events
+            ┌─────────────┐             ▼
+            │ PostgreSQL  │   ┌──────────────────────────┐
+            └─────────────┘   │ Git / GitLab / Gitea /   │
+                              │  SVN - code, MR links    │
+                              │ Outline                  │
+                              │  docs & knowledge base   │
+                              │ Redmine                  │
+                              │  progress notes (1-way)  │
+                              │ SMTP / Webhook           │
+                              │  notifications & hooks   │
+                              └──────────────────────────┘
+```
+
+External connections are **one-way**: the platform sends references, snapshots, and events out; it never pulls or proxies external content, so there is no two-way sync conflict. Adapters live only in `internal/integration/`; external outages don't affect gate decisions.
+
+One instance serves both MCP and REST: agents read/write work items, humans review and track progress in the console. For tech choices see [docs/tech.md](docs/tech.md).
+
+## Deployment
+
+### Requirements
+
+- Docker and Docker Compose (v2)
+- A server reachable by team members (for production, prepare TLS certificates in advance)
+
+### Quick start
+
+```bash
+git clone https://github.com/yuylong/Chalkline.git
+cd Chalkline
+cp deploy/.env.example deploy/.env   # set database password, JWT secret, etc.
+docker compose --project-directory deploy -f deploy/docker-compose.yml up -d
+```
+
+`deploy/docker-compose.yml` starts four containers: `postgres` (PostgreSQL), `api` (the `chalklined` Go monolith), `web` (console static build served by its own nginx), and `nginx` (public HTTPS entry / reverse proxy / TLS termination). On first start, `api` runs database migrations and seeds built-in workflow templates and artifact kinds.
+
+### Key configuration
+
+`deploy/.env.example` has per-item Chinese comments; the most important ones:
+
+| Variable | Purpose |
+| --- | --- |
+| `POSTGRES_PASSWORD` | Database password, required |
+| `CHALKLINE_JWT_SECRET` | JWT signing secret, recommended `openssl rand -hex 32`; if unset, everyone is logged out on restart |
+| `CHALKLINE_SECRET_KEY` | AES-GCM key for stored credentials (SMTP / LDAP / LLM / provider tokens); falls back to the JWT secret if unset; after changing it, stored credentials must be saved again |
+| `CHALKLINE_ADMIN_USERNAME` / `CHALKLINE_ADMIN_PASSWORD` | Bootstrap admin account, only effective when the `users` table is empty; change the password right after login |
+| `NGINX_HTTP_PORT` / `NGINX_HTTPS_PORT` | Host-mapped ports, default 80 / 443; change if occupied |
+| `CERT_CN` | Self-signed certificate domain; in production replace the files under `deploy/certs/` |
+| `CHALKLINE_CONSOLE_URL` | Public console URL; when set, tasks / iterations / nodes in emails render as clickable links |
+| `CHALKLINE_OUTBOUND_ALLOWLIST` | Outbound domain allowlist, comma-separated suffixes; empty means no outbound at all (artifact snapshots degrade, gates unaffected) |
+
+Remaining optional configuration is grouped by module: integrations (Outline / Redmine / Webhook / SMTP), LLM (BYOK, OpenAI-compatible endpoint), node file attachments (storage directory and per-file size limit), review SLA and push intervals, etc. Image addresses can also be replaced globally (`POSTGRES_IMAGE`, etc.) for mirrors or offline deployment.
+
+### After startup
+
+- Console: `https://<server>` (nginx terminates TLS; a self-signed cert is generated on first start)
+- MCP endpoint: `https://<server>/mcp` (agent config below)
+- REST API: `https://<server>/api/v1/...` (console uses HttpOnly session cookies; scripts use the JWT returned by login)
+
+The `api` container health check hits `/readyz`, confirming database connection, migrations, and seeding; `nginx` starts after `api` is healthy — wait a moment after `up -d`.
+
+### Upgrade and data
+
+- Upgrade: `git pull`, then re-run `docker compose ... up -d --build`; migrations run automatically at startup
+- Data persists in two volumes: `pgdata` (PostgreSQL) and `filedata` (node file attachments); back up PostgreSQL regularly (`pg_dump`) and back up `filedata` as well
+- After a PostgreSQL major-version upgrade, old volumes are incompatible; dump and migrate first; volume mount paths in `deploy/docker-compose.yml` follow the 18+ image layout
+- In production replace the self-signed cert, and make sure the reverse proxy forwards `X-Forwarded-Proto` (`CHALKLINE_SESSION_COOKIE_SECURE=auto` uses it to decide the Secure attribute)
+
+## Usage
+
+### Console
+
+The console centers on progress; main entries:
+
+| Page | Purpose |
+| --- | --- |
+| Current iteration | Default landing page after login; shows your selected current iteration board (phase lanes, task board, burndown and status distribution) |
+| Approvals | Gate queue awaiting my confirmation and approval history; view artifacts then approve or reject |
+| Products | Product list and details: module tree, default workflows, product members; set an iteration as "current" from the iteration detail page |
+| Iterations | Lifecycle board: phase summaries drill down to node details; manage artifacts, rounds, ledger and file attachments; view review comment timeline |
+| Tasks | Multi-level task tree and task details: workflow nodes, artifacts by step, file attachments, subtasks, history rounds |
+| Process config | Workflow templates (YAML editing / import-export / archive), artifact kind registry (pm / admin) |
+| System & integrations | User management, LDAP, provider addresses, email / LLM / Webhook config (admin) |
+| MCP access | Generate / revoke personal access tokens (PAT) and read-only connection info |
+| My credentials | Maintain personal provider credentials; outbound prefers them over iteration bindings and env vars |
+
+Markdown document bodies and task descriptions are edited in a standalone window (WYSIWYG, switchable source mode, Ctrl/Cmd+S save, AI summary generation); Markdown rendering supports Mermaid diagrams. For member management, reviews, artifact submission, iteration-level provider bindings, etc. see [docs/modules/](docs/modules/README.md).
+
+### REST API and PATs
+
+First member: set `CHALKLINE_ADMIN_USERNAME` / `CHALKLINE_ADMIN_PASSWORD` in `deploy/.env`; admin is created on first start. Login to get a JWT:
+
+```bash
+curl -k -X POST https://localhost/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"<your-password>"}'
+```
+
+Issue a PAT (for MCP access; plaintext is shown only once):
+
+```bash
+curl -k -X POST https://localhost/api/v1/auth/pat \
+  -H "Authorization: Bearer <JWT>" -H 'Content-Type: application/json' \
+  -d '{"name":"my-agent","ttlDays":90}'
+```
+
+### Connect an agent (MCP)
+
+Add to the agent's MCP config:
+
+```json
+{
+  "mcpServers": {
+    "chalkline": {
+      "type": "http",
+      "url": "https://<server>/mcp",
+      "headers": { "Authorization": "Bearer <personal-access-token>" }
+    }
+  }
+}
+```
+
+Then ask in chat: "What's my next step in Chalkline?" or "What work items do I have?"
+
+## Install the Skill for agents
+
+MCP lets agents **call** the platform; the Skill tells them in what order and with what wording to proceed, so developers don't have to remember tool names:
+
+```
+agent/skills/chalkline/
+├── SKILL.md                     six-step loop, hard rules, report templates
+└── references/
+    ├── workflow-basics.md       nodes, gates, breakdown and parallel quick reference
+    ├── errors.md                how to handle 403 / 404 / 409 / 422
+    └── examples.md              typical dialogue → call sequences
+```
+
+Copy `agent/skills/chalkline/` into your agent's skills directory, then you can say:
+
+- "Where is CHK-12 now?"
+- "Split CHK-12 into frontend, backend, integration"
+- "What can be done in parallel right now?"
+
+The Skill only maps phrasing; **it makes no permission or gate decisions** — even if a model ignores it, the server still blocks unauthorized or out-of-order operations. Design notes in [docs/domain/skill.md](docs/domain/skill.md).
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [docs/product.md](docs/product.md) | Product vision, target users, non-goals, design principles |
+| [docs/tech.md](docs/tech.md) | Tech choices, stack, dev commands, hard constraints |
+| [docs/structure.md](docs/structure.md) | Directory responsibilities, placement rules, naming conventions, layering boundaries |
+| [docs/domain/model.md](docs/domain/model.md) | Domain model, entity relations, invariants |
+| [docs/domain/workflow.md](docs/domain/workflow.md) | Workflow definition format, gate semantics, state decisions |
+| [docs/domain/integrations.md](docs/domain/integrations.md) | External integration contracts, sync direction, degradation |
+| [docs/domain/mcp.md](docs/domain/mcp.md) | MCP tool list, return contracts, error codes |
+| [docs/domain/skill.md](docs/domain/skill.md) | Agent Skill responsibilities, phrasing constraints, acceptance |
+| [docs/modules/README.md](docs/modules/README.md) | Module index and per-module design docs |
+
+## Local development
+
+```bash
+go run ./cmd/chalklined        # start backend (needs local PG)
+cd web && pnpm dev             # start frontend
+go test ./...                  # run tests
+```
+
+Before committing, make sure `go vet ./...` and `golangci-lint run` pass.
+
+## License
+
+BSD 3-Clause, see [LICENSE](LICENSE).
+
+<details>
+<summary>中文文档（点击展开）</summary>
+
 # Chalkline · 墨线
 
 > 先弹线，后施工。 Snap the line. Build to it.
@@ -297,3 +601,5 @@ go test ./...                  # 跑测试
 ## 许可
 
 BSD 3-Clause，见 [LICENSE](LICENSE)。
+
+</details>
