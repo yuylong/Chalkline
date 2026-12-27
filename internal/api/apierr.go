@@ -2,56 +2,46 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 
-	"github.com/yuylong/Chalkline/internal/workflow"
+	"github.com/yuylong/Chalkline/internal/app"
 )
 
 // 统一错误包络（docs/domain/mcp.md）：
 //
-//	{"error": {"code": "NOT_FOUND", "message": "任务不存在", "details": {...}}}
+//	{"error": {"code": "NOT_FOUND", "message": "任务不存在", "hint": "...", "details": {...}, "docs": "..."}}
 //
-// HTTP 层只负责映射与序列化；判定全部在服务端完成，客户端不承担业务规则。
+// hint / details / docs 为可选字段。HTTP 层只负责映射与序列化；判定全部在服务端完成，客户端不承担业务规则。
 type apiError struct {
 	Code    string         `json:"code"`
 	Message string         `json:"message"`
+	Hint    string         `json:"hint,omitempty"`
 	Details map[string]any `json:"details,omitempty"`
+	Docs    string         `json:"docs,omitempty"`
 }
 
 type errorEnvelope struct {
 	Error apiError `json:"error"`
 }
 
-// WriteError 按状态码与业务错误码输出统一包络。
-func WriteError(w http.ResponseWriter, status int, code, message string, details map[string]any) {
+func writeAPIError(w http.ResponseWriter, status int, body apiError) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(errorEnvelope{Error: apiError{Code: code, Message: message, Details: details}})
+	_ = json.NewEncoder(w).Encode(errorEnvelope{Error: body})
 }
 
-// httpStatusOf 把引擎错误映射为 HTTP 状态与错误码（mcp.md 错误码表）。
-func httpStatusOf(err error) (status int, code string) {
-	switch {
-	case errors.Is(err, workflow.ErrNotReady):
-		return http.StatusConflict, "NOT_READY"
-	case errors.Is(err, workflow.ErrGateBlocked):
-		return http.StatusConflict, "GATE_BLOCKED"
-	case errors.Is(err, workflow.ErrInvalidTransition):
-		return http.StatusConflict, "INVALID_TRANSITION"
-	case errors.Is(err, workflow.ErrStateConflict):
-		return http.StatusConflict, "STATE_CONFLICT"
-	case errors.Is(err, workflow.ErrArtifactMissing):
-		return http.StatusUnprocessableEntity, "ARTIFACT_MISSING"
-	case errors.Is(err, workflow.ErrNodeNotFound):
-		return http.StatusNotFound, "NOT_FOUND"
-	default:
-		return http.StatusInternalServerError, "INTERNAL_ERROR"
-	}
+// WriteError 按状态码与业务错误码输出统一包络。
+func WriteError(w http.ResponseWriter, status int, code, message string, details map[string]any) {
+	writeAPIError(w, status, apiError{Code: code, Message: message, Details: details})
 }
 
-// WriteDomainError 输出领域/引擎错误的统一包络。
+// WriteAppError 输出 app.Error 的完整包络（含 hint / docs）。
+func WriteAppError(w http.ResponseWriter, aerr *app.Error) {
+	writeAPIError(w, aerr.Status, apiError{Code: aerr.Code, Message: aerr.Message,
+		Hint: aerr.Hint, Details: aerr.GetDetails(), Docs: aerr.Docs})
+}
+
+// WriteDomainError 输出领域/引擎错误的统一包络（经 app.MapError 补齐 hint / details / docs）。
 func WriteDomainError(w http.ResponseWriter, err error) {
-	status, code := httpStatusOf(err)
-	WriteError(w, status, code, err.Error(), nil)
+	WriteAppError(w, app.MapError(err))
 }

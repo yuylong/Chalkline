@@ -280,7 +280,7 @@ func (s *Service) UpdateArtifactKind(ctx context.Context, actor Actor, key strin
 // DeleteArtifactKind 删除类型（admin）：严格守卫，只能删「从未被引用」的自定义类型。
 func (s *Service) DeleteArtifactKind(ctx context.Context, actor Actor, key string) error {
 	if !actor.IsAdmin {
-		return RoleRequired("材料类型删除需要 admin 角色")
+		return RoleRequiredFor(actor, "admin", "材料类型删除需要 admin 角色")
 	}
 	return s.DB.WithTx(ctx, func(q store.Querier) error {
 		row, err := store.ArtifactKindByKey(ctx, q, key)

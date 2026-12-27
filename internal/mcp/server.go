@@ -56,11 +56,18 @@ func (d Deps) svc(ctx context.Context) (app.API, app.Actor, error) {
 }
 
 // appErrResult 把 app 错误转为统一包络文本的工具错误结果（IsError=true）。
+// 除 code/message/details 外，可选 hint（可直接转述给人）与 docs（仓库文档锚点）同步输出。
 func appErrResult(err error) *mcp.CallToolResult {
 	aerr := app.AsError(err)
 	errBody := map[string]any{"code": aerr.Code, "message": aerr.Message}
+	if aerr.Hint != "" {
+		errBody["hint"] = aerr.Hint
+	}
 	if details := aerr.GetDetails(); len(details) > 0 {
 		errBody["details"] = details
+	}
+	if aerr.Docs != "" {
+		errBody["docs"] = aerr.Docs
 	}
 	body, _ := json.Marshal(map[string]any{"error": errBody})
 	res := &mcp.CallToolResult{}

@@ -115,7 +115,7 @@ func (s *Service) validateProviderEndpoint(kind, baseURL string) error {
 func (s *Service) CreateProviderEndpoint(ctx context.Context, actor Actor,
 	in ProviderEndpointInput) (ProviderEndpointView, error) {
 	if !actor.IsAdmin {
-		return ProviderEndpointView{}, RoleRequired("连接目录管理需要 admin 角色")
+		return ProviderEndpointView{}, RoleRequiredFor(actor, "admin", "连接目录管理需要 admin 角色")
 	}
 	kind := strings.TrimSpace(in.Kind)
 	label := strings.TrimSpace(in.Label)
@@ -153,7 +153,7 @@ func (s *Service) CreateProviderEndpoint(ctx context.Context, actor Actor,
 func (s *Service) UpdateProviderEndpoint(ctx context.Context, actor Actor, id string,
 	in ProviderEndpointUpdateInput) (ProviderEndpointView, error) {
 	if !actor.IsAdmin {
-		return ProviderEndpointView{}, RoleRequired("连接目录管理需要 admin 角色")
+		return ProviderEndpointView{}, RoleRequiredFor(actor, "admin", "连接目录管理需要 admin 角色")
 	}
 	if in.Label == nil && in.BaseURL == nil && in.Note == nil && in.Enabled == nil {
 		return ProviderEndpointView{}, Invalid("至少提供一个待更新字段")
@@ -195,7 +195,7 @@ func (s *Service) UpdateProviderEndpoint(ctx context.Context, actor Actor, id st
 // DeleteProviderEndpoint 删目录行（admin，写审计）。
 func (s *Service) DeleteProviderEndpoint(ctx context.Context, actor Actor, id string) error {
 	if !actor.IsAdmin {
-		return RoleRequired("连接目录管理需要 admin 角色")
+		return RoleRequiredFor(actor, "admin", "连接目录管理需要 admin 角色")
 	}
 	return s.DB.WithTx(ctx, func(q store.Querier) error {
 		if err := store.DeleteProviderEndpoint(ctx, q, id); err != nil {

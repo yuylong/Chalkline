@@ -133,11 +133,14 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
   "error": {
     "code": "GATE_BLOCKED",
     "message": "节点 review 的门禁未满足",
+    "hint": "门禁尚未通过：还缺 2 个有效审批且缺少材料 test_report；请联系可审批人 u_12 / u_31 审批，并先挂齐材料",
     "details": {
+      "node": "review",
       "missingApprovals": 2,
       "missingArtifacts": ["test_report"],
       "eligibleReviewers": ["u_12", "u_31"]
-    }
+    },
+    "docs": "docs/domain/workflow.md#gate"
   }
 }
 ```
@@ -186,7 +189,44 @@ Agent 每轮先调 `chalkline_get_next_action`，服务端返回结构化结论�
 | `MCP_APPROVE_FORBIDDEN` | 403 | 通过 MCP 调 `review_step` 评审通过（`approve`）；评审通过只能在控制台界面由评审人点击确认，MCP 仅开放驳回 |
 | `NOT_FOUND` | 404 | 不存在或不可见 |
 
-错误响应统一为 `{ "error": { "code", "message", "details" } }`，`message` 可直接展示给用户。
+错误响应统一为 `{ "error": { "code", "message", "hint"?, "details"?, "docs"? } }`：
+
+```json
+{
+  "error": {
+    "code": "STAGE_NOT_ALLOW_TASK",
+    "message": "当前阶段 竞品调研（节点 research_market）不允许创建 dev 类型任务，模板未在 allows_task_kinds 中声明该类型",
+    "hint": "当前阶段「竞品调研」（节点 research_market）未开放任务创建（未声明 allows_task_kinds）；要创建 dev 类型任务，任务创建将在节点 breakdown 开放；可先推进当前节点，或先用 chalkline_create_task(draft=true) 建草稿任务、到该阶段再用 chalkline_promote_task 转正",
+    "details": {
+      "node": "research_market",
+      "stage": "竞品调研",
+      "kind": "dev",
+      "allowedKinds": [],
+      "unlocksAt": "breakdown"
+    },
+    "docs": "docs/domain/workflow.md#allows_task_kinds"
+  }
+}
+```
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `code` | ✅ | 错误码（见上表）；按 `code` 处理，不要按文本匹配 |
+| `message` | ✅ | 可直接展示给用户的错误描述 |
+| `hint` | 可选 | 可直接转述给人的「下一步怎么办」一句话 |
+| `details` | 可选 | 结构化数据，Agent 可编程消费 |
+| `docs` | 可选 | 仓库内规则文档锚点，便于人查阅 |
+
+常见错误码的 `details` 字段：
+
+| code | details 字段 |
+| --- | --- |
+| `STAGE_NOT_ALLOW_TASK` | `node` / `stage` / `kind` / `allowedKinds`（当前阶段允许的任务类型）/ `unlocksAt`（该类型任务开放的第一个后续节点） |
+| `INVALID_ARTIFACT_REF` | `kind` / `provider` / `allowedProviders`（该 kind 在当前迭代绑定下允许的来源）/ `bindingMode`（`bound` / `unbound_frozen` / `unbound_open`） |
+| `GATE_BLOCKED` / `ARTIFACT_MISSING` | `node` / `missingArtifacts` / `eligibleReviewers`（门禁合格评审人）/ `childrenBlocked` / `iterationBlocked` |
+| `ROLE_REQUIRED`（403） | `missingRole`（所需角色）/ `currentRoles`（当前账号全局角色） |
+
+`hint` / `details` / `docs` 为可选字段，服务端按错误场景补充；客户端应兼容缺省，既有 `code` / `message` / `details` 字段语义不变。
 
 ## 交互示例
 

@@ -231,7 +231,7 @@ func (s *Service) ExportWorkflow(ctx context.Context, _ Actor, id string) (Workf
 // 返回视图中的 id 即导入后的实际 id，originalId 记录在审计里。
 func (s *Service) ImportWorkflow(ctx context.Context, actor Actor, yamlText string) (WorkflowView, error) {
 	if !actor.Roles.HasAny(identity.RolePM) {
-		return WorkflowView{}, RoleRequired("需要 pm 或 admin 角色")
+		return WorkflowView{}, RoleRequiredFor(actor, "pm 或 admin", "需要 pm 或 admin 角色")
 	}
 	cat, err := s.kindCatalog(ctx, s.DB.Q())
 	if err != nil {
@@ -504,11 +504,12 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 		for _, a := range artifacts {
 			ref, err := a.toRef(nodeID, actor.UserID, cat)
 			if err != nil {
-				return err
+				return s.wrapInvalidArtifactRef(ctx, q, wtype, workItemID, cat, a.Kind, a.Provider, err)
 			}
 			ref, snap, err := s.gateRef(ctx, ref)
 			if err != nil {
-				return err
+				return s.wrapInvalidArtifactRef(ctx, q, wtype, workItemID, cat,
+					string(ref.Kind), string(ref.Provider), err)
 			}
 			inRefs = append(inRefs, ref)
 			snapshots = append(snapshots, snap)
@@ -555,7 +556,7 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 					return s.fillNodeOpResult(ctx, q, li, nodeID, &out)
 				}
 			}
-			return MapError(err)
+			return s.enrichGateError(ctx, q, wtype, workItemID, li, nodeID, MapError(err))
 		}
 		out.ApprovalsReset, out.ResetScope = approvalResetOutcome(replaced, approvalsBefore)
 
@@ -673,14 +674,15 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 
 		ref, err := in.toRef(nodeID, actor.UserID, cat)
 		if err != nil {
-			return err
+			return s.wrapInvalidArtifactRef(ctx, q, wtype, workItemID, cat, in.Kind, in.Provider, err)
 		}
 		if err := s.checkArtifactBindings(ctx, q, wtype, workItemID, []workitem.ArtifactRef{ref}, cat); err != nil {
 			return err
 		}
 		ref, snap, err := s.gateRef(ctx, ref)
 		if err != nil {
-			return err
+			return s.wrapInvalidArtifactRef(ctx, q, wtype, workItemID, cat,
+				string(ref.Kind), string(ref.Provider), err)
 		}
 		nodeName = nodeNameOf(li.Inst, nodeID)
 		attached = ref
@@ -790,12 +792,12 @@ func canModifyArtifact(mc memberContext, actor Actor, submittedBy string) error 
 		return nil
 	}
 	if mc.Role == product.MemberGuest {
-		return RoleRequired("guest 不可修改材料")
+		return RoleRequiredFor(actor, "非 guest 成员（材料作者 / 产品 owner / admin）", "guest 不可修改材料")
 	}
 	if submittedBy != "" && submittedBy == actor.UserID {
 		return nil
 	}
-	return RoleRequired("只有材料作者、产品 owner 或 admin 可以修改材料")
+	return RoleRequiredFor(actor, "材料作者、产品 owner 或 admin", "只有材料作者、产品 owner 或 admin 可以修改材料")
 }
 
 // ensureArtifactModifiable 修改既有材料的统一闸门：节点尚未通过审批且尚无审批记录
@@ -900,7 +902,7 @@ func (s *Service) UpdateArtifact(ctx context.Context, actor Actor, wtype workite
 		in.Kind = string(found.Ref.Kind)
 		ref, err := in.toRef(nodeID, found.Ref.SubmittedBy, cat)
 		if err != nil {
-			return err
+			return s.wrapInvalidArtifactRef(ctx, q, wtype, workItemID, cat, in.Kind, in.Provider, err)
 		}
 		if err := s.checkArtifactBindings(ctx, q, wtype, workItemID,
 			[]workitem.ArtifactRef{ref}, cat); err != nil {
@@ -908,7 +910,8 @@ func (s *Service) UpdateArtifact(ctx context.Context, actor Actor, wtype workite
 		}
 		ref, snap, err := s.gateRef(ctx, ref)
 		if err != nil {
-			return err
+			return s.wrapInvalidArtifactRef(ctx, q, wtype, workItemID, cat,
+				string(ref.Kind), string(ref.Provider), err)
 		}
 		nodeName = nodeNameOf(li.Inst, nodeID)
 		row := *found
@@ -1013,7 +1016,7 @@ func (s *Service) CopyArtifact(ctx context.Context, actor Actor, wtype workitem.
 			Summary: source.Summary, Content: source.Content}
 		ref, err := in.toRef(nodeID, actor.UserID, cat)
 		if err != nil {
-			return err
+			return s.wrapInvalidArtifactRef(ctx, q, wtype, workItemID, cat, in.Kind, in.Provider, err)
 		}
 		if err := s.checkArtifactBindings(ctx, q, wtype, workItemID,
 			[]workitem.ArtifactRef{ref}, cat); err != nil {
@@ -1021,7 +1024,8 @@ func (s *Service) CopyArtifact(ctx context.Context, actor Actor, wtype workitem.
 		}
 		ref, snap, err := s.gateRef(ctx, ref)
 		if err != nil {
-			return err
+			return s.wrapInvalidArtifactRef(ctx, q, wtype, workItemID, cat,
+				string(ref.Kind), string(ref.Provider), err)
 		}
 		nodeName = nodeNameOf(li.Inst, nodeID)
 		existing := li.Inputs[nodeID].Artifacts
@@ -1099,7 +1103,7 @@ func artifactDiffers(a, b workitem.ArtifactRef) bool {
 func (s *Service) gateRef(ctx context.Context, ref workitem.ArtifactRef) (workitem.ArtifactRef, json.RawMessage, error) {
 	if s.Gate != nil {
 		if err := s.Gate.Validate(ctx, ref); err != nil {
-			return ref, nil, InvalidArtifactRef(err)
+			return ref, nil, err
 		}
 	}
 	snap := map[string]any{"fetchedAt": s.Now().UTC().Format(time.RFC3339)}
@@ -1260,14 +1264,15 @@ func (s *Service) ReviewStep(ctx context.Context, actor Actor, wtype workitem.Sc
 		nodeName = nodeNameOf(li.Inst, nodeID)
 		// 资格判定（服务端，AGENT 红线 2）：全局角色 + 产品非 guest 成员。
 		if !actor.Roles.HasAny(node.Gate.Roles...) {
-			return RoleRequired("需要角色 %v", roleNames(node.Gate.Roles))
+			return RoleRequiredFor(actor, strings.Join(roleNames(node.Gate.Roles), " 或 "),
+				"需要角色 %v", roleNames(node.Gate.Roles))
 		}
 		if !mc.IsAdmin {
 			switch mc.Role {
 			case "":
 				return NotFound("工作项不存在或不可见")
 			case product.MemberGuest:
-				return RoleRequired("guest 不可审批（不变量 16）")
+				return RoleRequiredFor(actor, "非 guest 成员", "guest 不可审批（不变量 16）")
 			}
 		}
 		// 迭代跟踪者（访客）只读不可审批；任务级订阅者不影响审批资格。
@@ -1275,7 +1280,7 @@ func (s *Service) ReviewStep(ctx context.Context, actor Actor, wtype workitem.Sc
 			if watcher, err := s.isIterationWatcher(ctx, q, actor, iterationID); err != nil {
 				return err
 			} else if watcher {
-				return RoleRequired("迭代跟踪者（访客）只读，不可审批")
+				return RoleRequiredFor(actor, "非迭代跟踪者", "迭代跟踪者（访客）只读，不可审批")
 			}
 		}
 
@@ -1451,6 +1456,39 @@ func (s *Service) fillNodeOpResultWithGate(ctx context.Context, q store.Querier,
 		}
 	}
 	return nil
+}
+
+// enrichGateError 给 GATE_BLOCKED / ARTIFACT_MISSING 错误补充门禁合格评审人，
+// 让 Agent 不必再查成员表即可告诉用户该找谁审批。
+func (s *Service) enrichGateError(ctx context.Context, q store.Querier, wtype workitem.Scope,
+	workItemID string, li loadedInstance, nodeID string, e *Error) *Error {
+	if e == nil || (e.Code != "GATE_BLOCKED" && e.Code != "ARTIFACT_MISSING") {
+		return e
+	}
+	node, ok := li.Inst.Definition.Node(nodeID)
+	if !ok || node.Gate == nil {
+		return e
+	}
+	productID, err := s.productOf(ctx, q, wtype, workItemID)
+	if err != nil {
+		return e
+	}
+	candidates, err := store.ListEligibleReviewers(ctx, q, productID, roleNames(node.Gate.Roles))
+	if err != nil {
+		return e
+	}
+	ids := make([]string, 0, len(candidates))
+	for _, c := range candidates {
+		ids = append(ids, c.UserID)
+	}
+	if e.Details == nil {
+		e.Details = map[string]any{}
+	}
+	e.Details["eligibleReviewers"] = ids
+	if len(ids) > 0 && e.Hint != "" {
+		e.Hint += fmt.Sprintf("；可审批人：%s", strings.Join(ids, " / "))
+	}
+	return e
 }
 
 // productOf 取工作项所属产品。

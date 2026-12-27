@@ -117,7 +117,7 @@ func (r LLMRuntime) Ready() bool {
 // GetLLMConfig 读配置视图（admin）。
 func (s *Service) GetLLMConfig(ctx context.Context, actor Actor) (LLMConfigView, error) {
 	if !actor.IsAdmin {
-		return LLMConfigView{}, RoleRequired("需要 admin 管理大模型配置")
+		return LLMConfigView{}, RoleRequiredFor(actor, "admin", "需要 admin 管理大模型配置")
 	}
 	row, err := store.LLMConfig(ctx, s.DB.Q())
 	stored := true
@@ -133,7 +133,7 @@ func (s *Service) GetLLMConfig(ctx context.Context, actor Actor) (LLMConfigView,
 // UpdateLLMConfig 保存模型配置（admin，写审计；Key 只落密文，审计只记是否设置）。
 func (s *Service) UpdateLLMConfig(ctx context.Context, actor Actor, in LLMConfigInput) (LLMConfigView, error) {
 	if !actor.IsAdmin {
-		return LLMConfigView{}, RoleRequired("需要 admin 管理大模型配置")
+		return LLMConfigView{}, RoleRequiredFor(actor, "admin", "需要 admin 管理大模型配置")
 	}
 	if err := validateLLMInput(in); err != nil {
 		return LLMConfigView{}, err
@@ -295,7 +295,7 @@ func (s *Service) EffectiveLLM(ctx context.Context) (LLMRuntime, error) {
 // 失败返回 LLM_TEST_FAILED（502），错误信息可直接展示给管理台。
 func (s *Service) TestLLMConfig(ctx context.Context, actor Actor) error {
 	if !actor.IsAdmin {
-		return RoleRequired("需要 admin 测试大模型配置")
+		return RoleRequiredFor(actor, "admin", "需要 admin 测试大模型配置")
 	}
 	if s.LLMTest == nil {
 		return Internal(errors.New("大模型探测通道未装配"))

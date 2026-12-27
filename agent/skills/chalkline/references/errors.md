@@ -2,6 +2,14 @@
 
 所有错误都返回结构化 `code` 与 `message`。按 code 处理，不要按文本匹配。
 
+除 `code` / `message` 外，错误可能带可选字段：
+
+- `hint`：可直接转述给人的下一步提示；
+- `details`：结构化数据（如 `allowedKinds` / `unlocksAt` / `allowedProviders` / `bindingMode` / `missingArtifacts` / `eligibleReviewers` / `missingRole` / `currentRoles`），用于精确处理；
+- `docs`：仓库内文档锚点，便于人查阅。
+
+优先用 `hint` / `details` 向用户解释，不要重复相同的失败调用。
+
 | HTTP | code | 含义 | 你该做什么 |
 | --- | --- | --- | --- |
 | 403 | `ROLE_REQUIRED` | 不持有该操作所需的角色（任务负责人 / owner / 门禁角色） | 告诉用户需要谁来做，**不要重试** |

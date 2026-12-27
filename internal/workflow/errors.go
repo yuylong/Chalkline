@@ -1,9 +1,14 @@
 package workflow
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+
+	"github.com/yuylong/Chalkline/internal/domain/workitem"
+)
 
 // 引擎错误与 docs/domain/mcp.md 错误码一一对应；
-// HTTP 层（internal/api/apierr）负责映射为 {error:{code,message,details}}。
+// HTTP 层（internal/api/apierr）负责映射为 {error:{code,message,details,hint,docs}}。
 var (
 	// ErrNotReady 前驱节点未完成时调 start_step（NOT_READY / 409）。
 	ErrNotReady = errors.New("前驱节点未全部通过，节点不可开始")
@@ -18,3 +23,44 @@ var (
 	// ErrNodeNotFound 节点不存在于模板（NOT_FOUND / 404）。
 	ErrNodeNotFound = errors.New("节点不存在")
 )
+
+// ArtifactMissingError 携带缺失材料与节点，供 app 层组装 ARTIFACT_MISSING 的 hint / details。
+type ArtifactMissingError struct {
+	NodeID  string
+	Missing []workitem.ArtifactKind
+}
+
+func (e *ArtifactMissingError) Error() string {
+	return fmt.Sprintf("%s: 节点 %s 缺少 %v", ErrArtifactMissing, e.NodeID, e.Missing)
+}
+
+func (e *ArtifactMissingError) Unwrap() error { return ErrArtifactMissing }
+
+// GateBlockedReason 是收口类门禁阻塞原因。
+type GateBlockedReason string
+
+const (
+	// GateBlockedChildrenIncomplete 终态节点需全部子任务完成。
+	GateBlockedChildrenIncomplete GateBlockedReason = "children_incomplete"
+	// GateBlockedIterationTasksOpen 节点需迭代下全部任务终结。
+	GateBlockedIterationTasksOpen GateBlockedReason = "iteration_tasks_incomplete"
+)
+
+// GateBlockedError 携带节点与阻塞原因，供 app 层组装 GATE_BLOCKED 的 hint / details。
+type GateBlockedError struct {
+	NodeID string
+	Reason GateBlockedReason
+}
+
+func (e *GateBlockedError) Error() string {
+	switch e.Reason {
+	case GateBlockedChildrenIncomplete:
+		return fmt.Sprintf("%s: 节点 %s 需全部子任务 done 后才可提交", ErrGateBlocked, e.NodeID)
+	case GateBlockedIterationTasksOpen:
+		return fmt.Sprintf("%s: 节点 %s 需迭代下全部任务终结后才可提交", ErrGateBlocked, e.NodeID)
+	default:
+		return fmt.Sprintf("%s: 节点 %s 门禁未满足", ErrGateBlocked, e.NodeID)
+	}
+}
+
+func (e *GateBlockedError) Unwrap() error { return ErrGateBlocked }

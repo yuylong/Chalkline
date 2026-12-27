@@ -328,7 +328,8 @@ func (s *Service) ReviewTaskCancel(ctx context.Context, actor Actor, taskID stri
 		if watcher, werr := s.isIterationWatcher(ctx, q, actor, t.IterationID); werr != nil {
 			return werr
 		} else if watcher {
-			return RoleRequired("迭代跟踪者（访客）只读，不可审批中止请求")
+			return RoleRequiredFor(actor, "非迭代跟踪者（产品 owner / pm / admin）",
+				"迭代跟踪者（访客）只读，不可审批中止请求")
 		}
 		req, err := store.PendingCancelRequestByTask(ctx, q, taskID)
 		if err != nil {
@@ -411,5 +412,5 @@ func canReviewCancel(mc memberContext, actor Actor) error {
 	if mc.Role == product.MemberMember && actor.Roles.HasAny(identity.RolePM) {
 		return nil
 	}
-	return RoleRequired("中止审批需要产品 owner、pm 或 admin")
+	return RoleRequiredFor(actor, "产品 owner、pm 或 admin", "中止审批需要产品 owner、pm 或 admin")
 }

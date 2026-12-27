@@ -98,7 +98,7 @@ func (s *Service) canManageIterationMembers(ctx context.Context, q store.Querier
 			return nil
 		}
 	}
-	return RoleRequired("管理迭代成员需要产品 owner、pm、迭代 PM 或 admin")
+	return RoleRequiredFor(actor, "产品 owner、pm、迭代 PM 或 admin", "管理迭代成员需要产品 owner、pm、迭代 PM 或 admin")
 }
 
 // validateMemberProduct 校验人员存在、启用且是产品成员（产品隔离唯一依据）。
@@ -231,11 +231,13 @@ func (s *Service) canManageTaskMembers(ctx context.Context, q store.Querier, act
 				return nil
 			}
 			if role == string(planning.IterationRoleWatcher) {
-				return RoleRequired("迭代跟踪者（访客）只读，不可管理任务成员")
+				return RoleRequiredFor(actor, "非迭代跟踪者（迭代 PM / 产品 owner / pm / admin）",
+					"迭代跟踪者（访客）只读，不可管理任务成员")
 			}
 		}
 	}
-	return RoleRequired("管理任务成员需要任务负责人、产品 owner、pm、迭代 PM 或 admin")
+	return RoleRequiredFor(actor, "任务负责人、产品 owner、pm、迭代 PM 或 admin",
+		"管理任务成员需要任务负责人、产品 owner、pm、迭代 PM 或 admin")
 }
 
 // SetTaskMembers 整组替换任务成员（user_id 列表，角色 member / watcher）。
@@ -356,7 +358,8 @@ func (s *Service) canWorkTaskIn(ctx context.Context, q store.Querier, actor Acto
 		return err
 	}
 	if info.IterationRole == planning.IterationRoleWatcher {
-		return RoleRequired("迭代跟踪者（访客）只读，不可写或推进任务")
+		return RoleRequiredFor(actor, "非迭代跟踪者（迭代成员 / 产品 owner / pm / admin）",
+			"迭代跟踪者（访客）只读，不可写或推进任务")
 	}
 	if info.IterationRole.ManagesIteration() {
 		return nil // 迭代 PM / 测试经理可编辑本迭代全部任务
@@ -375,7 +378,8 @@ func (s *Service) canWorkIterationIn(ctx context.Context, q store.Querier, actor
 		return err
 	}
 	if info.IterationRole == planning.IterationRoleWatcher {
-		return RoleRequired("迭代跟踪者（访客）只读，不可写或推进迭代")
+		return RoleRequiredFor(actor, "非迭代跟踪者（迭代成员 / 产品 owner / pm / admin）",
+			"迭代跟踪者（访客）只读，不可写或推进迭代")
 	}
 	if info.isMember() {
 		return nil
@@ -392,7 +396,8 @@ func (s *Service) canManageIteration(ctx context.Context, q store.Querier, actor
 		return err
 	}
 	if info.IterationRole == planning.IterationRoleWatcher {
-		return RoleRequired("迭代跟踪者（访客）只读，不可修改迭代")
+		return RoleRequiredFor(actor, "非迭代跟踪者（迭代 PM / 产品 owner / pm / admin）",
+			"迭代跟踪者（访客）只读，不可修改迭代")
 	}
 	if info.IterationRole.ManagesIteration() {
 		return nil
@@ -408,7 +413,8 @@ func (s *Service) canCreateTaskInIteration(ctx context.Context, q store.Querier,
 		return err
 	}
 	if info.IterationRole == planning.IterationRoleWatcher {
-		return RoleRequired("迭代跟踪者（访客）只读，不可创建任务")
+		return RoleRequiredFor(actor, "非迭代跟踪者（迭代成员 / 产品 owner / pm / admin）",
+			"迭代跟踪者（访客）只读，不可创建任务")
 	}
 	if info.IterationRole != "" {
 		return nil
@@ -424,7 +430,8 @@ func (s *Service) ensureNotIterationWatcher(ctx context.Context, q store.Querier
 		return err
 	}
 	if ok && role == string(planning.IterationRoleWatcher) {
-		return RoleRequired("迭代跟踪者（访客）只读，不可修改迭代配置")
+		return RoleRequiredFor(actor, "非迭代跟踪者（迭代 PM / 产品 owner / pm / admin）",
+			"迭代跟踪者（访客）只读，不可修改迭代配置")
 	}
 	return nil
 }

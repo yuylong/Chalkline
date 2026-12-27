@@ -62,7 +62,7 @@ type CreateProductInput struct {
 // CreateProduct 建产品：全局 pm 或 admin；创建人自动成为 owner（不变量 17 基础）。
 func (s *Service) CreateProduct(ctx context.Context, actor Actor, in CreateProductInput) (ProductView, error) {
 	if !actor.Roles.HasAny(identity.RolePM) {
-		return ProductView{}, RoleRequired("需要 pm 或 admin 角色")
+		return ProductView{}, RoleRequiredFor(actor, "pm 或 admin", "需要 pm 或 admin 角色")
 	}
 	p, err := product.New(s.newID("prd"), product.Key(in.Key), in.Name, in.Description, actor.UserID)
 	if err != nil {
@@ -261,7 +261,7 @@ func (s *Service) UpdateProduct(ctx context.Context, actor Actor, id string, in 
 		if err != nil {
 			return err
 		}
-		if err := canManageProduct(mc); err != nil {
+		if err := canManageProduct(mc, actor); err != nil {
 			return err
 		}
 		if in.Archive && p.Status == product.StatusActive {
@@ -350,7 +350,7 @@ func (s *Service) ListMemberCandidates(ctx context.Context, actor Actor, product
 	if err != nil {
 		return nil, err
 	}
-	if err := canManageProduct(mc); err != nil {
+	if err := canManageProduct(mc, actor); err != nil {
 		return nil, err
 	}
 	users, err := store.ListActiveUsersNotInProduct(ctx, q, productID)
@@ -374,7 +374,7 @@ func (s *Service) UpsertMember(ctx context.Context, actor Actor, productID, user
 		if err != nil {
 			return err
 		}
-		if err := canManageProduct(mc); err != nil {
+		if err := canManageProduct(mc, actor); err != nil {
 			return err
 		}
 		target, err := store.UserByID(ctx, q, userID)
@@ -404,7 +404,7 @@ func (s *Service) RemoveMember(ctx context.Context, actor Actor, productID, user
 		if err != nil {
 			return err
 		}
-		if err := canManageProduct(mc); err != nil {
+		if err := canManageProduct(mc, actor); err != nil {
 			return err
 		}
 		members, err := store.ListMembersLite(ctx, q, productID)
@@ -420,7 +420,10 @@ func (s *Service) RemoveMember(ctx context.Context, actor Actor, productID, user
 		}
 		if open > 0 {
 			return &Error{Status: 409, Code: "GATE_BLOCKED",
-				Message: fmt.Sprintf("成员在产品内仍有 %d 个未终结任务，需先转派（不变量 17）", open)}
+				Message: fmt.Sprintf("成员在产品内仍有 %d 个未终结任务，需先转派（不变量 17）", open),
+				Hint:    "先把该成员名下的未终结任务转派给其他成员，再移除成员",
+				Details: map[string]any{"unfinishedTasks": open},
+				Docs:    docsModelPermissions}
 		}
 		if err := store.RemoveMember(ctx, q, productID, userID); err != nil {
 			return wrapNotFound(err, "成员不在产品内")
@@ -769,7 +772,7 @@ func (s *Service) UpsertDocument(ctx context.Context, actor Actor, in UpsertDocu
 		// 迭代/任务按成员身份判定（跟踪者只读）。
 		switch in.OwnerType {
 		case "product":
-			if err := canManageProduct(mc); err != nil {
+			if err := canManageProduct(mc, actor); err != nil {
 				return err
 			}
 		case "iteration":

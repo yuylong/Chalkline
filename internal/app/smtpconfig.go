@@ -90,7 +90,7 @@ type SMTPRuntime struct {
 // GetSMTPConfig 读配置视图（admin）。
 func (s *Service) GetSMTPConfig(ctx context.Context, actor Actor) (SMTPConfigView, error) {
 	if !actor.IsAdmin {
-		return SMTPConfigView{}, RoleRequired("需要 admin 管理邮箱配置")
+		return SMTPConfigView{}, RoleRequiredFor(actor, "admin", "需要 admin 管理邮箱配置")
 	}
 	row, err := store.SMTPConfig(ctx, s.DB.Q())
 	stored := true
@@ -106,7 +106,7 @@ func (s *Service) GetSMTPConfig(ctx context.Context, actor Actor) (SMTPConfigVie
 // UpdateSMTPConfig 保存发件配置（admin，写审计；密码只落密文，审计只记是否设置）。
 func (s *Service) UpdateSMTPConfig(ctx context.Context, actor Actor, in SMTPConfigInput) (SMTPConfigView, error) {
 	if !actor.IsAdmin {
-		return SMTPConfigView{}, RoleRequired("需要 admin 管理邮箱配置")
+		return SMTPConfigView{}, RoleRequiredFor(actor, "admin", "需要 admin 管理邮箱配置")
 	}
 	if err := validateSMTPInput(in); err != nil {
 		return SMTPConfigView{}, err
@@ -419,7 +419,7 @@ func normalizeConsoleURL(raw string) (string, error) {
 // 展示给管理台（拨号/握手/认证/TLS 各阶段均有中文提示）。
 func (s *Service) TestSMTPConfig(ctx context.Context, actor Actor) error {
 	if !actor.IsAdmin {
-		return RoleRequired("需要 admin 测试邮箱配置")
+		return RoleRequiredFor(actor, "admin", "需要 admin 测试邮箱配置")
 	}
 	rt, err := s.EffectiveSMTP(ctx)
 	if err != nil {
