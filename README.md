@@ -28,6 +28,7 @@ Chalkline 是面向研发团队的规格驱动开发（SDD）协作平台。它�
 | 工作流 Workflow | 可定制的节点图，节点之间可挂门禁；迭代与任务各自选模板 |
 | 门禁 Gate | 节点上的准入条件：需 N 名指定角色确认 + 指定材料上传，缺一不可 |
 | 材料 Artifact | 门禁所需证据的**引用**：Outline 文档、Git/SVN 变更、测试报告、附件；类型由**材料类型注册表**定义（内置 + 自定义），单份型重新提交即替换，台账型（如会议纪要）追加多份 |
+| 文件附件 NodeFile | 挂在迭代 / 任务流程节点上的文件：可多份、随时上传 / 下载 / 删除，**不参与评审轮次与门禁判定** |
 
 ## 生命周期
 
@@ -76,7 +77,7 @@ Chalkline 不做代码托管、不做文档库、不做通知中心。它只保�
 
 **门禁即服务端裁决。** 门禁通过与否由服务端判定，不由对话上下文决定。Agent 在聊天里说「已通过评审」无效——没有评审人在平台上点确认、没有材料上传记录，状态就不会前进，接口直接返回 `409 GATE_BLOCKED` 并说明缺什么。
 
-**询问下一步，而不是猜下一步。** Agent 调 `get_next_action` 得到结构化的 `{step, status, blockers[]}`：`ready` 才能开工，`blocked` 会明确告诉它卡在哪个门禁、缺哪份材料、该找谁批。
+**询问下一步，而不是猜下一步。** Agent 调 `get_next_action` 得到结构化的 `{step, status, blockers[]}`：`ready` 才能开工，`blocked` 会明确告诉它卡在哪个门禁、缺哪份材料、该找谁批。错误响应除 `code` 与 `message` 外还可带 `hint`（可直接转述的下一步提示）、`details` 与规则文档锚点 `docs`。
 
 **产品内透明，跨产品隔离。** 加入产品即可读该产品的全部迭代、任务、材料与审批记录；没加入就看不到，接口返回 `404` 而不是 `403`，不暴露产品是否存在。写权限按「产品角色 + 全局角色 + 负责人」判定——不是你的任务又没有对应角色，就只有读权限；`guest` 只读。门禁更严：审批人必须是门禁声明角色的持有者，判定全部在服务端；提交人本人是合格评审人时允许自审，但评审通过（`approve`）只能在控制台界面由评审人点击确认，MCP 的 `review_step` 仅开放驳回（必填理由），传 `approve` 返回 `403 MCP_APPROVE_FORBIDDEN`——确保提交材料后必经线下讨论评议。
 
@@ -84,9 +85,11 @@ Chalkline 不做代码托管、不做文档库、不做通知中心。它只保�
 
 **材料类型可扩展，历史轮次可回看。** 材料类型由注册表管理（内置 + 自定义，`pm` / `admin` 维护）：单份型从第 1 轮起按评审轮次记录，轮内重新提交改写覆盖同类型文档（不同类型互不覆盖），评审驳回时本轮单份文档与该轮评审记录一并封存为历史轮次，后续提交进入新一轮（评审通过时本轮文档保留在成果物列表）；台账型（如 `meeting_minutes`）不参与轮次（`round_no` 恒 0），同一节点追加多份、不作废审批，在独立台账列表中展示并可随时修改。
 
+**文件附件独立于材料。** 迭代与任务的流程节点可随时上传多份文件附件（默认单文件上限 50 MiB），下载与删除即时生效；文件不参与评审轮次与门禁判定。
+
 **任务可草稿、可中止，不可删除。** 正式任务只能建在模板允许该类型的节点上；任何阶段可先建草稿（不占编号、无工作流实例），在允许节点一次性整棵转正取号；需要终止时走「中止请求 → 审批」流程。`bug` 是一种任务类型，只能作为一级任务。
 
-**AI 只产出材料，不参与裁决。** 平台 BYOK 大模型（OpenAI 兼容端点，支持自定义请求头）用于材料摘要与 AI 预评审报告：`pre_review` 是挂在节点上的材料，不计入 approvals、不改变节点状态；模型未配置返回 `LLM_NOT_CONFIGURED`，不阻断流程。
+**AI 只产出材料，不参与裁决。** 平台 BYOK 大模型（OpenAI 兼容端点，支持自定义请求头）用于材料摘要（提交材料时或编辑窗口中生成）与 AI 预评审报告：`pre_review` 是挂在节点上的材料，不计入 approvals、不改变节点状态；模型未配置返回 `LLM_NOT_CONFIGURED`，不阻断流程。
 
 **全员一个实例。** 服务端部署（docker compose），MCP 走 HTTP 原生支持多人并发，不需要 supergateway 之类的桥接，也不靠 git 同步规格。
 
@@ -173,7 +176,7 @@ docker compose --project-directory deploy -f deploy/docker-compose.yml up -d
 | `CHALKLINE_CONSOLE_URL` | 控制台对外地址，填入后邮件里的任务 / 迭代 / 节点会渲染为可点击链接 |
 | `CHALKLINE_OUTBOUND_ALLOWLIST` | 出站域名白名单，逗号分隔后缀；留空表示不允许任何出站（材料快照降级，不影响门禁） |
 
-其余可选配置按模块分组：集成（Outline / Redmine / Webhook / SMTP）、大模型（BYOK，OpenAI 兼容端点）、评审 SLA 与推送间隔等。镜像地址也可整体替换（`POSTGRES_IMAGE` 等），便于国内镜像源或离线环境部署。
+其余可选配置按模块分组：集成（Outline / Redmine / Webhook / SMTP）、大模型（BYOK，OpenAI 兼容端点）、节点文件附件（存储目录与单文件大小上限）、评审 SLA 与推送间隔等。镜像地址也可整体替换（`POSTGRES_IMAGE` 等），便于国内镜像源或离线环境部署。
 
 ### 启动之后
 
@@ -186,7 +189,7 @@ docker compose --project-directory deploy -f deploy/docker-compose.yml up -d
 ### 升级与数据
 
 - 升级：`git pull` 后重新执行 `docker compose ... up -d --build`，迁移会在启动时自动执行
-- 数据持久化在 `pgdata` 卷；备份请对 PostgreSQL 做常规备份（`pg_dump`）
+- 数据持久化在 `pgdata`（PostgreSQL）与 `filedata`（节点文件附件）两个卷；备份请对 PostgreSQL 做常规备份（`pg_dump`）并一并备份 `filedata`
 - PostgreSQL 大版本升级后旧数据卷不兼容，需先导出迁移；`deploy/docker-compose.yml` 中卷挂载路径遵循 18+ 镜像的目录布局
 - 生产环境请替换自签证书，并在反代后正确转发 `X-Forwarded-Proto`（`CHALKLINE_SESSION_COOKIE_SECURE=auto` 会据此判定 Cookie 的 Secure 属性）
 
@@ -201,14 +204,14 @@ docker compose --project-directory deploy -f deploy/docker-compose.yml up -d
 | 当前迭代 | 登录后默认落地页，直接显示个人选定的当前迭代看板（阶段泳道、任务看板、燃尽与状态分布） |
 | 审批 | 待我确认的门禁队列与审批历史，可查看成果物后通过或驳回 |
 | 产品 | 产品列表与详情：模块树、默认工作流、产品成员；在迭代详情页可把迭代「设为当前迭代」 |
-| 迭代 | 生命周期看板：阶段摘要可下钻到节点详情，管理材料、轮次与台账，查看评审意见时间线 |
-| 任务 | 多级任务树与任务详情：流程节点、按步骤组织的成果物、子任务、历史轮次 |
+| 迭代 | 生命周期看板：阶段摘要可下钻到节点详情，管理材料、轮次、台账与文件附件，查看评审意见时间线 |
+| 任务 | 多级任务树与任务详情：流程节点、按步骤组织的成果物、文件附件、子任务、历史轮次 |
 | 流程配置 | 工作流模板（YAML 编辑 / 导入导出 / 归档）、材料类型注册表（pm / admin） |
 | 系统与集成 | 用户管理、LDAP、Provider 地址、邮箱 / 大模型 / Webhook 配置（admin） |
 | MCP 接入 | 生成 / 吊销个人访问令牌（PAT）与只读连接信息 |
 | 我的凭据 | 维护个人 Provider 凭据，出站时优先于迭代绑定与环境变量 |
 
-成员管理、评审、材料提交、迭代级 Provider 绑定等细节见 [docs/modules/](docs/modules/README.md)。
+Markdown 文档正文与任务描述在独立窗口编辑（所见即所得，可切源码模式，支持 Ctrl/Cmd+S 保存与 AI 生成摘要）；Markdown 文档展示支持 Mermaid 图表。成员管理、评审、材料提交、迭代级 Provider 绑定等细节见 [docs/modules/](docs/modules/README.md)。
 
 ### REST API 与 PAT
 
@@ -244,7 +247,7 @@ curl -k -X POST https://localhost/api/v1/auth/pat \
 }
 ```
 
-然后在对话里问它：「我在 Chalkline 里的下一步是什么？」
+然后在对话里问它：「我在 Chalkline 里的下一步是什么？」或「我手上有哪些工作项？」
 
 ## 给 Agent 装 Skill
 
