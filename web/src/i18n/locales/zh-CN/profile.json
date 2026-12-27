@@ -1,0 +1,42 @@
+{
+  "title": "个人属性",
+  "intro": "{{name}}：用户名与角色由管理员维护，这里只可修改显示名与邮箱。",
+  "username": "用户名",
+  "roles": "角色",
+  "status": "状态",
+  "statusActive": "启用",
+  "statusDisabled": "停用",
+  "authSource": "认证方式",
+  "authSourceLabels": {
+    "local": "本地认证",
+    "ldap": "LDAP 认证",
+    "both": "双认证"
+  },
+  "displayName": "姓名",
+  "displayNamePlaceholder": "如 张三",
+  "displayNameRequired": "请输入姓名",
+  "email": "邮箱",
+  "emailExtra": "任务通知等邮件会发送到该地址",
+  "emailPlaceholder": "name@example.com",
+  "emailRequired": "请输入邮箱",
+  "emailInvalid": "需为合法邮箱",
+  "language": "界面语言",
+  "languageExtra": "切换后保存到你的个人偏好，跨设备生效",
+  "save": "保存",
+  "updated": "个人属性已更新",
+  "password": {
+    "title": "修改密码",
+    "ldapOnlyTitle": "当前账号使用 LDAP 认证",
+    "ldapOnlyDesc": "密码由目录服务统一管理，请在 LDAP（或域账号）中修改，平台不保存该密码。",
+    "bothNotice": "双认证账号：这里修改的是平台本地密码，LDAP 密码仍由目录服务管理。",
+    "current": "当前密码",
+    "currentRequired": "请输入当前密码",
+    "new": "新密码",
+    "newRequired": "至少 8 位",
+    "confirm": "确认新密码",
+    "confirmRequired": "请再次输入新密码",
+    "mismatch": "两次输入的新密码不一致",
+    "submit": "修改密码",
+    "changed": "密码已修改，下次登录请使用新密码"
+  }
+}

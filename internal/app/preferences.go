@@ -17,11 +17,18 @@ const (
 	DisplayList = "list"
 )
 
+// 界面语言白名单：zh-CN（简体中文）| en-US（English）。语言是用户属性，按人保存、互不影响。
+const (
+	LocaleZhCN = "zh-CN"
+	LocaleEnUS = "en-US"
+)
+
 // MaxRecentViews 是最近查看列表的保留上限（产品与迭代各自计算）。
 const MaxRecentViews = 20
 
 // UserPreferencesView 是个人界面偏好视图。
 type UserPreferencesView struct {
+	Locale             string   `json:"locale"`
 	IterationNodeView  string   `json:"iterationNodeView"`
 	IterationTaskView  string   `json:"iterationTaskView"`
 	TaskNodeView       string   `json:"taskNodeView"`
@@ -32,6 +39,7 @@ type UserPreferencesView struct {
 
 // UserPreferencesInput 是增量更新入参：nil 表示该字段保持不变。
 type UserPreferencesInput struct {
+	Locale             *string
 	IterationNodeView  *string
 	IterationTaskView  *string
 	TaskNodeView       *string
@@ -42,6 +50,10 @@ type UserPreferencesInput struct {
 
 func validDisplayMode(mode string) bool {
 	return mode == DisplayCard || mode == DisplayList
+}
+
+func validLocale(locale string) bool {
+	return locale == LocaleZhCN || locale == LocaleEnUS
 }
 
 // normalizeRecentIDs 校验最近查看 id 列表：拒绝空项，去重保序，截断到 MaxRecentViews。
@@ -75,7 +87,7 @@ func (s *Service) GetUserPreferences(ctx context.Context, actor Actor) (UserPref
 
 // UpdateUserPreferences 增量更新个人界面偏好；未传字段保持库内现值。
 func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in UserPreferencesInput) (UserPreferencesView, error) {
-	if in.IterationNodeView == nil && in.IterationTaskView == nil &&
+	if in.Locale == nil && in.IterationNodeView == nil && in.IterationTaskView == nil &&
 		in.TaskNodeView == nil && in.TaskSubtaskView == nil &&
 		in.RecentProductIDs == nil && in.RecentIterationIDs == nil {
 		return s.GetUserPreferences(ctx, actor)
@@ -85,6 +97,9 @@ func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in Use
 		prefs, err := store.UserPreferencesOf(ctx, q, actor.UserID)
 		if err != nil {
 			return err
+		}
+		if in.Locale != nil {
+			prefs.Locale = *in.Locale
 		}
 		if in.IterationNodeView != nil {
 			prefs.IterationNodeView = *in.IterationNodeView
@@ -112,6 +127,9 @@ func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in Use
 			}
 			prefs.RecentIterationIDs = ids
 		}
+		if !validLocale(prefs.Locale) {
+			return Invalid("locale 界面语言 %q 非法（支持 zh-CN / en-US）", prefs.Locale)
+		}
 		if !validDisplayMode(prefs.IterationNodeView) {
 			return Invalid("iterationNodeView 展示形式 %q 非法（支持 card / list）", prefs.IterationNodeView)
 		}
@@ -129,6 +147,7 @@ func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in Use
 		}
 		if err := audit(ctx, q, actor, "user.update_preferences", "user", actor.UserID,
 			map[string]any{
+				"locale":             prefs.Locale,
 				"iterationNodeView":  prefs.IterationNodeView,
 				"iterationTaskView":  prefs.IterationTaskView,
 				"taskNodeView":       prefs.TaskNodeView,
@@ -146,6 +165,7 @@ func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in Use
 
 func toUserPreferencesView(prefs store.UserPreferences) UserPreferencesView {
 	return UserPreferencesView{
+		Locale:             prefs.Locale,
 		IterationNodeView:  prefs.IterationNodeView,
 		IterationTaskView:  prefs.IterationTaskView,
 		TaskNodeView:       prefs.TaskNodeView,

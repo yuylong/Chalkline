@@ -6,6 +6,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { App, Button, Card, Form, Modal, Popconfirm, Select, Table, Tag, Typography } from 'antd'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { apiPut } from './api'
 import { userLabel } from './status'
 import type { MemberAssignment, TaskMemberView, IterationMemberView } from './types'
@@ -24,21 +25,31 @@ export interface MemberCandidate {
   displayName?: string
 }
 
-export const ITERATION_MEMBER_ROLE_OPTIONS: { value: string; label: string; color: string }[] = [
-  { value: 'pm', label: 'PM', color: 'purple' },
-  { value: 'tm', label: '测试经理（TM）', color: 'volcano' },
-  { value: 'dev', label: '开发', color: 'blue' },
-  { value: 'test', label: '测试', color: 'cyan' },
-  { value: 'watcher', label: '跟踪者（访客只读）', color: 'default' },
+/** 成员角色选项：labelKey 指向 common 词条（跟随界面语言）。 */
+export interface MemberRoleOption {
+  value: string
+  labelKey: string
+  color: string
+}
+
+export const ITERATION_MEMBER_ROLE_OPTIONS: MemberRoleOption[] = [
+  { value: 'pm', labelKey: 'common:members.role.pm', color: 'purple' },
+  { value: 'tm', labelKey: 'common:members.role.tm', color: 'volcano' },
+  { value: 'dev', labelKey: 'common:members.role.dev', color: 'blue' },
+  { value: 'test', labelKey: 'common:members.role.test', color: 'cyan' },
+  { value: 'watcher', labelKey: 'common:members.role.watcher', color: 'default' },
 ]
 
-export const TASK_MEMBER_ROLE_OPTIONS: { value: string; label: string; color: string }[] = [
-  { value: 'member', label: '成员', color: 'blue' },
-  { value: 'watcher', label: '跟踪者（访客只读）', color: 'default' },
+export const TASK_MEMBER_ROLE_OPTIONS: MemberRoleOption[] = [
+  { value: 'member', labelKey: 'common:members.role.member', color: 'blue' },
+  { value: 'watcher', labelKey: 'common:members.role.watcher', color: 'default' },
 ]
 
-function roleMeta(options: { value: string; label: string; color: string }[], role: string) {
-  return options.find((o) => o.value === role) ?? { value: role, label: role, color: 'default' }
+function roleMeta(
+  options: MemberRoleOption[],
+  role: string,
+): { value: string; labelKey: string; color: string } {
+  return options.find((o) => o.value === role) ?? { value: role, labelKey: role, color: 'default' }
 }
 
 /**
@@ -61,13 +72,14 @@ export function MembersCard({
   endpoint: string
   members: (IterationMemberView | TaskMemberView)[]
   candidateMembers: MemberCandidate[]
-  roleOptions: { value: string; label: string; color: string }[]
+  roleOptions: MemberRoleOption[]
   canManage: boolean
   onChanged: () => void
   /** 固定展示的负责人（任务成员列表使用）：只读，不参与成员整组替换。 */
   assignee?: { userId: string; label: string }
 }) {
   const { message } = App.useApp()
+  const { t } = useTranslation('common')
   const [addOpen, setAddOpen] = useState(false)
   const [form] = Form.useForm<{ userId: string; role: string }>()
 
@@ -107,23 +119,25 @@ export function MembersCard({
   const addMember = (v: { userId: string; role: string }) => {
     saveMut.mutate({
       items: toAssignments([...rows, { userId: v.userId, username: '', displayName: '', role: v.role }]),
-      successMsg: '成员已添加',
+      successMsg: t('members.added'),
     })
   }
 
   const changeRole = (userId: string, role: string) => {
     saveMut.mutate({
       items: toAssignments(rows.map((r) => (r.userId === userId ? { ...r, role } : r))),
-      successMsg: '成员角色已更新',
+      successMsg: t('members.roleUpdated'),
     })
   }
 
   const removeRow = (userId: string) => {
     saveMut.mutate({
       items: toAssignments(rows.filter((r) => r.userId !== userId)),
-      successMsg: '成员已移除',
+      successMsg: t('members.removed'),
     })
   }
+
+  const roleLabel = (o: MemberRoleOption) => (o.labelKey.startsWith('common:') ? t(o.labelKey) : o.labelKey)
 
   return (
     <>
@@ -132,11 +146,11 @@ export function MembersCard({
         extra={
           canManage ? (
             <Button size="small" type="primary" onClick={() => setAddOpen(true)}>
-              添加成员
+              {t('members.add')}
             </Button>
           ) : (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              只读（由迭代 PM / 测试经理 / 任务负责人 / 产品 owner / admin 维护）
+              {t('members.readonlyHint')}
             </Typography.Text>
           )
         }
@@ -147,22 +161,22 @@ export function MembersCard({
           pagination={false}
           scroll={{ x: 'max-content' }}
           dataSource={dataSource}
-          locale={{ emptyText: '暂无成员' }}
+          locale={{ emptyText: t('members.empty') }}
           columns={[
             {
-              title: '成员',
+              title: t('members.member'),
               key: 'user',
               render: (_, r) => (isAssignee(r.userId) ? r.displayName : userLabel(r)),
             },
             {
-              title: '角色',
+              title: t('members.roleColumn'),
               dataIndex: 'role',
               width: 220,
               render: (v: string, r) => {
-                if (isAssignee(r.userId)) return <Tag color="gold">负责人</Tag>
+                if (isAssignee(r.userId)) return <Tag color="gold">{t('members.role.assignee')}</Tag>
                 if (!canManage) {
                   const meta = roleMeta(roleOptions, v)
-                  return <Tag color={meta.color}>{meta.label}</Tag>
+                  return <Tag color={meta.color}>{roleLabel(meta)}</Tag>
                 }
                 return (
                   <Select
@@ -170,7 +184,7 @@ export function MembersCard({
                     value={v}
                     style={{ width: 200 }}
                     loading={saveMut.isPending}
-                    options={roleOptions.map((o) => ({ value: o.value, label: o.label }))}
+                    options={roleOptions.map((o) => ({ value: o.value, label: roleLabel(o) }))}
                     onChange={(role) => changeRole(r.userId, role)}
                   />
                 )
@@ -179,14 +193,14 @@ export function MembersCard({
             ...(canManage
               ? [
                   {
-                    title: '操作',
+                    title: t('members.actions'),
                     key: 'op',
                     width: 90,
                     render: (_: unknown, r: MemberRowView) =>
                       isAssignee(r.userId) ? null : (
-                        <Popconfirm title="确认移除该成员？" onConfirm={() => removeRow(r.userId)}>
+                        <Popconfirm title={t('members.removeConfirm')} onConfirm={() => removeRow(r.userId)}>
                           <Button size="small" danger loading={saveMut.isPending}>
-                            移除
+                            {t('members.remove')}
                           </Button>
                         </Popconfirm>
                       ),
@@ -198,7 +212,7 @@ export function MembersCard({
       </Card>
 
       <Modal
-        title="添加成员"
+        title={t('members.add')}
         open={addOpen}
         onCancel={() => {
           setAddOpen(false)
@@ -211,23 +225,23 @@ export function MembersCard({
         <Form form={form} layout="vertical" onFinish={addMember} style={{ marginTop: 16 }}>
           <Form.Item
             name="userId"
-            label="选择成员"
-            rules={[{ required: true, message: '请选择成员' }]}
-            extra={candidateMembers.length === 0 ? '暂无可选择的成员' : undefined}
+            label={t('members.selectMember')}
+            rules={[{ required: true, message: t('members.selectMemberRequired') }]}
+            extra={candidateMembers.length === 0 ? t('members.noCandidates') : undefined}
           >
             <Select
               showSearch
               optionFilterProp="label"
-              placeholder="输入姓名或用户名搜索"
+              placeholder={t('members.searchPlaceholder')}
               options={addable.map((m) => ({
                 value: m.userId,
                 label: userLabel(m),
               }))}
-              notFoundContent="没有可添加的成员"
+              notFoundContent={t('members.noAddable')}
             />
           </Form.Item>
-          <Form.Item name="role" label="角色" initialValue={roleOptions[0]?.value} rules={[{ required: true }]}>
-            <Select options={roleOptions.map((r) => ({ value: r.value, label: r.label }))} />
+          <Form.Item name="role" label={t('members.roleColumn')} initialValue={roleOptions[0]?.value} rules={[{ required: true }]}>
+            <Select options={roleOptions.map((r) => ({ value: r.value, label: roleLabel(r) }))} />
           </Form.Item>
         </Form>
       </Modal>

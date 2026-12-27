@@ -1,0 +1,111 @@
+{
+  "documentNotFound": "文档不存在或不可见",
+  "backToConsole": "返回控制台",
+  "saved": "已保存",
+  "startPlaceholder": "开始输入…",
+  "sourceLoading": "正在加载源码编辑器…",
+  "scope": {
+    "task": "任务",
+    "iteration": "迭代"
+  },
+  "context": {
+    "nodeOnly": "节点 {{node}}",
+    "nodeWithItem": "节点 {{node}} · {{scope}} {{item}}",
+    "artifactWithItem": "{{scope}} {{item}} · 阶段 {{node}}",
+    "artifactWithoutItem": "{{scope}} · 阶段 {{node}}"
+  },
+  "field": {
+    "titleOptional": "标题（可选）",
+    "titlePlaceholder": "文档标题",
+    "summaryOptional": "摘要（可选）",
+    "summaryPlaceholder": "列表预览用的短摘要"
+  },
+  "ai": {
+    "generate": "AI 生成",
+    "contentRequired": "先填写材料内容，再生成摘要",
+    "summaryGenerated": "摘要已生成，可继续修改后再保存"
+  },
+  "shell": {
+    "confirmClose": "有未保存的修改，确定关闭编辑窗口？",
+    "close": "← 关闭",
+    "readonly": "只读",
+    "saving": "保存中…",
+    "unsaved": "未保存",
+    "saved": "已保存",
+    "backToWysiwyg": "返回所见即所得",
+    "sourceMode": "源码模式"
+  },
+  "draft": {
+    "loading": "加载草稿…",
+    "title": "草稿 · {{kind}}",
+    "onlyYouTag": "草稿（仅你可见）",
+    "restoredTag": "已恢复本地未保存内容",
+    "emptyWarning": "先填写正文、标题或摘要再保存",
+    "saved": "草稿已保存，仅你可见",
+    "contentPlaceholder": "开始编写文档…",
+    "readonly": {
+      "cancelled": "工作流已中止，不可保存材料草稿",
+      "noPermission": "你对该工作项只有查看权限，无法保存草稿"
+    }
+  },
+  "artifact": {
+    "loading": "加载文档…",
+    "notFoundSubtitle": "材料可能已被替换归档，或你没有该产品的访问权限。",
+    "fallbackTitle": "材料",
+    "archivedTag": "历史版本",
+    "bodyRequired": "正文不能为空",
+    "externalBody": "该材料的正文在外部系统（{{provider}}）维护，此处仅可修改标题与摘要。",
+    "readonly": {
+      "archived": "历史轮次文档已封存，不可修改",
+      "cancelled": "工作流已中止，材料不可修改",
+      "role": "只有材料作者、产品 owner 或管理员可以修改",
+      "passed": "该阶段已通过审批，材料不可修改",
+      "approved": "该阶段已有审批记录，材料不可修改",
+      "default": "当前不可修改"
+    }
+  },
+  "local": {
+    "notFoundTitle": "编辑会话不存在或已过期",
+    "notFoundSubtitle": "内容可能已被清理，请回到原页面重新打开编辑窗口。",
+    "expired": "编辑会话已失效，请回到原页面重新打开编辑窗口",
+    "saved": "已保存，已回填到原页面",
+    "fallbackTitle": "编辑文档",
+    "unsubmittedTag": "未提交",
+    "notice": "该内容尚未提交到系统；保存后会回填到原表单，请在原页面继续提交。"
+  },
+  "taskDesc": {
+    "title": "任务描述",
+    "notFoundTitle": "任务不存在或不可见",
+    "loading": "加载任务描述…",
+    "noPermission": "你没有编辑该任务的权限",
+    "context": "任务 {{title}}",
+    "placeholder": "开始编写任务描述…"
+  },
+  "docField": {
+    "empty": "暂无内容",
+    "editInWindow": "在独立窗口编辑",
+    "writeInWindow": "在独立窗口编写"
+  },
+  "toolbar": {
+    "format": "格式",
+    "h1": "一级标题",
+    "h2": "二级标题",
+    "h3": "三级标题",
+    "bold": "加粗",
+    "italic": "斜体",
+    "strikethrough": "删除线",
+    "inlineCode": "行内代码",
+    "bulletLabel": "• 列表",
+    "bulletList": "无序列表",
+    "orderedLabel": "1. 列表",
+    "orderedList": "有序列表",
+    "taskLabel": "☑ 任务",
+    "taskList": "任务列表",
+    "quoteLabel": "❝ 引用",
+    "blockquote": "引用",
+    "codeBlock": "代码块",
+    "hr": "分割线",
+    "undo": "撤销",
+    "redo": "重做"
+  }
+}

@@ -2,6 +2,7 @@
 // 独立窗口的实际编辑由各编辑页承担（详见 features/editor）。
 import { Button, Typography } from 'antd'
 import { useState, type CSSProperties } from 'react'
+import { useTranslation } from 'react-i18next'
 import { localEditorPath, openEditorWindow } from './documents'
 import { useEditorEvents } from './editorChannel'
 import { createLocalEditorSession } from './editorSessions'
@@ -19,13 +20,14 @@ const previewBox: CSSProperties = {
 /** 文档正文的只读 Markdown 预览（空内容显示占位文案）。 */
 export function DocumentPreview({
   value,
-  placeholder = '暂无内容',
+  placeholder,
 }: {
   value?: string
   placeholder?: string
 }) {
+  const { t } = useTranslation('editor')
   if (!(value ?? '').trim()) {
-    return <Typography.Text type="secondary">{placeholder}</Typography.Text>
+    return <Typography.Text type="secondary">{placeholder ?? t('docField.empty')}</Typography.Text>
   }
   return (
     <div style={previewBox}>
@@ -51,6 +53,7 @@ export function LocalDocumentField({
   context?: string
   placeholder?: string
 }) {
+  const { t } = useTranslation('editor')
   const [sessionId, setSessionId] = useState<string | null>(null)
   useEditorEvents((ev) => {
     if (ev.type === 'local-saved' && sessionId !== null && ev.sessionId === sessionId) {
@@ -66,7 +69,7 @@ export function LocalDocumentField({
     <div>
       <DocumentPreview value={value} placeholder={placeholder} />
       <Button size="small" style={{ marginTop: 6 }} onClick={open}>
-        {(value ?? '').trim() ? '在独立窗口编辑' : '在独立窗口编写'}
+        {(value ?? '').trim() ? t('docField.editInWindow') : t('docField.writeInWindow')}
       </Button>
     </div>
   )

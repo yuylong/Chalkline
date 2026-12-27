@@ -19,6 +19,7 @@ import {
   Typography,
 } from 'antd'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { apiDelete, apiGet, apiPost, apiPut } from '../../shared/api'
 import { DocumentPreview } from '../../shared/DocumentField'
@@ -31,7 +32,17 @@ import {
 } from '../../shared/documents'
 import { useEditorEvents } from '../../shared/editorChannel'
 import { Markdown, MarkdownInlineSummary } from '../../shared/markdown'
-import { ARTIFACT_KINDS, ARTIFACT_PROVIDERS, MULTI_ARTIFACT_KINDS, fmtTime, memberNameMap, memberNameOf, nodeStatusMeta } from '../../shared/status'
+import {
+  ARTIFACT_KINDS,
+  ARTIFACT_PROVIDERS,
+  MULTI_ARTIFACT_KINDS,
+  artifactKindLabel,
+  fmtTime,
+  memberNameMap,
+  memberNameOf,
+  metaLabel,
+  nodeStatusMeta,
+} from '../../shared/status'
 import { ApiErrorBanner, PageLoading } from '../../shared/ui'
 import type {
   ApprovalRecord,
@@ -76,6 +87,7 @@ export function useArtifactKindOptions(): {
   multi: Set<string>
   labelOf: (key: string) => string
 } {
+  const { t } = useTranslation('gates')
   const { data } = useQuery({
     queryKey: ['artifact-kinds'],
     queryFn: () => apiGet<ListEnvelope<ArtifactKindView>>('/artifact-kinds'),
@@ -84,22 +96,27 @@ export function useArtifactKindOptions(): {
   return useMemo(() => {
     const items = data?.items ?? []
     if (items.length === 0) {
-      const labels = new Map(ARTIFACT_KINDS.map((k) => [k.value, k.label.replace(` ${k.value}`, '')]))
       return {
-        options: ARTIFACT_KINDS,
+        options: ARTIFACT_KINDS.map((k) => ({
+          value: k.value,
+          label: artifactKindLabel(t, k.value),
+        })),
         multi: MULTI_ARTIFACT_KINDS,
-        labelOf: (key: string) => labels.get(key) ?? key,
+        labelOf: (key: string) => artifactKindLabel(t, key),
       }
     }
     return {
-      options: items.map((k) => ({
-        value: k.key,
-        label: k.multi ? `${k.label} ${k.key}（可多份）` : `${k.label} ${k.key}`,
-      })),
+      options: items.map((k) => {
+        const base = artifactKindLabel(t, k.key, k.label)
+        return {
+          value: k.key,
+          label: k.multi ? base + ' ' + k.key + t('artifacts.multiSuffix') : base + ' ' + k.key,
+        }
+      }),
       multi: new Set(items.filter((k) => k.multi).map((k) => k.key)),
-      labelOf: (key: string) => items.find((k) => k.key === key)?.label ?? key,
+      labelOf: (key: string) => artifactKindLabel(t, key, items.find((k) => k.key === key)?.label),
     }
-  }, [data])
+  }, [data, t])
 }
 
 // ---- 成果物浏览器（按步骤组织）----
@@ -123,6 +140,7 @@ function ArtifactDetailModal({
 }) {
   const a = detail?.artifact
   const { labelOf } = useArtifactKindOptions()
+  const { t } = useTranslation('gates')
   const fullscreenHref =
     a?.id && documentContext
       ? documentViewerPath(documentContext.scope, documentContext.workItemId, a.id)
@@ -130,7 +148,7 @@ function ArtifactDetailModal({
   return (
     <Modal
       open={a !== undefined && a !== null}
-      title={a ? `成果物 · ${detail?.nodeName ?? a.nodeId}` : ''}
+      title={a ? t('artifacts.detailTitle', { node: detail?.nodeName ?? a.nodeId }) : ''}
       onCancel={onClose}
       footer={
         fullscreenHref ? (
@@ -138,9 +156,9 @@ function ArtifactDetailModal({
             href={fullscreenHref}
             target="_blank"
             rel="noreferrer"
-            title="在新标签页打开，适合评审投屏"
+            title={t('artifacts.openInNewTab')}
           >
-            全屏展示
+            {t('artifacts.fullscreen')}
           </Button>
         ) : null
       }
@@ -154,20 +172,22 @@ function ArtifactDetailModal({
             items={[
               {
                 key: 'kind',
-                label: '类型',
+                label: t('artifacts.fieldKind'),
                 children: (
                   <Space size={4}>
                     <Tag color="orange">{labelOf(a.kind)}</Tag>
                   </Space>
                 ),
               },
-              { key: 'provider', label: '来源', children: <Tag>{a.provider}</Tag> },
-              ...(a.title ? [{ key: 'title', label: '标题', children: a.title }] : []),
-              ...(a.externalId ? [{ key: 'externalId', label: '外部 ID', children: a.externalId }] : []),
-              { key: 'node', label: '所属步骤', children: detail?.nodeName ?? a.nodeId },
+              { key: 'provider', label: t('artifacts.fieldProvider'), children: <Tag>{a.provider}</Tag> },
+              ...(a.title ? [{ key: 'title', label: t('artifacts.fieldTitle'), children: a.title }] : []),
+              ...(a.externalId
+                ? [{ key: 'externalId', label: t('artifacts.fieldExternalId'), children: a.externalId }]
+                : []),
+              { key: 'node', label: t('artifacts.fieldNode'), children: detail?.nodeName ?? a.nodeId },
               {
                 key: 'submittedBy',
-                label: '提交人',
+                label: t('artifacts.fieldSubmittedBy'),
                 children: a.submittedBy ? memberNameOf(memberNames ?? {}, a.submittedBy) : '—',
               },
             ]}
@@ -175,7 +195,7 @@ function ArtifactDetailModal({
           {a.summary && (
             <div>
               <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
-                摘要
+                {t('artifacts.summary')}
               </Typography.Text>
               <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>
                 {a.summary}
@@ -190,7 +210,7 @@ function ArtifactDetailModal({
           {a.content && (
             <div>
               <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
-                内容
+                {t('artifacts.content')}
               </Typography.Text>
               <div style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: '8px 12px' }}>
                 <Markdown text={a.content} />
@@ -201,14 +221,14 @@ function ArtifactDetailModal({
                 style={{ marginTop: 4 }}
                 onClick={() => navigator.clipboard?.writeText(a.content ?? '')}
               >
-                复制原文
+                {t('artifacts.copyContent')}
               </Button>
             </div>
           )}
           {a.snapshot && (
             <div>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                提交时点快照
+                {t('artifacts.snapshot')}
               </Typography.Text>
               <pre
                 style={{
@@ -262,12 +282,13 @@ export function ArtifactBrowser({
 }: ArtifactBrowserProps) {
   const [detail, setDetail] = useState<ArtifactDetail | null>(null)
   const { labelOf } = useArtifactKindOptions()
+  const { t } = useTranslation('gates')
 
   if ((artifacts ?? []).length === 0 && (approvals ?? []).length === 0) {
     return (
       <Empty
         image={Empty.PRESENTED_IMAGE_SIMPLE}
-        description="暂无成果物"
+        description={t('artifacts.empty')}
       />
     )
   }
@@ -313,8 +334,8 @@ export function ArtifactBrowser({
             title={
               <Space size={6}>
                 <span>{names.get(nodeId) ?? nodeId}</span>
-                {meta && <Tag color={meta.color}>{meta.label}</Tag>}
-                {focused && <Tag color="red">待评审</Tag>}
+                {meta && <Tag color={meta.color}>{metaLabel(t, nodeStatusMeta, node?.status)}</Tag>}
+                {focused && <Tag color="red">{t('artifacts.awaitingReview')}</Tag>}
               </Space>
             }
           >
@@ -347,7 +368,7 @@ export function ArtifactBrowser({
                       <Space size={0}>
                         {onEdit && a.id && (!canEdit || canEdit(a)) && (
                           <Button size="small" type="link" onClick={() => onEdit(a)}>
-                            编辑
+                            {t('common:action.edit')}
                           </Button>
                         )}
                         <Button
@@ -355,7 +376,7 @@ export function ArtifactBrowser({
                           type="link"
                           onClick={() => setDetail({ artifact: a, nodeName: names.get(nodeId) })}
                         >
-                          查看
+                          {t('artifacts.view')}
                         </Button>
                         {a.id && documentContext && (
                           <Button
@@ -364,9 +385,9 @@ export function ArtifactBrowser({
                             href={documentViewerPath(documentContext.scope, documentContext.workItemId, a.id)}
                             target="_blank"
                             rel="noreferrer"
-                            title="在新标签页全屏查看，适合评审投屏"
+                            title={t('artifacts.fullscreenHint')}
                           >
-                            全屏
+                            {t('artifacts.fullscreenShort')}
                           </Button>
                         )}
                       </Space>
@@ -382,7 +403,7 @@ export function ArtifactBrowser({
                   }}
                 >
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    本阶段评审记录
+                    {t('artifacts.stageReviews')}
                   </Typography.Text>
                   <Timeline
                     style={{ marginTop: 8 }}
@@ -394,7 +415,7 @@ export function ArtifactBrowser({
                           <Space wrap size={6}>
                             <Typography.Text strong>{memberNameOf(memberNames ?? {}, a.reviewerId)}</Typography.Text>
                             <Tag color={a.decision === 'approve' ? 'green' : 'red'}>
-                              {a.decision === 'approve' ? '通过' : '驳回'}
+                              {a.decision === 'approve' ? t('approval.approve') : t('approval.reject')}
                             </Tag>
                             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                               {fmtTime(a.createdAt)}
@@ -436,6 +457,7 @@ export function WorkItemArtifactsModal({
   onClose: () => void
 }) {
   const isTask = workItemType === 'task'
+  const { t } = useTranslation('gates')
   // 与详情页共用缓存键：SSE 事件失效与既有缓存直接复用。
   const { data, isPending, isError, error } = useQuery({
     queryKey: [isTask ? 'task-workflow' : 'iteration-workflow', workItemId],
@@ -465,10 +487,10 @@ export function WorkItemArtifactsModal({
       onCancel={onClose}
       footer={null}
       width={720}
-      title="成果物"
+      title={t('artifacts.modalTitle')}
     >
       {isPending ? (
-        <PageLoading tip="加载成果物…" />
+        <PageLoading tip={t('artifacts.loading')} />
       ) : isError ? (
         <ApiErrorBanner error={error} />
       ) : (
@@ -535,11 +557,12 @@ function InlineContentField({
   onChange?: (value: string) => void
   onEdit: () => void
 }) {
+  const { t } = useTranslation('gates')
   return (
     <div>
-      <DocumentPreview value={value} placeholder="尚未填写正文" />
+      <DocumentPreview value={value} placeholder={t('artifacts.contentPlaceholder')} />
       <Button size="small" style={{ marginTop: 6 }} onClick={onEdit}>
-        {(value ?? '').trim() ? '在独立窗口编辑正文' : '在独立窗口编写正文'}
+        {(value ?? '').trim() ? t('artifacts.editContentInWindow') : t('artifacts.writeContentInWindow')}
       </Button>
     </div>
   )
@@ -560,6 +583,7 @@ function ArtifactFields({
 }) {
   const form = Form.useFormInstance()
   const { message } = App.useApp()
+  const { t } = useTranslation('gates')
   const [generating, setGenerating] = useState(false)
   const { options: kindOptions, multi: multiKinds } = useArtifactKindOptions()
   const kindName = prefix === undefined ? 'kind' : ['artifacts', ...prefix, 'kind']
@@ -570,11 +594,11 @@ function ArtifactFields({
   /** 打开新建 inline 材料的草稿编辑窗口：先选好类型与来源，当前表单内容先落草稿再编辑。 */
   const openDraftEditor = async () => {
     if (!ai) {
-      message.warning('当前表单不支持打开编辑窗口')
+      message.warning(t('artifacts.noEditorWarning'))
       return
     }
     if (!kind || !providerValue) {
-      message.warning('先选择材料类型与来源，再打开编辑窗口')
+      message.warning(t('artifacts.selectKindProviderFirst'))
       return
     }
     const raw = (prefix === undefined
@@ -594,7 +618,7 @@ function ArtifactFields({
     // 先同步开空白窗口占位（保持用户手势，避免异步保存后被拦截），再暂存草稿并跳转。
     const win = openBlankEditorWindow()
     if (!win) {
-      message.warning('浏览器拦截了新标签页，请允许弹窗后重试')
+      message.warning(t('artifacts.popupBlocked'))
       return
     }
     try {
@@ -605,7 +629,7 @@ function ArtifactFields({
         })
       }
       if (!navigateEditorWindow(win, artifactDraftEditorPath(ai.scope, ai.workItemId, ai.nodeId, kind))) {
-        message.warning('无法打开编辑窗口，请允许弹窗后重试')
+        message.warning(t('artifacts.cannotOpenEditor'))
       }
     } catch (err) {
       win.close()
@@ -619,7 +643,7 @@ function ArtifactFields({
     const values: ArtifactFormValues =
       (prefix === undefined ? form.getFieldsValue() : form.getFieldValue(['artifacts', ...prefix])) ?? {}
     if (!(values.content ?? '').trim()) {
-      message.warning('先填写材料内容，再生成摘要')
+      message.warning(t('artifacts.contentRequiredForSummary'))
       return
     }
     setGenerating(true)
@@ -631,7 +655,7 @@ function ArtifactFields({
         content: values.content,
       })
       form.setFieldValue([...(prefix ?? []), 'summary'], res.summary)
-      message.success('摘要已生成，可继续修改后再提交')
+      message.success(t('artifacts.summaryGenerated'))
     } catch (err) {
       if (err instanceof Error) message.error(err.message)
     } finally {
@@ -643,41 +667,41 @@ function ArtifactFields({
     <>
       <Form.Item
         name={[...(prefix ?? []), 'kind']}
-        label="材料类型"
-        rules={[{ required: true, message: '请选择材料类型' }]}
+        label={t('artifacts.kindLabel')}
+        rules={[{ required: true, message: t('artifacts.kindRequired') }]}
         extra={
           kind && multiKinds.has(kind)
-            ? '台账型材料：每次提交追加一条，不参与评审轮次，可随时修改。'
+            ? t('artifacts.ledgerHint')
             : undefined
         }
       >
-        <Select options={kindOptions} placeholder="如 spec / pr / test_plan" disabled={lockKind} />
+        <Select options={kindOptions} placeholder={t('artifacts.kindPlaceholder')} disabled={lockKind} />
       </Form.Item>
       <Form.Item
         name={[...(prefix ?? []), 'provider']}
-        label="来源 provider"
+        label={t('artifacts.providerLabel')}
         initialValue="inline"
-        rules={[{ required: true, message: '请选择来源' }]}
+        rules={[{ required: true, message: t('artifacts.providerRequired') }]}
         extra={bindingHint}
       >
         <Select options={ARTIFACT_PROVIDERS} />
       </Form.Item>
-      <Form.Item name={[...(prefix ?? []), 'title']} label="标题（可选）">
+      <Form.Item name={[...(prefix ?? []), 'title']} label={t('artifacts.titleOptional')}>
         <Input />
       </Form.Item>
       <Form.Item
         name={[...(prefix ?? []), 'summary']}
         label={
           <Space size={8}>
-            <span>摘要（可选）</span>
+            <span>{t('artifacts.summaryOptional')}</span>
             {ai && (
               <Button size="small" type="link" loading={generating} onClick={generate}>
-                AI 生成
+                {t('artifacts.aiGenerate')}
               </Button>
             )}
           </Space>
         }
-        extra={`最多 ${ARTIFACT_SUMMARY_MAX} 字`}
+        extra={t('artifacts.summaryMax', { max: ARTIFACT_SUMMARY_MAX })}
       >
         <Input.TextArea rows={2} maxLength={ARTIFACT_SUMMARY_MAX} showCount />
       </Form.Item>
@@ -690,8 +714,8 @@ function ArtifactFields({
             return (
               <Form.Item
                 name={[...(prefix ?? []), 'content']}
-                label="内容（Markdown）"
-                rules={[{ required: true, message: 'inline 材料必须填写内容' }]}
+                label={t('artifacts.contentLabel')}
+                rules={[{ required: true, message: t('artifacts.contentRequired') }]}
               >
                 <InlineContentField onEdit={() => void openDraftEditor()} />
               </Form.Item>
@@ -700,10 +724,10 @@ function ArtifactFields({
           return (
             <Form.Item
               name={[...(prefix ?? []), 'url']}
-              label="材料 URL（绝对地址）"
+              label={t('artifacts.urlLabel')}
               rules={[
-                { required: true, message: '非 inline 材料必须填写 URL' },
-                { pattern: /^https?:\/\//, message: '需为 http/https 绝对地址' },
+                { required: true, message: t('artifacts.urlRequired') },
+                { pattern: /^https?:\/\//, message: t('artifacts.urlPattern') },
               ]}
             >
               <Input placeholder="https://…" />
@@ -742,13 +766,14 @@ function DraftNotice({
   discarding: string | null
 }) {
   const { labelOf } = useArtifactKindOptions()
+  const { t } = useTranslation('gates')
   if (drafts.length === 0) return null
   return (
     <Alert
       type="info"
       showIcon
       style={{ marginBottom: 12 }}
-      message={`已暂存 ${drafts.length} 份草稿（仅你可见，未提交前不计入材料）`}
+      message={t('artifacts.draftsNotice', { count: drafts.length })}
       description={
         <Space direction="vertical" size={2}>
           {drafts.map((d) => (
@@ -756,7 +781,7 @@ function DraftNotice({
               <Tag color="blue">{labelOf(d.kind)}</Tag>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 {d.title ? `${d.title} · ` : ''}
-                更新 {fmtTime(d.updatedAt)}
+                {t('artifacts.draftUpdated', { time: fmtTime(d.updatedAt) })}
               </Typography.Text>
               <Button
                 size="small"
@@ -765,7 +790,7 @@ function DraftNotice({
                 loading={discarding === d.kind}
                 onClick={() => onDiscard(d.kind)}
               >
-                丢弃
+                {t('artifacts.discard')}
               </Button>
             </Space>
           ))}
@@ -784,13 +809,14 @@ function ExistingArtifactsNotice({
   memberNames?: Record<string, string>
 }) {
   const { labelOf } = useArtifactKindOptions()
+  const { t } = useTranslation('gates')
   if (artifacts.length === 0) return null
   return (
     <Alert
       type="warning"
       showIcon
       style={{ marginBottom: 12 }}
-      message="该节点已有材料"
+      message={t('artifacts.existingTitle')}
       description={
         <>
           <Space direction="vertical" size={2}>
@@ -798,7 +824,9 @@ function ExistingArtifactsNotice({
               <Space key={a.id ?? `${a.kind}-${i}`} size={6} wrap>
                 <Tag color="orange">{labelOf(a.kind)}</Tag>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {a.submittedBy ? `${memberNameOf(memberNames ?? {}, a.submittedBy)} 提交` : '—'}
+                  {a.submittedBy
+                    ? t('artifacts.submittedBy', { name: memberNameOf(memberNames ?? {}, a.submittedBy) })
+                    : '—'}
                   {a.createdAt ? ` · ${fmtTime(a.createdAt)}` : ''}
                 </Typography.Text>
               </Space>
@@ -822,6 +850,7 @@ export function ArtifactSubmitForm({
   onDone,
 }: SubmitFormProps) {
   const { message } = App.useApp()
+  const { t } = useTranslation('gates')
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [form] = Form.useForm<SubmitValues | ArtifactFormValues>()
@@ -849,7 +878,7 @@ export function ArtifactSubmitForm({
     const items = providersQuery.data?.items ?? []
     if (items.length === 0) return undefined
     const parts = items.map((i) => `${i.categoryLabel}=${i.provider}`)
-    return `本迭代绑定：${parts.join('，')}（材料来源须与绑定一致；附件 file/url 除外）`
+    return t('artifacts.bindingHint', { bindings: parts.join(t('artifacts.listSeparator')) })
   })()
 
   // 本人草稿：按人私有，服务端只回当前登录人的记录。
@@ -957,7 +986,7 @@ export function ArtifactSubmitForm({
       ? form.getFieldsValue()
       : form.getFieldValue(['artifacts', prefix])) as ArtifactFormValues | undefined
     if (!raw || !raw.kind || !raw.provider) {
-      message.warning('先选好材料类型与来源，再暂存草稿')
+      message.warning(t('artifacts.selectBeforeDraft'))
       return
     }
     const body: DraftBody = {
@@ -972,7 +1001,7 @@ export function ArtifactSubmitForm({
     setSavingDraft(key)
     try {
       await apiPut<ArtifactDraft>(draftPath(scope, workItemId), { nodeId, artifact: body })
-      message.success('草稿已暂存，下次回来可以接着写')
+      message.success(t('artifacts.draftSaved'))
       refreshDrafts()
     } catch (err) {
       if (err instanceof Error) message.error(err.message)
@@ -987,7 +1016,7 @@ export function ArtifactSubmitForm({
       await apiDelete(
         `${draftPath(scope, workItemId)}?nodeId=${encodeURIComponent(nodeId)}&kind=${encodeURIComponent(kind)}`,
       )
-      message.success('草稿已丢弃')
+      message.success(t('artifacts.draftDiscarded'))
       refreshDrafts()
     } catch (err) {
       if (err instanceof Error) message.error(err.message)
@@ -1008,23 +1037,20 @@ export function ArtifactSubmitForm({
         showIcon
         message={
           missingPersonal.length > 0
-            ? '本次提交将以公共 Key 出站'
-            : '本次提交将以你的个人 Key 出站'
+            ? t('artifacts.outboundPublic')
+            : t('artifacts.outboundPersonal')
         }
         description={
-          missingPersonal.length > 0 ? (
-            <>
-              未配置个人 Key：{[...new Set(missingPersonal.map((i) => i.provider))].join(' / ')}。
-              写入外部系统时会用公共凭据（迭代级 Key → 服务端环境变量），外部看不到是你提交的。
-            </>
-          ) : (
-            <>成果物与流程记录会以你在外部系统的身份提交（个人 Key 优先）。</>
-          )
+          missingPersonal.length > 0
+            ? t('artifacts.outboundPublicDesc', {
+                providers: [...new Set(missingPersonal.map((i) => i.provider))].join(' / '),
+              })
+            : t('artifacts.outboundPersonalDesc')
         }
         action={
           missingPersonal.length > 0 ? (
             <Button size="small" type="link" onClick={() => navigate('/credentials')}>
-              配置个人 Key
+              {t('artifacts.configureKey')}
             </Button>
           ) : undefined
         }
@@ -1041,13 +1067,13 @@ export function ArtifactSubmitForm({
           `/${scope}s/${workItemId}/artifacts/${editing.id}`,
           values as ArtifactFormValues,
         )
-        message.success('材料已修改')
+        message.success(t('artifacts.artifactUpdated'))
       } else if (mode === 'attach') {
         await apiPost<NodeOpResult>(`/${scope}s/${workItemId}/artifacts`, {
           nodeId,
           artifact: values as ArtifactFormValues,
         })
-        message.success(attachMulti ? '材料已追加' : '材料已补挂')
+        message.success(attachMulti ? t('artifacts.artifactAppended') : t('artifacts.artifactAttached'))
       } else {
         const v = values as SubmitValues
         await apiPost<NodeOpResult>(`/${scope}s/${workItemId}/steps/submit`, {
@@ -1056,7 +1082,7 @@ export function ArtifactSubmitForm({
           artifacts: v.artifacts ?? [],
           note: v.note ?? '',
         })
-        message.success(`节点「${nodeTitle}」已提交`)
+        message.success(t('artifacts.nodeSubmitted', { node: nodeTitle }))
       }
       form.resetFields()
       // 提交成功后同类型草稿已在提交事务内删除，这里同步刷新草稿提示。
@@ -1073,12 +1099,13 @@ export function ArtifactSubmitForm({
 
   if (mode === 'edit' && editing) {
     const editingMulti = multiKinds.has(editing.kind)
+    const editingName = editing.title || labelOf(editing.kind)
     return (
       <Form form={form} layout="vertical" onFinish={submit}>
         <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
           {editingMulti
-            ? `修改台账「${editing.title || labelOf(editing.kind)}」：材料类型不可改。`
-            : `修改材料「${editing.title || labelOf(editing.kind)}」：保存后覆盖当前文档，不保留旧版；材料类型不可改。`}
+            ? t('artifacts.editLedgerHint', { name: editingName })
+            : t('artifacts.editArtifactHint', { name: editingName })}
         </Typography.Text>
         {identityHint}
         <ArtifactFields
@@ -1088,9 +1115,9 @@ export function ArtifactSubmitForm({
         />
         <Space>
           <Button type="primary" htmlType="submit" loading={busy}>
-            保存修改
+            {t('artifacts.saveChanges')}
           </Button>
-          <Button onClick={onDone}>取消</Button>
+          <Button onClick={onDone}>{t('common:action.cancel')}</Button>
         </Space>
       </Form>
     )
@@ -1100,7 +1127,9 @@ export function ArtifactSubmitForm({
     return (
       <Form form={form} layout="vertical" onFinish={submit}>
         <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-          向节点「{nodeTitle}」补挂材料：不改变节点状态{attachMulti ? '，台账型材料每次提交追加一条' : ''}。
+          {attachMulti
+            ? t('artifacts.attachIntroMulti', { node: nodeTitle })
+            : t('artifacts.attachIntro', { node: nodeTitle })}
         </Typography.Text>
         {identityHint}
         <ExistingArtifactsNotice artifacts={nodeArtifacts} memberNames={memberNames} />
@@ -1111,10 +1140,10 @@ export function ArtifactSubmitForm({
         />
         <Space>
           <Button type="primary" htmlType="submit" loading={busy}>
-            {attachMulti ? '追加纪要' : '补挂材料'}
+            {attachMulti ? t('artifacts.appendEntry') : t('artifacts.attachArtifacts')}
           </Button>
           <Button loading={savingDraft === 'single'} onClick={() => saveDraft()}>
-            暂存草稿
+            {t('artifacts.saveDraft')}
           </Button>
         </Space>
       </Form>
@@ -1124,7 +1153,7 @@ export function ArtifactSubmitForm({
   return (
     <Form form={form} layout="vertical" onFinish={submit}>
       <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-        提交节点「{nodeTitle}」：同类型材料会覆盖本轮已有文档；有门禁的节点提交后进入待评审。
+        {t('artifacts.submitIntro', { node: nodeTitle })}
       </Typography.Text>
       {identityHint}
       <ExistingArtifactsNotice artifacts={nodeArtifacts} memberNames={memberNames} />
@@ -1136,7 +1165,7 @@ export function ArtifactSubmitForm({
               <Card
                 key={field.key}
                 size="small"
-                title={`材料 ${field.name + 1}`}
+                title={t('artifacts.itemTitle', { index: field.name + 1 })}
                 extra={
                   <Space size={0}>
                     <Button
@@ -1145,10 +1174,10 @@ export function ArtifactSubmitForm({
                       loading={savingDraft === String(field.name)}
                       onClick={() => saveDraft(field.name)}
                     >
-                      暂存
+                      {t('artifacts.saveDraftShort')}
                     </Button>
                     <Button size="small" type="text" danger onClick={() => remove(field.name)}>
-                      移除
+                      {t('common:action.remove')}
                     </Button>
                   </Space>
                 }
@@ -1167,21 +1196,21 @@ export function ArtifactSubmitForm({
                 style={{ display: 'block', marginBottom: 8, fontSize: 12 }}
               >
                 {nodeArtifacts.length > 0
-                  ? '未新增材料：提交将沿用节点已有材料；修改已有材料请在成果物列表点「编辑」。'
-                  : '未附加材料：门禁未要求材料的节点可直接提交；要求材料的节点请先添加。'}
+                  ? t('artifacts.submitNoAddExisting')
+                  : t('artifacts.submitNoAdd')}
               </Typography.Text>
             )}
             <Button type="dashed" onClick={() => add({ provider: 'inline' })} block>
-              + 添加材料
+              {t('artifacts.addArtifact')}
             </Button>
           </>
         )}
       </Form.List>
-      <Form.Item name="note" label="提交说明（可选）" style={{ marginTop: 12 }}>
+      <Form.Item name="note" label={t('artifacts.noteLabel')} style={{ marginTop: 12 }}>
         <Input.TextArea rows={2} />
       </Form.Item>
       <Button type="primary" htmlType="submit" loading={busy}>
-        提交节点
+        {t('artifacts.submitNode')}
       </Button>
     </Form>
   )

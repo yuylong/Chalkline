@@ -20,6 +20,7 @@ import {
   Typography,
 } from 'antd'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { apiDelete, apiGet, apiPut } from '../../shared/api'
 import type {
   ListEnvelope,
@@ -30,17 +31,9 @@ import type {
 import { ApiErrorBanner } from '../../shared/ui'
 import { fmtTime } from '../../shared/status'
 
-const PROVIDER_OPTIONS = [
-  { value: 'outline', label: 'outline（知识库）' },
-  { value: 'redmine', label: 'redmine（流程记录）' },
-  { value: 'git', label: 'git（代码库）' },
-  { value: 'svn', label: 'svn（代码库）' },
-]
+const PROVIDER_VALUES = ['outline', 'redmine', 'git', 'svn']
 
-const AUTH_TYPE_OPTIONS = [
-  { value: 'token', label: 'API Key / Token' },
-  { value: 'basic', label: '用户名 + 密码' },
-]
+const AUTH_TYPE_VALUES = ['token', 'basic']
 
 interface CredentialForm {
   provider: string
@@ -50,28 +43,38 @@ interface CredentialForm {
   authSecret?: string
 }
 
-const httpUrlRule = {
-  validator: (_: unknown, v?: string) => {
-    const s = (v ?? '').trim()
-    if (!s) return Promise.resolve()
-    try {
-      const u = new URL(s)
-      if (u.protocol !== 'http:' && u.protocol !== 'https:') {
-        return Promise.reject(new Error('必须是 http/https 地址'))
-      }
-      if (u.username || u.password) {
-        return Promise.reject(new Error('不得内嵌凭据'))
-      }
-      return Promise.resolve()
-    } catch {
-      return Promise.reject(new Error('不是合法 URL'))
-    }
-  },
-}
-
 export default function MyCredentials() {
+  const { t } = useTranslation('admin')
   const queryClient = useQueryClient()
   const { message } = App.useApp()
+
+  const providerOptions = PROVIDER_VALUES.map((value) => ({
+    value,
+    label: t(`config:provider.${value}`),
+  }))
+  const authTypeOptions = AUTH_TYPE_VALUES.map((value) => ({
+    value,
+    label: t(`credentials.authType.${value}`),
+  }))
+
+  const httpUrlRule = {
+    validator: (_: unknown, v?: string) => {
+      const s = (v ?? '').trim()
+      if (!s) return Promise.resolve()
+      try {
+        const u = new URL(s)
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+          return Promise.reject(new Error(t('config:url.protocol')))
+        }
+        if (u.username || u.password) {
+          return Promise.reject(new Error(t('config:url.creds')))
+        }
+        return Promise.resolve()
+      } catch {
+        return Promise.reject(new Error(t('config:url.invalid')))
+      }
+    },
+  }
   const [open, setOpen] = useState(false)
   const [form] = Form.useForm<CredentialForm>()
 
@@ -103,7 +106,7 @@ export default function MyCredentials() {
         authSecret: (v.authSecret ?? '').trim(),
       } satisfies UserCredentialSet),
     onSuccess: () => {
-      message.success('个人凭据已保存')
+      message.success(t('credentials.saved'))
       setOpen(false)
       void invalidate()
     },
@@ -116,7 +119,7 @@ export default function MyCredentials() {
         `/me/credentials/${encodeURIComponent(v.provider)}?baseUrl=${encodeURIComponent(v.baseUrl)}`,
       ),
     onSuccess: () => {
-      message.success('已删除（此后回退公共凭据出站）')
+      message.success(t('credentials.deleted'))
       void invalidate()
     },
     onError: (err: Error) => message.error(err.message),
@@ -140,15 +143,15 @@ export default function MyCredentials() {
 
   return (
     <Card
-      title="我的凭据"
+      title={t('credentials.title')}
       extra={
         <Button type="primary" size="small" onClick={openCreate}>
-          + 添加凭据
+          {t('credentials.add')}
         </Button>
       }
     >
       <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-        提交外部系统时优先以你的个人 Key 出站；未配置时回退公共凭据。Key 加密保存、永不回显。
+        {t('credentials.intro')}
       </Typography.Paragraph>
       {isError ? (
         <ApiErrorBanner error={error} />
@@ -159,7 +162,7 @@ export default function MyCredentials() {
           scroll={{ x: 'max-content' }}
           dataSource={data?.items ?? []}
           pagination={false}
-          locale={{ emptyText: '暂无个人凭据' }}
+          locale={{ emptyText: t('credentials.empty') }}
           columns={[
             {
               title: 'Provider',
@@ -175,18 +178,18 @@ export default function MyCredentials() {
               ),
             },
             {
-              title: '适用地址',
+              title: t('credentials.col.baseUrl'),
               dataIndex: 'baseUrl',
               ellipsis: true,
               render: (v?: string) =>
                 v ? (
                   <Typography.Text code>{v}</Typography.Text>
                 ) : (
-                  <Typography.Text type="secondary">未指定地址</Typography.Text>
+                  <Typography.Text type="secondary">{t('credentials.unspecifiedUrl')}</Typography.Text>
                 ),
             },
             {
-              title: '认证方式',
+              title: t('credentials.col.authType'),
               dataIndex: 'authType',
               width: 130,
               render: (v: string | undefined, r) =>
@@ -195,7 +198,7 @@ export default function MyCredentials() {
                 ) : v ? (
                   <Tag>token</Tag>
                 ) : (
-                  <Tag color="orange">未设置</Tag>
+                  <Tag color="orange">{t('credentials.authUnset')}</Tag>
                 ),
             },
             {
@@ -203,10 +206,14 @@ export default function MyCredentials() {
               dataIndex: 'secretConfigured',
               width: 110,
               render: (v: boolean) =>
-                v ? <Tag color="green">已配置</Tag> : <Tag color="orange">未配置</Tag>,
+                v ? (
+                  <Tag color="green">{t('config:configured')}</Tag>
+                ) : (
+                  <Tag color="orange">{t('config:notConfigured')}</Tag>
+                ),
             },
             {
-              title: '更新时间',
+              title: t('credentials.col.updatedAt'),
               dataIndex: 'updatedAt',
               width: 160,
               render: (v?: string) =>
@@ -219,23 +226,23 @@ export default function MyCredentials() {
                 ),
             },
             {
-              title: '操作',
+              title: t('credentials.col.ops'),
               key: 'op',
               width: 140,
               render: (_, r) => (
                 <Space size={4}>
                   <Button size="small" onClick={() => openEdit(r)}>
-                    更新
+                    {t('common:action.update')}
                   </Button>
                   <Popconfirm
-                    title="删除该凭据？"
-                    description="此后该系统的提交将以公共凭据出站。"
+                    title={t('credentials.deleteConfirm')}
+                    description={t('credentials.deleteConfirmDesc')}
                     onConfirm={() =>
                       deleteMut.mutate({ provider: r.provider, baseUrl: r.baseUrl ?? '' })
                     }
                   >
                     <Button size="small" danger>
-                      删除
+                      {t('common:action.delete')}
                     </Button>
                   </Popconfirm>
                 </Space>
@@ -246,7 +253,7 @@ export default function MyCredentials() {
       )}
 
       <Modal
-        title="个人凭据"
+        title={t('credentials.modalTitle')}
         open={open}
         onCancel={() => setOpen(false)}
         confirmLoading={saveMut.isPending}
@@ -257,10 +264,10 @@ export default function MyCredentials() {
           <Form.Item
             name="provider"
             label="Provider"
-            rules={[{ required: true, message: '请选择 provider' }]}
-            extra="凭据按 (provider, 服务器地址) 生效；同一 provider 可按不同地址分别配置 Key"
+            rules={[{ required: true, message: t('credentials.form.providerRequired') }]}
+            extra={t('credentials.form.providerExtra')}
           >
-            <Select options={PROVIDER_OPTIONS} />
+            <Select options={providerOptions} />
           </Form.Item>
           <Form.Item noStyle shouldUpdate={(a, b) => a.provider !== b.provider}>
             {({ getFieldValue }) => {
@@ -271,9 +278,9 @@ export default function MyCredentials() {
               return (
                 <Form.Item
                   name="baseUrl"
-                  label="适用地址"
-                  rules={[{ required: true, message: '请填写适用地址' }, httpUrlRule]}
-                  extra="从全局服务器列表选择，或手填任意地址"
+                  label={t('credentials.form.baseUrl')}
+                  rules={[{ required: true, message: t('credentials.form.baseUrlRequired') }, httpUrlRule]}
+                  extra={t('credentials.form.baseUrlExtra')}
                 >
                   <AutoComplete options={options}>
                     <Input suffix={<span style={{ opacity: 0.45 }}>▾</span>} placeholder="https://git.example.com" />
@@ -284,18 +291,18 @@ export default function MyCredentials() {
           </Form.Item>
           <Form.Item
             name="authType"
-            label="认证方式"
-            rules={[{ required: true, message: '请选择认证方式' }]}
+            label={t('credentials.form.authType')}
+            rules={[{ required: true, message: t('credentials.form.authTypeRequired') }]}
           >
-            <Select options={AUTH_TYPE_OPTIONS} />
+            <Select options={authTypeOptions} />
           </Form.Item>
           <Form.Item noStyle shouldUpdate={(a, b) => a.authType !== b.authType}>
             {({ getFieldValue }) =>
               getFieldValue('authType') === 'basic' ? (
                 <Form.Item
                   name="authUsername"
-                  label="用户名"
-                  rules={[{ required: true, message: '请填写用户名' }]}
+                  label={t('credentials.form.authUsername')}
+                  rules={[{ required: true, message: t('credentials.form.authUsernameRequired') }]}
                 >
                   <Input autoComplete="off" />
                 </Form.Item>
@@ -304,8 +311,8 @@ export default function MyCredentials() {
           </Form.Item>
           <Form.Item
             name="authSecret"
-            label="Key / 密码"
-            extra="加密保存、永不回显；留空表示保持已保存的凭据"
+            label={t('credentials.form.authSecret')}
+            extra={t('credentials.form.authSecretExtra')}
           >
             <Input.Password placeholder="••••••" autoComplete="new-password" />
           </Form.Item>

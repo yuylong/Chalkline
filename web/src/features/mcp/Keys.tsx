@@ -18,6 +18,8 @@ import {
   Typography,
 } from 'antd'
 import { useState } from 'react'
+import type { TFunction } from 'i18next'
+import { useTranslation } from 'react-i18next'
 import { apiDelete, apiGet, apiPost } from '../../shared/api'
 import { fmtTime } from '../../shared/status'
 import { ApiErrorBanner } from '../../shared/ui'
@@ -31,13 +33,16 @@ interface KeyForm {
   ttlDays: number
 }
 
-function patStatus(p: PATView): { label: string; color: string } {
-  if (p.revoked) return { label: '已吊销', color: 'default' }
-  if (new Date(p.expiresAt).getTime() <= Date.now()) return { label: '已过期', color: 'orange' }
-  return { label: '有效', color: 'green' }
+function patStatus(t: TFunction, p: PATView): { label: string; color: string } {
+  if (p.revoked) return { label: t('mcp.status.revoked'), color: 'default' }
+  if (new Date(p.expiresAt).getTime() <= Date.now()) {
+    return { label: t('mcp.status.expired'), color: 'orange' }
+  }
+  return { label: t('mcp.status.valid'), color: 'green' }
 }
 
 export default function McpKeys() {
+  const { t } = useTranslation('admin')
   const queryClient = useQueryClient()
   const { message } = App.useApp()
   const [open, setOpen] = useState(false)
@@ -63,7 +68,7 @@ export default function McpKeys() {
   const revokeMut = useMutation({
     mutationFn: (id: string) => apiDelete(`/auth/pats/${id}`),
     onSuccess: () => {
-      message.success('Key 已吊销')
+      message.success(t('mcp.revoked'))
       queryClient.invalidateQueries({ queryKey: ['pats'] })
     },
     onError: (err: Error) => message.error(err.message),
@@ -71,39 +76,39 @@ export default function McpKeys() {
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Card title="MCP 连接信息">
+      <Card title={t('mcp.connectionTitle')}>
         <Alert
           type="info"
           showIcon
-          message="编码 Agent 通过下方端点接入 Chalkline；鉴权使用本页生成的 API Key。"
+          message={t('mcp.connectionAlert')}
           style={{ marginBottom: 16 }}
         />
         <Descriptions column={1} size="small" bordered>
-          <Descriptions.Item label="端点">
+          <Descriptions.Item label={t('mcp.endpoint')}>
             <Typography.Text copyable code>
               {MCP_ENDPOINT}
             </Typography.Text>
           </Descriptions.Item>
-          <Descriptions.Item label="方法 / 传输">
+          <Descriptions.Item label={t('mcp.method')}>
             <Typography.Text code>POST</Typography.Text>
             <Typography.Text type="secondary"> · streamable HTTP</Typography.Text>
           </Descriptions.Item>
-          <Descriptions.Item label="鉴权头">
-            <Typography.Text code>Authorization: Bearer &lt;你的 API Key&gt;</Typography.Text>
+          <Descriptions.Item label={t('mcp.authHeader')}>
+            <Typography.Text code>{t('mcp.authHeaderValue')}</Typography.Text>
           </Descriptions.Item>
         </Descriptions>
         <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
-          API Key 仅用于 MCP 接入，不可用于控制台登录。
+          {t('mcp.connectionNote')}
         </Typography.Paragraph>
       </Card>
 
       <Card
-        title="我的 API Key"
+        title={t('mcp.myKeysTitle')}
         extra={
           <Space>
-            <Typography.Text type="secondary">仅本人可见，可生成多个</Typography.Text>
+            <Typography.Text type="secondary">{t('mcp.myKeysExtra')}</Typography.Text>
             <Button type="primary" onClick={() => setOpen(true)}>
-              生成 API Key
+              {t('mcp.generate')}
             </Button>
           </Space>
         }
@@ -118,18 +123,18 @@ export default function McpKeys() {
             dataSource={data?.items ?? []}
             pagination={false}
             columns={[
-              { title: '名称', dataIndex: 'name', width: 200 },
+              { title: t('mcp.col.name'), dataIndex: 'name', width: 200 },
               {
-                title: '状态',
+                title: t('mcp.col.status'),
                 key: 'status',
                 width: 100,
                 render: (_, r) => {
-                  const s = patStatus(r)
+                  const s = patStatus(t, r)
                   return <Tag color={s.color}>{s.label}</Tag>
                 },
               },
               {
-                title: '创建时间',
+                title: t('mcp.col.createdAt'),
                 dataIndex: 'createdAt',
                 width: 170,
                 render: (v: string) => (
@@ -137,7 +142,7 @@ export default function McpKeys() {
                 ),
               },
               {
-                title: '过期时间',
+                title: t('mcp.col.expiresAt'),
                 dataIndex: 'expiresAt',
                 width: 170,
                 render: (v: string) => (
@@ -145,7 +150,7 @@ export default function McpKeys() {
                 ),
               },
               {
-                title: '操作',
+                title: t('mcp.col.ops'),
                 key: 'op',
                 width: 110,
                 render: (_, r) =>
@@ -153,12 +158,12 @@ export default function McpKeys() {
                     <Typography.Text type="secondary">—</Typography.Text>
                   ) : (
                     <Popconfirm
-                      title="确认吊销该 Key？"
-                      description="吊销后立即失效，使用该 Key 的 Agent 将无法访问。"
+                      title={t('mcp.revokeConfirm')}
+                      description={t('mcp.revokeConfirmDesc')}
                       onConfirm={() => revokeMut.mutate(r.id)}
                     >
                       <Button size="small" danger>
-                        吊销
+                        {t('mcp.revoke')}
                       </Button>
                     </Popconfirm>
                   ),
@@ -169,7 +174,7 @@ export default function McpKeys() {
       </Card>
 
       <Modal
-        title="生成 API Key"
+        title={t('mcp.generate')}
         open={open}
         onCancel={() => setOpen(false)}
         confirmLoading={createMut.isPending}
@@ -183,14 +188,14 @@ export default function McpKeys() {
           onFinish={(v) => createMut.mutate(v)}
           style={{ marginTop: 16 }}
         >
-          <Form.Item name="name" label="名称" extra="便于区分用途，如「CI Agent」；留空为 default">
-            <Input placeholder="如 CI Agent" />
+          <Form.Item name="name" label={t('mcp.form.name')} extra={t('mcp.form.nameExtra')}>
+            <Input placeholder={t('mcp.form.namePlaceholder')} />
           </Form.Item>
           <Form.Item
             name="ttlDays"
-            label="有效期（天）"
-            extra="默认 90 天，最长 365 天"
-            rules={[{ required: true, message: '请输入有效期' }]}
+            label={t('mcp.form.ttlDays')}
+            extra={t('mcp.form.ttlExtra')}
+            rules={[{ required: true, message: t('mcp.form.ttlRequired') }]}
           >
             <InputNumber min={1} max={365} style={{ width: '100%' }} />
           </Form.Item>
@@ -198,17 +203,17 @@ export default function McpKeys() {
       </Modal>
 
       <Modal
-        title="API Key 已生成"
+        title={t('mcp.generatedTitle')}
         open={issued !== null}
         onCancel={() => setIssued(null)}
         onOk={() => setIssued(null)}
-        okText="我已保存"
+        okText={t('mcp.savedOk')}
         cancelButtonProps={{ style: { display: 'none' } }}
       >
         <Alert
           type="warning"
           showIcon
-          message="明文 Key 只显示这一次，请立即保存到安全位置；关闭后无法再查看。"
+          message={t('mcp.generatedAlert')}
           style={{ marginBottom: 16 }}
         />
         <Typography.Paragraph copyable={{ text: issued?.token }} code style={{ wordBreak: 'break-all' }}>

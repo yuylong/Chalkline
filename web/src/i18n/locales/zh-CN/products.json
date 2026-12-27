@@ -1,0 +1,156 @@
+{
+  "workflowOption": "{{name}}（v{{version}}）",
+  "productStatus": {
+    "active": "活跃",
+    "archived": "已归档"
+  },
+  "list": {
+    "title": "我的产品",
+    "create": "创建产品",
+    "created": "产品 {{name}} 已创建",
+    "overview": {
+      "products": "可见产品",
+      "activeIterations": "进行中迭代",
+      "openTasks": "未完结任务",
+      "pendingGates": "待审批门禁",
+      "overdueGates": "超期待审"
+    },
+    "searchPlaceholder": "搜索名称 / 标识",
+    "statusPlaceholder": "全部状态",
+    "columns": {
+      "key": "标识",
+      "name": "名称",
+      "status": "状态",
+      "description": "描述",
+      "createdAt": "创建时间"
+    },
+    "form": {
+      "keyLabel": "产品标识（2-8 位大写字母，创建后不可改）",
+      "keyRequired": "请输入产品标识",
+      "keyPattern": "需为 2-8 位大写字母",
+      "keyPlaceholder": "如 CHK",
+      "nameLabel": "产品名称",
+      "nameRequired": "请输入名称",
+      "descriptionLabel": "描述",
+      "iterationWorkflowLabel": "默认迭代工作流（不选则用内置全生命周期）",
+      "iterationWorkflowPlaceholder": "内置：全生命周期（默认）",
+      "taskWorkflowLabel": "默认任务工作流（不选则用内置标准开发任务）",
+      "taskWorkflowPlaceholder": "内置：标准开发任务"
+    }
+  },
+  "detail": {
+    "archive": "归档产品",
+    "archiveConfirm": {
+      "title": "确认归档该产品？",
+      "description": "归档后只读保留历史；仍有未收尾迭代时会拒绝"
+    },
+    "editDisabledHint": "仅产品负责人或管理员可编辑",
+    "fields": {
+      "status": "状态",
+      "createdBy": "创建人",
+      "defaultIterationWorkflow": "默认迭代工作流",
+      "defaultTaskWorkflow": "默认任务工作流",
+      "taskWorkflowDefaults": "按类型默认任务流",
+      "createdAt": "创建时间",
+      "description": "描述"
+    },
+    "workflowPair": "{{kind}}：{{name}}",
+    "pairItemSeparator": "；",
+    "listSeparator": "、",
+    "messages": {
+      "moduleCreated": "模块已创建",
+      "moduleSaved": "模块已保存",
+      "moduleDeleted": "模块已删除",
+      "memberSaved": "成员已保存",
+      "iterationCreated": "迭代已创建",
+      "currentSet": "已设为当前迭代，登录后首页直接进入",
+      "archived": "产品已归档",
+      "saved": "产品已保存"
+    },
+    "moduleDeleteBlocked": {
+      "title": "该模块子树内有任务挂靠",
+      "content": "共 {{count}} 个任务挂靠此模块子树。强制删除会解除挂靠关系（任务本身保留），确认删除？",
+      "confirm": "强制删除"
+    },
+    "iterations": {
+      "title": "迭代",
+      "create": "新建迭代",
+      "currentTag": "当前迭代",
+      "setCurrent": "设为当前",
+      "nameLabel": "迭代名称",
+      "nameRequired": "请输入名称",
+      "goalLabel": "目标",
+      "rangeLabel": "起止日期",
+      "rangeRequired": "请选择起止日期",
+      "workflowLabel": "生命周期工作流（不选则用产品默认）",
+      "workflowPlaceholder": "产品默认",
+      "columns": {
+        "number": "编号",
+        "name": "名称",
+        "goal": "目标",
+        "status": "状态",
+        "range": "起止",
+        "current": "当前迭代"
+      }
+    },
+    "members": {
+      "title": "成员（{{count}}）",
+      "addDisabledHint": "仅产品负责人或管理员可添加成员",
+      "removeConfirmDescription": "其未终结任务需先转派，移除失败会提示原因",
+      "candidatesLoadFailed": "候选列表加载失败，请重试",
+      "noAddable": "没有可加入的成员",
+      "columns": {
+        "member": "成员",
+        "role": "产品角色",
+        "joinedAt": "加入时间",
+        "actions": "操作"
+      }
+    },
+    "modules": {
+      "title": "模块（{{count}}）",
+      "create": "新建模块",
+      "createDisabledHint": "需要产品成员身份并持 pm 角色，或管理员",
+      "empty": "暂无模块",
+      "parentLabel": "父模块（不选则建在根级）",
+      "parentPlaceholder": "根级",
+      "nameLabel": "模块名",
+      "nameRequired": "请输入模块名",
+      "sortOrderLabel": "排序号",
+      "columns": {
+        "name": "模块名称",
+        "owner": "主要责任人",
+        "techStack": "技术栈",
+        "description": "模块说明",
+        "actions": "操作"
+      },
+      "info": {
+        "descriptionLabel": "功能简介",
+        "descriptionPlaceholder": "该模块负责什么、边界在哪",
+        "techStackLabel": "技术栈（标签，可多选/自由输入）",
+        "techStackPlaceholder": "如 go、react、postgresql",
+        "ownerLabel": "主要责任人",
+        "ownerPlaceholder": "未指定",
+        "developersLabel": "开发者（可多选）",
+        "developers": "开发者",
+        "testersLabel": "测试者（可多选）",
+        "testers": "测试者"
+      },
+      "deleteConfirm": {
+        "title": "确认删除该模块？",
+        "description": "将删除整棵子模块树；有任务挂靠时会再次确认"
+      }
+    },
+    "productEdit": {
+      "title": "编辑产品",
+      "nameLabel": "产品名称",
+      "nameRequired": "请输入名称",
+      "descriptionLabel": "描述",
+      "iterationWorkflowLabel": "默认迭代工作流",
+      "iterationWorkflowRequired": "请选择默认迭代工作流",
+      "iterationWorkflowPlaceholder": "选择迭代工作流",
+      "taskWorkflowLabel": "默认任务工作流",
+      "taskWorkflowRequired": "请选择默认任务工作流",
+      "taskWorkflowPlaceholder": "选择任务工作流"
+    }
+  }
+}

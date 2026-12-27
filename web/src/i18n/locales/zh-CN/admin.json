@@ -1,0 +1,159 @@
+{
+  "users": {
+    "title": "用户管理",
+    "subtitle": "用户名为登录标识且不可修改；停用后 JWT 与 PAT 立即失效",
+    "create": "新建成员",
+    "created": "成员已创建",
+    "updated": "成员已更新",
+    "passwordReset": "密码已重置",
+    "resetPassword": "重置密码",
+    "editTitle": "编辑成员",
+    "editTitleWithName": "编辑成员 · {{username}}",
+    "resetTitle": "重置密码",
+    "resetTitleWithName": "重置密码 · {{username}}",
+    "status": {
+      "active": "启用",
+      "disabled": "停用"
+    },
+    "roleOption": {
+      "admin": "admin · 管理员",
+      "pm": "pm · 产品/项目",
+      "reviewer": "reviewer · 评审",
+      "dev": "dev · 开发",
+      "tester": "tester · 测试人员",
+      "tm": "tm · 测试经理"
+    },
+    "authSource": {
+      "localOption": "本地认证（仅平台密码）",
+      "ldapOption": "LDAP 认证（仅目录密码）",
+      "bothOption": "双认证（本地或 LDAP 任一通过）",
+      "local": "本地",
+      "ldap": "LDAP",
+      "both": "双认证"
+    },
+    "col": {
+      "username": "用户名",
+      "displayName": "姓名",
+      "email": "邮箱",
+      "roles": "角色",
+      "status": "状态",
+      "auth": "认证",
+      "ops": "操作"
+    },
+    "form": {
+      "username": "用户名",
+      "usernameRequired": "请输入用户名",
+      "usernamePattern": "2–32 位小写字母/数字/下划线/短横线/点",
+      "usernamePlaceholder": "如 zhangsan",
+      "displayName": "姓名",
+      "displayNameRequired": "请输入姓名",
+      "displayNamePlaceholder": "如 张三",
+      "email": "邮箱",
+      "emailRequired": "请输入邮箱",
+      "emailInvalid": "需为合法邮箱",
+      "authSource": "认证方式",
+      "authSourceExtra": "LDAP 需先在「LDAP 认证」页配置并启用；双认证成员本地或 LDAP 任一密码通过即可登录",
+      "authSourceEditExtra": "改为 LDAP/双认证后，该成员下次登录即按新来源校验",
+      "initialPassword": "初始密码",
+      "newPassword": "新密码",
+      "passwordMin": "至少 8 位",
+      "roles": "角色",
+      "rolesRequired": "至少选择一个角色",
+      "rolesPlaceholder": "选择全局角色",
+      "status": "状态"
+    }
+  },
+  "audit": {
+    "title": "审计留痕",
+    "subtitle": "全部写操作留痕，时间倒序",
+    "placeholder": {
+      "actorId": "操作者 ID（如 usr_x / system）",
+      "action": "动作（如 gate.review）",
+      "subjectType": "主体类型",
+      "subjectId": "主体 ID",
+      "productId": "产品 ID（按产品过滤）"
+    },
+    "col": {
+      "time": "时间",
+      "actor": "操作者",
+      "action": "动作",
+      "subject": "主体",
+      "payload": "载荷"
+    }
+  },
+  "mcp": {
+    "status": {
+      "revoked": "已吊销",
+      "expired": "已过期",
+      "valid": "有效"
+    },
+    "revoked": "Key 已吊销",
+    "connectionTitle": "MCP 连接信息",
+    "connectionAlert": "编码 Agent 通过下方端点接入 Chalkline；鉴权使用本页生成的 API Key。",
+    "endpoint": "端点",
+    "method": "方法 / 传输",
+    "authHeader": "鉴权头",
+    "authHeaderValue": "Authorization: Bearer <你的 API Key>",
+    "connectionNote": "API Key 仅用于 MCP 接入，不可用于控制台登录。",
+    "myKeysTitle": "我的 API Key",
+    "myKeysExtra": "仅本人可见，可生成多个",
+    "generate": "生成 API Key",
+    "revokeConfirm": "确认吊销该 Key？",
+    "revokeConfirmDesc": "吊销后立即失效，使用该 Key 的 Agent 将无法访问。",
+    "revoke": "吊销",
+    "generatedTitle": "API Key 已生成",
+    "savedOk": "我已保存",
+    "generatedAlert": "明文 Key 只显示这一次，请立即保存到安全位置；关闭后无法再查看。",
+    "col": {
+      "name": "名称",
+      "status": "状态",
+      "createdAt": "创建时间",
+      "expiresAt": "过期时间",
+      "ops": "操作"
+    },
+    "form": {
+      "name": "名称",
+      "nameExtra": "便于区分用途，如「CI Agent」；留空为 default",
+      "namePlaceholder": "如 CI Agent",
+      "ttlDays": "有效期（天）",
+      "ttlExtra": "默认 90 天，最长 365 天",
+      "ttlRequired": "请输入有效期"
+    }
+  },
+  "credentials": {
+    "title": "我的凭据",
+    "add": "+ 添加凭据",
+    "intro": "提交外部系统时优先以你的个人 Key 出站；未配置时回退公共凭据。Key 加密保存、永不回显。",
+    "saved": "个人凭据已保存",
+    "deleted": "已删除（此后回退公共凭据出站）",
+    "empty": "暂无个人凭据",
+    "unspecifiedUrl": "未指定地址",
+    "authUnset": "未设置",
+    "deleteConfirm": "删除该凭据？",
+    "deleteConfirmDesc": "此后该系统的提交将以公共凭据出站。",
+    "modalTitle": "个人凭据",
+    "col": {
+      "baseUrl": "适用地址",
+      "authType": "认证方式",
+      "updatedAt": "更新时间",
+      "ops": "操作"
+    },
+    "authType": {
+      "token": "API Key / Token",
+      "basic": "用户名 + 密码"
+    },
+    "form": {
+      "providerRequired": "请选择 provider",
+      "providerExtra": "凭据按 (provider, 服务器地址) 生效；同一 provider 可按不同地址分别配置 Key",
+      "baseUrl": "适用地址",
+      "baseUrlRequired": "请填写适用地址",
+      "baseUrlExtra": "从全局服务器列表选择，或手填任意地址",
+      "authType": "认证方式",
+      "authTypeRequired": "请选择认证方式",
+      "authUsername": "用户名",
+      "authUsernameRequired": "请填写用户名",
+      "authSecret": "Key / 密码",
+      "authSecretExtra": "加密保存、永不回显；留空表示保持已保存的凭据"
+    }
+  }
+}

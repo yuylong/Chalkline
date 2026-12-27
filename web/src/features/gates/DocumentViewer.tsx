@@ -6,6 +6,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Alert, App, Button, Result, Space, Tag, Typography } from 'antd'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import { apiGet } from '../../shared/api'
 import type { DocumentScope } from '../../shared/documents'
@@ -65,6 +66,7 @@ export default function DocumentViewerPage() {
   const { scope: rawScope, workItemId = '', artifactId = '' } = useParams()
   const navigate = useNavigate()
   const { message } = App.useApp()
+  const { t } = useTranslation('gates')
   const validScope = rawScope === 'task' || rawScope === 'iteration'
   const scope: DocumentScope = rawScope === 'task' ? 'task' : 'iteration'
   const enabled = validScope && workItemId !== '' && artifactId !== ''
@@ -114,11 +116,11 @@ export default function DocumentViewerPage() {
   useEffect(() => {
     if (!located) return
     const previous = document.title
-    document.title = located.artifact.title || labelOf(located.artifact.kind) || '文档'
+    document.title = located.artifact.title || labelOf(located.artifact.kind) || t('document.defaultTitle')
     return () => {
       document.title = previous
     }
-  }, [located, labelOf])
+  }, [located, labelOf, t])
 
   const adjustScale = (delta: number) => {
     setScale((s) => Math.min(SCALE_MAX, Math.max(SCALE_MIN, roundScale(s + delta))))
@@ -131,10 +133,10 @@ export default function DocumentViewerPage() {
     }
     const root = document.documentElement
     if (!root.requestFullscreen) {
-      message.warning('当前浏览器不支持网页全屏，可按 F11')
+      message.warning(t('document.fullscreenUnsupported'))
       return
     }
-    void root.requestFullscreen().catch(() => message.warning('浏览器未允许全屏，可按 F11'))
+    void root.requestFullscreen().catch(() => message.warning(t('document.fullscreenDenied')))
   }
 
   const copyContent = () => {
@@ -142,13 +144,13 @@ export default function DocumentViewerPage() {
     if (!content) return
     const clip = navigator.clipboard
     if (!clip) {
-      message.error('当前浏览器不支持剪贴板，请手动选择正文复制')
+      message.error(t('document.clipboardUnsupported'))
       return
     }
     void clip
       .writeText(content)
-      .then(() => message.success('已复制原文'))
-      .catch(() => message.error('复制失败，请手动选择正文复制'))
+      .then(() => message.success(t('document.copied')))
+      .catch(() => message.error(t('document.copyFailed')))
   }
 
   if (!validScope) {
@@ -156,10 +158,10 @@ export default function DocumentViewerPage() {
       <div style={fullPageCenter}>
         <Result
           status="404"
-          title="文档不存在或不可见"
+          title={t('document.notFound')}
           extra={
             <Button type="primary" href="/">
-              返回控制台
+              {t('document.backToConsole')}
             </Button>
           }
         />
@@ -183,7 +185,7 @@ export default function DocumentViewerPage() {
   if (wfQuery.isPending || itemQuery.isPending || membersQuery.isLoading) {
     return (
       <div style={fullPageCenter}>
-        <PageLoading tip="加载文档…" />
+        <PageLoading tip={t('document.loading')} />
       </div>
     )
   }
@@ -192,11 +194,11 @@ export default function DocumentViewerPage() {
       <div style={fullPageCenter}>
         <Result
           status="404"
-          title="文档不存在或不可见"
-          subTitle="材料可能已被替换归档，或你没有该产品的访问权限。"
+          title={t('document.notFound')}
+          subTitle={t('document.notFoundDetail')}
           extra={
             <Button type="primary" href="/">
-              返回控制台
+              {t('document.backToConsole')}
             </Button>
           }
         />
@@ -214,7 +216,7 @@ export default function DocumentViewerPage() {
       : nodeExists
         ? `/iterations/${workItemId}/node/${a.nodeId}`
         : `/iterations/${workItemId}`
-  const backLabel = scope === 'task' ? '返回任务' : '返回阶段'
+  const backLabel = scope === 'task' ? t('document.backToTask') : t('document.backToStage')
   const item = itemQuery.data
   const itemLabel = item
     ? 'title' in item
@@ -242,17 +244,17 @@ export default function DocumentViewerPage() {
         <div style={{ flex: 1, minWidth: 160 }}>
           <Space size={[8, 4]} wrap>
             <Typography.Text strong style={{ fontSize: 15 }}>
-              {a.title || a.externalPath || '（无标题文档）'}
+              {a.title || a.externalPath || t('document.untitled')}
             </Typography.Text>
             <Tag color="orange">{labelOf(a.kind)}</Tag>
             <Tag>{a.provider}</Tag>
-            {located.archived && <Tag>历史版本</Tag>}
+            {located.archived && <Tag>{t('document.archived')}</Tag>}
           </Space>
         </div>
         <Space size={6} wrap>
           <Button
             size="small"
-            aria-label="缩小字号"
+            aria-label={t('document.zoomOut')}
             onClick={() => adjustScale(-SCALE_STEP)}
             disabled={scale <= SCALE_MIN}
           >
@@ -266,7 +268,7 @@ export default function DocumentViewerPage() {
           </Typography.Text>
           <Button
             size="small"
-            aria-label="放大字号"
+            aria-label={t('document.zoomIn')}
             onClick={() => adjustScale(SCALE_STEP)}
             disabled={scale >= SCALE_MAX}
           >
@@ -274,12 +276,12 @@ export default function DocumentViewerPage() {
           </Button>
           {a.content && (
             <Button size="small" onClick={copyContent}>
-              复制原文
+              {t('document.copyContent')}
             </Button>
           )}
           {a.url && a.provider !== 'inline' && (
             <Button size="small" href={a.url} target="_blank" rel="noreferrer">
-              在 {providerLabel(a.provider)} 打开
+              {t('document.openIn', { provider: providerLabel(a.provider) })}
             </Button>
           )}
           <Button
@@ -287,7 +289,7 @@ export default function DocumentViewerPage() {
             type={fullscreen ? 'primary' : 'default'}
             onClick={toggleFullscreen}
           >
-            {fullscreen ? '退出全屏' : '进入全屏'}
+            {fullscreen ? t('document.exitFullscreen') : t('document.enterFullscreen')}
           </Button>
         </Space>
       </header>
@@ -307,22 +309,25 @@ export default function DocumentViewerPage() {
         >
           <Space wrap size={[12, 4]} style={{ marginBottom: 16 }}>
             <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-              {scope === 'task' ? '任务' : '迭代'}
-              {itemLabel ? ` ${itemLabel}` : ''} · 阶段 {nodeName}
+              {t('document.metaLine', {
+                scope: scope === 'task' ? t('scope.task') : t('scope.iteration'),
+                item: itemLabel ? ` ${itemLabel}` : '',
+                stage: nodeName,
+              })}
             </Typography.Text>
             {a.createdAt && (
               <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                提交于 {fmtTime(a.createdAt)}
+                {t('document.submittedAt', { time: fmtTime(a.createdAt) })}
               </Typography.Text>
             )}
             {a.submittedBy && (
               <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                提交人 {memberNameOf(memberNames, a.submittedBy)}
+                {t('document.submittedBy', { name: memberNameOf(memberNames, a.submittedBy) })}
               </Typography.Text>
             )}
             {version?.replacedAt && (
               <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                于 {fmtTime(version.replacedAt)} 被替换归档
+                {t('document.replacedAt', { time: fmtTime(version.replacedAt) })}
               </Typography.Text>
             )}
           </Space>
@@ -342,12 +347,12 @@ export default function DocumentViewerPage() {
               }}
             >
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                外部路径
+                {t('document.externalPath')}
               </Typography.Text>
               <Typography.Text style={{ fontSize: 13 }}>{a.externalPath}</Typography.Text>
               {a.url && (
                 <a href={a.url} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>
-                  打开
+                  {t('document.open')}
                 </a>
               )}
             </div>
@@ -359,17 +364,17 @@ export default function DocumentViewerPage() {
             <Alert
               type="info"
               showIcon
-              message="该文档的正文在外部系统"
+              message={t('document.externalBodyTitle')}
               description={
                 a.url ? (
                   <>
-                    请打开外部链接查看：
+                    {t('document.externalBodyHint')}
                     <a href={a.url} target="_blank" rel="noreferrer">
                       {a.url}
                     </a>
                   </>
                 ) : (
-                  '没有正文内容（外部引用）。'
+                  t('document.noBody')
                 )
               }
             />
@@ -378,7 +383,7 @@ export default function DocumentViewerPage() {
           {a.snapshot && Object.keys(a.snapshot).length > 0 && (
             <details style={{ marginTop: 32, borderTop: '1px solid #f0f0f0', paddingTop: 12 }}>
               <summary style={{ cursor: 'pointer', fontSize: 12, color: '#8c8c8c' }}>
-                提交时点快照
+                {t('document.snapshot')}
               </summary>
               <pre
                 style={{

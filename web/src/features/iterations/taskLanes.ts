@@ -1,9 +1,20 @@
 // 任务按工作流当前阶段归组：卡片看板与纵向列表共用同一套泳道定义。
+import type { TFunction } from 'i18next'
 import { ACTIONABLE_STATUSES } from '../../shared/status'
 import type { InstanceView, TaskView } from '../../shared/types'
 
-export const DRAFT_LANE = '草稿'
-export const CANCELLED_LANE = '已取消'
+/** 内置泳道使用内部稳定标识，展示时经 laneLabel 取词条文案。 */
+export const DRAFT_LANE = '__draft__'
+export const CANCELLED_LANE = '__cancelled__'
+export const DONE_LANE = '__done__'
+
+/** 泳道展示名：内置泳道走词条，工作流节点名按服务端返回原样展示。 */
+export function laneLabel(t: TFunction, lane: string): string {
+  if (lane === DRAFT_LANE) return t('iterations:lanes.draft')
+  if (lane === CANCELLED_LANE) return t('iterations:lanes.cancelled')
+  if (lane === DONE_LANE) return t('iterations:lanes.done')
+  return lane
+}
 
 /** 归入的泳道名：草稿 / 已取消 / 已终结节点 / 当前可推进节点；空串表示实例未同步。 */
 export function laneOf(task: TaskView, wf?: InstanceView): string {
@@ -11,7 +22,7 @@ export function laneOf(task: TaskView, wf?: InstanceView): string {
   if (task.status === 'cancelled') return CANCELLED_LANE
   if (task.status === 'done') {
     // 终态节点在模板节点序最后（docs/domain/workflow.md 内置模板均如此）。
-    return wf?.nodes.length ? wf.nodes[wf.nodes.length - 1].name : '已完成'
+    return wf?.nodes.length ? wf.nodes[wf.nodes.length - 1].name : DONE_LANE
   }
   if (!wf) return ''
   const cur = wf.nodes.find((n) => ACTIONABLE_STATUSES.has(n.status))

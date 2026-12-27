@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { App, Result, Tag } from 'antd'
 import { useEffect, useState, type CSSProperties } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import { apiGet, apiPatch } from '../../shared/api'
 import { emitEditorEvent } from '../../shared/editorChannel'
@@ -23,6 +24,7 @@ export default function TaskDescriptionEditorPage() {
   const { taskId = '' } = useParams()
   const { message } = App.useApp()
   const queryClient = useQueryClient()
+  const { t } = useTranslation('editor')
   const enabled = taskId !== ''
 
   const taskQuery = useQuery({
@@ -55,20 +57,24 @@ export default function TaskDescriptionEditorPage() {
   if (!enabled) {
     return (
       <div style={fullPageCenter}>
-        <Result status="404" title="任务不存在或不可见" extra={<a href="/">返回控制台</a>} />
+        <Result
+          status="404"
+          title={t('taskDesc.notFoundTitle')}
+          extra={<a href="/">{t('backToConsole')}</a>}
+        />
       </div>
     )
   }
   if (taskQuery.isPending || !initialized) {
     return (
       <div style={fullPageCenter}>
-        <PageLoading tip="加载任务描述…" />
+        <PageLoading tip={t('taskDesc.loading')} />
       </div>
     )
   }
 
-  const t = taskQuery.data
-  const readonlyReason = t.permissions.canEditWorkItem ? undefined : '你没有编辑该任务的权限'
+  const task = taskQuery.data
+  const readonlyReason = task.permissions.canEditWorkItem ? undefined : t('taskDesc.noPermission')
   const dirty = content !== baseline
 
   const save = async () => {
@@ -78,7 +84,7 @@ export default function TaskDescriptionEditorPage() {
       await apiPatch<TaskView>(`/tasks/${taskId}`, { description: content })
       setBaseline(content)
       emitEditorEvent({ type: 'task-description-saved', taskId })
-      message.success('已保存')
+      message.success(t('saved'))
       void queryClient.invalidateQueries({ queryKey: ['task', taskId] })
       void queryClient.invalidateQueries({ queryKey: ['tasks'] })
     } catch (err) {
@@ -90,9 +96,9 @@ export default function TaskDescriptionEditorPage() {
 
   return (
     <EditorShell
-      title="任务描述"
-      tags={<Tag>{t.draft ? '草稿' : t.number}</Tag>}
-      context={`任务 ${t.title}`}
+      title={t('taskDesc.title')}
+      tags={<Tag>{task.draft ? t('common:status.task.draft') : task.number}</Tag>}
+      context={t('taskDesc.context', { title: task.title })}
       readonlyReason={readonlyReason}
       dirty={dirty}
       saving={saving}
@@ -106,7 +112,7 @@ export default function TaskDescriptionEditorPage() {
         onChange={setContent}
         readOnly={!!readonlyReason}
         sourceMode={sourceMode}
-        placeholder="开始编写任务描述…"
+        placeholder={t('taskDesc.placeholder')}
       />
     </EditorShell>
   )

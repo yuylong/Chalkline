@@ -25,18 +25,20 @@ import {
 } from 'antd'
 import dayjs from 'dayjs'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../../shared/api'
 import { DocumentPreview, LocalDocumentField } from '../../shared/DocumentField'
 import { artifactEditorPath, openEditorWindow, taskDescriptionEditorPath } from '../../shared/documents'
 import { Markdown } from '../../shared/markdown'
-import { DISPLAY_MODE_OPTIONS, useUserPreferences } from '../../shared/preferences'
+import { displayModeOptions, useUserPreferences } from '../../shared/preferences'
 import {
   ACTIONABLE_STATUSES,
   fmtDate,
   fmtTime,
   memberNameMap,
   memberNameOf,
+  metaLabel,
   nextActionStatusMeta,
   nodeStatusMeta,
   priorityMeta,
@@ -85,6 +87,7 @@ export default function TaskDetailPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { message } = App.useApp()
+  const { t } = useTranslation('tasks')
   const { prefs, loading: prefsLoading, update } = useUserPreferences()
   // 材料弹窗：同一时刻只开一个（submit：录入并提交；attach：补挂 / 追加）。
   const [material, setMaterial] = useState<{ nodeId: string; mode: 'submit' | 'attach' } | null>(null)
@@ -168,7 +171,7 @@ export default function TaskDetailPage() {
     mutationFn: (nodeId: string) =>
       apiPost<NodeOpResult>(`/tasks/${id}/steps/start`, { nodeId, expectedVersion: 0 }),
     onSuccess: (res) => {
-      message.success(`节点「${res.node.name}」已开始`)
+      message.success(t('detail.nodeStarted', { name: res.node.name }))
       invalidate()
     },
     onError: (err: Error) => message.error(err.message),
@@ -179,12 +182,12 @@ export default function TaskDetailPage() {
     setAiBusyNode(nodeId)
     try {
       const res = await apiPost<{ content: string }>(`/tasks/${id}/ai/pre-review`, { nodeId })
-      setAiPreview({ nodeName, content: res.content || '（模型返回空报告）' })
+      setAiPreview({ nodeName, content: res.content || t('detail.aiEmptyReport') })
       invalidate()
     } catch (err) {
       if (err instanceof Error) {
         // 未配置大模型时后端返回 503 LLM_NOT_CONFIGURED，消息已含管理员配置引导。
-        Modal.error({ title: 'AI 预评审不可用', content: err.message })
+        Modal.error({ title: t('detail.aiUnavailable'), content: err.message })
       }
     } finally {
       setAiBusyNode(null)
@@ -206,7 +209,7 @@ export default function TaskDetailPage() {
         })),
       }),
     onSuccess: (res) => {
-      message.success(`已拆解出 ${res.items.length} 个子任务`)
+      message.success(t('detail.decomposed', { count: res.items.length }))
       setDecomposeOpen(false)
       decomposeForm.resetFields()
       invalidate()
@@ -218,7 +221,7 @@ export default function TaskDetailPage() {
   const promoteMut = useMutation({
     mutationFn: () => apiPost<{ items: TaskView[] }>(`/tasks/${id}/promote`, {}),
     onSuccess: (res) => {
-      message.success(`已转正 ${res.items.length} 个任务（编号已分配，进入正式流程）`)
+      message.success(t('detail.promoted', { count: res.items.length }))
       invalidate()
     },
     onError: (err: Error) => message.error(err.message),
@@ -231,7 +234,7 @@ export default function TaskDetailPage() {
     mutationFn: (v: { reason: string }) =>
       apiPost<CancelRequestView>(`/tasks/${id}/cancel-request`, { reason: v.reason }),
     onSuccess: () => {
-      message.success('中止请求已提交，等待产品 owner / pm 审批')
+      message.success(t('detail.cancelRequested'))
       setCancelOpen(false)
       cancelForm.resetFields()
       invalidate()
@@ -244,7 +247,9 @@ export default function TaskDetailPage() {
     mutationFn: (v: { decision: string; comment?: string }) =>
       apiPost<CancelRequestView>(`/tasks/${id}/cancel-review`, v),
     onSuccess: (res) => {
-      message.success(res.status === 'approved' ? '已批准中止，任务转为已取消' : '已驳回中止请求')
+      message.success(
+        res.status === 'approved' ? t('detail.cancelApproved') : t('detail.cancelRejected'),
+      )
       setRejectOpen(false)
       rejectForm.resetFields()
       invalidate()
@@ -278,7 +283,7 @@ export default function TaskDetailPage() {
         endsOn: v.range?.[1] ? v.range[1].format('YYYY-MM-DD') : '',
       }),
     onSuccess: () => {
-      message.success('任务已更新')
+      message.success(t('detail.updated'))
       setEditOpen(false)
       invalidate()
     },
@@ -287,7 +292,7 @@ export default function TaskDetailPage() {
   const deleteMut = useMutation({
     mutationFn: () => apiDelete(`/tasks/${id}`),
     onSuccess: () => {
-      message.success('任务已删除')
+      message.success(t('detail.deleted'))
       const itId = taskQuery.data?.iterationId
       queryClient.invalidateQueries({ queryKey: ['tasks'] })
       if (itId) queryClient.invalidateQueries({ queryKey: ['iteration', itId] })
@@ -298,13 +303,13 @@ export default function TaskDetailPage() {
 
   if (taskQuery.isError) return <DetailError error={taskQuery.error} />
   if (taskQuery.isPending) return <PageLoading />
-  const t = taskQuery.data
+  const task = taskQuery.data
 
-  const nodes = t.workflow?.nodes ?? []
+  const nodes = task.workflow?.nodes ?? []
   const actionable = nodes.filter((n) => ACTIONABLE_STATUSES.has(n.status))
   const blockersOf = (nodeId: string): Blocker[] | undefined =>
     (nextQuery.data?.nextActions ?? []).find((a) => a.nodeId === nodeId)?.blockers
-  const approvals = t.workflow?.approvals
+  const approvals = task.workflow?.approvals
   const nodeName = (nodeId: string) => nodes.find((n) => n.id === nodeId)?.name ?? nodeId
   const nodeStatusOf = (nodeId: string) => nodes.find((n) => n.id === nodeId)?.status ?? ''
   const me = { userId: myId, isAdmin, productRole: myProductRole }
@@ -321,7 +326,7 @@ export default function TaskDetailPage() {
     }
     setEditingArtifact(a)
   }
-  const roundArtifacts = (t.workflow?.artifacts ?? []).filter((a) => !multiKinds.has(a.kind))
+  const roundArtifacts = (task.workflow?.artifacts ?? []).filter((a) => !multiKinds.has(a.kind))
 
   /** 拷贝驳回轮次的归档文档为当前轮次的新材料（拷贝后可继续编辑）。 */
   const copyArtifact = async (a: ArtifactRef) => {
@@ -329,7 +334,7 @@ export default function TaskDetailPage() {
     setCopyingId(a.id)
     try {
       await apiPost<NodeOpResult>(`/tasks/${id}/artifacts/${a.id}/copy`, {})
-      message.success('已拷贝文档，可在成果物列表中点「编辑」修改')
+      message.success(t('detail.copied'))
       invalidate()
     } catch (err) {
       if (err instanceof Error) message.error(err.message)
@@ -341,8 +346,8 @@ export default function TaskDetailPage() {
   // 历史轮次：按流程节点分组（阶段顺序同任务流），组内按提交轮次容器展示材料与评审意见。
   const historyNodeIds = (() => {
     const withHistory = new Set<string>()
-    for (const h of t.workflow?.artifactHistory ?? []) withHistory.add(h.nodeId)
-    for (const a of t.workflow?.approvalHistory ?? []) withHistory.add(a.nodeId)
+    for (const h of task.workflow?.artifactHistory ?? []) withHistory.add(h.nodeId)
+    for (const a of task.workflow?.approvalHistory ?? []) withHistory.add(a.nodeId)
     const order = [
       ...nodes.map((n) => n.id),
       ...[...withHistory].filter((id) => !nodes.some((n) => n.id === id)),
@@ -354,12 +359,12 @@ export default function TaskDetailPage() {
     setMaterial(null)
     invalidate()
   }
-  const assignee = t.assigneeId ? memberNameOf(memberNames, t.assigneeId) : '未指派'
-  const cancelReq = t.cancelRequest
-  const terminal = t.status === 'done' || t.status === 'cancelled'
+  const assignee = task.assigneeId ? memberNameOf(memberNames, task.assigneeId) : t('detail.unassigned')
+  const cancelReq = task.cancelRequest
+  const terminal = task.status === 'done' || task.status === 'cancelled'
   // 返回上一级：有父任务回父任务详情，否则回所属迭代看板。
-  const backTarget = t.parentId ? `/tasks/${t.parentId}` : `/iterations/${t.iterationId}`
-  const backLabel = t.parentId ? '← 返回上一级任务' : '← 返回迭代页'
+  const backTarget = task.parentId ? `/tasks/${task.parentId}` : `/iterations/${task.iterationId}`
+  const backLabel = task.parentId ? t('detail.backToParent') : t('detail.backToIteration')
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -371,14 +376,14 @@ export default function TaskDetailPage() {
         }
         extra={
           <Space>
-            {t.draft && perms.canEditWorkItem && (
+            {task.draft && perms.canEditWorkItem && (
               <Popconfirm
-                title="转正为正式任务？"
-                description="整棵草稿子树一并转正；当前阶段须允许子树内全部任务类型"
+                title={t('detail.promoteTitle')}
+                description={t('detail.promoteDescription')}
                 onConfirm={() => promoteMut.mutate()}
               >
                 <Button size="small" type="primary" loading={promoteMut.isPending}>
-                  转正
+                  {t('detail.promote')}
                 </Button>
               </Popconfirm>
             )}
@@ -387,37 +392,37 @@ export default function TaskDetailPage() {
                 size="small"
                 onClick={() => {
                   editForm.setFieldsValue({
-                    title: t.title,
-                    priority: t.priority,
-                    assigneeId: t.assigneeId || undefined,
-                    moduleIds: (t.modules ?? []).map((m) => m.id),
+                    title: task.title,
+                    priority: task.priority,
+                    assigneeId: task.assigneeId || undefined,
+                    moduleIds: (task.modules ?? []).map((m) => m.id),
                     range:
-                      t.startsOn || t.endsOn
+                      task.startsOn || task.endsOn
                         ? [
-                            dayjs(t.startsOn || t.endsOn),
-                            dayjs(t.endsOn || t.startsOn),
+                            dayjs(task.startsOn || task.endsOn),
+                            dayjs(task.endsOn || task.startsOn),
                           ]
                         : undefined,
                   })
                   setEditOpen(true)
                 }}
               >
-                编辑
+                {t('common:action.edit')}
               </Button>
             )}
-            {perms.canEditWorkItem && (t.draft ? (
+            {perms.canEditWorkItem && (task.draft ? (
               <Popconfirm
-                title="确认删除该草稿？"
-                description="草稿可随意删除，整棵草稿子树一并删除"
+                title={t('detail.deleteDraftTitle')}
+                description={t('detail.deleteDraftDescription')}
                 onConfirm={() => deleteMut.mutate()}
               >
                 <Button size="small" danger loading={deleteMut.isPending}>
-                  删除
+                  {t('common:action.delete')}
                 </Button>
               </Popconfirm>
             ) : !terminal ? (
               <Button size="small" danger onClick={() => setCancelOpen(true)}>
-                中止
+                {t('detail.abort')}
               </Button>
             ) : undefined)}
           </Space>
@@ -426,15 +431,17 @@ export default function TaskDetailPage() {
         <Space direction="vertical" size={6} style={{ width: '100%' }}>
           <Space wrap>
             <Typography.Title level={4} style={{ margin: 0 }}>
-              <Tag>{t.draft ? '草稿' : t.number}</Tag>
-              {t.title}
+              <Tag>{task.draft ? t('common:status.task.draft') : task.number}</Tag>
+              {task.title}
             </Typography.Title>
-            <Tag color={taskStatusMeta[t.status]?.color}>
-              {taskStatusMeta[t.status]?.label ?? t.status}
+            <Tag color={taskStatusMeta[task.status]?.color}>
+              {metaLabel(t, taskStatusMeta, task.status)}
             </Tag>
             {nextQuery.data && (
               <Tag color={nextActionStatusMeta[nextQuery.data.status]?.color}>
-                下一步：{nextActionStatusMeta[nextQuery.data.status]?.label ?? nextQuery.data.status}
+                {t('detail.nextAction', {
+                  status: metaLabel(t, nextActionStatusMeta, nextQuery.data.status),
+                })}
               </Tag>
             )}
           </Space>
@@ -444,58 +451,61 @@ export default function TaskDetailPage() {
             items={[
               {
                 key: 'kind',
-                label: '类型',
-                children: taskKindMeta[t.kind]?.label ?? t.kind,
+                label: t('detail.fieldKind'),
+                children: metaLabel(t, taskKindMeta, task.kind),
               },
               {
                 key: 'priority',
-                label: '优先级',
-                children: priorityMeta[t.priority]?.label ?? t.priority,
+                label: t('detail.fieldPriority'),
+                children: metaLabel(t, priorityMeta, task.priority),
               },
-              { key: 'assignee', label: '负责人', children: assignee },
+              { key: 'assignee', label: t('detail.fieldAssignee'), children: assignee },
               {
                 key: 'iteration',
-                label: '所属迭代',
+                label: t('detail.fieldIteration'),
                 children: (
-                  <Typography.Link onClick={() => navigate(`/iterations/${t.iterationId}`)}>
-                    打开看板
+                  <Typography.Link onClick={() => navigate(`/iterations/${task.iterationId}`)}>
+                    {t('detail.openBoard')}
                   </Typography.Link>
                 ),
               },
               {
                 key: 'workflow',
-                label: '任务流模板',
-                children: t.workflowId,
+                label: t('detail.fieldWorkflow'),
+                children: task.workflowId,
               },
               {
                 key: 'period',
-                label: '计划起止',
+                label: t('detail.fieldPeriod'),
                 children:
-                  t.startsOn || t.endsOn
-                    ? `${t.startsOn ? fmtDate(t.startsOn) : '未定'} ~ ${t.endsOn ? fmtDate(t.endsOn) : '未定'}`
+                  task.startsOn || task.endsOn
+                    ? t('detail.periodRange', {
+                        start: task.startsOn ? fmtDate(task.startsOn) : t('detail.undetermined'),
+                        end: task.endsOn ? fmtDate(task.endsOn) : t('detail.undetermined'),
+                      })
                     : '—',
               },
               // 流程记录票：任务在 Redmine 等流程记录系统上的票号与直达链接。
-              ...(t.ticket
+              ...(task.ticket
                 ? [
                     {
                       key: 'ticket',
-                      label: `流程票（${t.ticket.provider}）`,
-                      children: t.ticket.url ? (
-                        <a href={t.ticket.url} target="_blank" rel="noreferrer">
-                          #{t.ticket.externalId}
+                      label: t('detail.fieldTicket', { provider: task.ticket.provider }),
+                      children: task.ticket.url ? (
+                        <a href={task.ticket.url} target="_blank" rel="noreferrer">
+                          #{task.ticket.externalId}
                         </a>
                       ) : (
-                        `#${t.ticket.externalId}`
+                        `#${task.ticket.externalId}`
                       ),
                     },
                   ]
                 : []),
               {
                 key: 'modules',
-                label: '关联模块',
-                children: (t.modules ?? []).length
-                  ? (t.modules ?? []).map((m) => (
+                label: t('detail.fieldModules'),
+                children: (task.modules ?? []).length
+                  ? (task.modules ?? []).map((m) => (
                       <Tag key={m.id} style={{ marginInlineEnd: 4 }}>
                         {m.name}
                       </Tag>
@@ -513,45 +523,45 @@ export default function TaskDetailPage() {
             }}
           >
             <div style={{ flex: 1, minWidth: 0 }}>
-              {t.description ? (
-                <Markdown text={t.description} />
+              {task.description ? (
+                <Markdown text={task.description} />
               ) : (
-                <Typography.Text type="secondary">暂无描述</Typography.Text>
+                <Typography.Text type="secondary">{t('detail.noDescription')}</Typography.Text>
               )}
             </div>
             {perms.canEditWorkItem && (
               <Button
                 size="small"
-                onClick={() => openEditorWindow(taskDescriptionEditorPath(t.id))}
+                onClick={() => openEditorWindow(taskDescriptionEditorPath(task.id))}
               >
-                编辑描述
+                {t('detail.editDescription')}
               </Button>
             )}
           </div>
-          {t.draft && (
+          {task.draft && (
             <Alert
               type="warning"
               showIcon
-              message="草稿任务"
-              description="草稿不占任务编号、未进入工作流；在迭代允许该类型的阶段「转正」后才开始执行。草稿可随意删除（整棵草稿子树一并删除）。"
+              message={t('detail.draftTitle')}
+              description={t('detail.draftDescription')}
             />
           )}
-          {!t.draft && cancelReq && (
+          {!task.draft && cancelReq && (
             <Alert
               type={cancelReq.status === 'pending' ? 'warning' : cancelReq.status === 'approved' ? 'error' : 'info'}
               showIcon
               message={
                 cancelReq.status === 'pending'
-                  ? '中止请求待审批'
+                  ? t('detail.cancelPending')
                   : cancelReq.status === 'approved'
-                    ? '任务已经审批中止'
-                    : '中止请求已被驳回'
+                    ? t('detail.cancelApprovedTitle')
+                    : t('detail.cancelRejectedTitle')
               }
               description={
                 <div>
-                  <div>理由：{cancelReq.reason}</div>
+                  <div>{t('detail.cancelReason', { reason: cancelReq.reason })}</div>
                   {cancelReq.status === 'rejected' && cancelReq.comment && (
-                    <div>驳回意见：{cancelReq.comment}</div>
+                    <div>{t('detail.cancelRejectComment', { comment: cancelReq.comment })}</div>
                   )}
                   {cancelReq.status === 'pending' && (
                     <Space style={{ marginTop: 8 }}>
@@ -561,10 +571,10 @@ export default function TaskDetailPage() {
                         loading={reviewCancelMut.isPending}
                         onClick={() => reviewCancelMut.mutate({ decision: 'approve' })}
                       >
-                        批准中止
+                        {t('detail.approveCancel')}
                       </Button>
                       <Button size="small" danger onClick={() => setRejectOpen(true)}>
-                        驳回
+                        {t('detail.reject')}
                       </Button>
                     </Space>
                   )}
@@ -576,36 +586,32 @@ export default function TaskDetailPage() {
       </Card>
 
       <Card
-        title={
-          prefs.taskNodeView === 'list'
-            ? '流程节点'
-            : '流程节点'
-        }
+        title={t('detail.nodesTitle')}
         extra={
           <Segmented
             size="small"
             disabled={prefsLoading}
             value={prefs.taskNodeView}
             onChange={(v) => update({ taskNodeView: v as DisplayMode })}
-            options={DISPLAY_MODE_OPTIONS}
+            options={displayModeOptions(t)}
           />
         }
       >
-        {t.draft ? (
+        {task.draft ? (
           <Typography.Text type="secondary">
-            草稿转正后显示流程节点。
+            {t('detail.nodesDraftHint')}
           </Typography.Text>
         ) : prefsLoading ? (
           <Skeleton active paragraph={{ rows: 2 }} />
         ) : nodes.length === 0 ? (
-          <Typography.Text type="secondary">未加载到任务流节点。</Typography.Text>
+          <Typography.Text type="secondary">{t('detail.nodesEmpty')}</Typography.Text>
         ) : prefs.taskNodeView === 'list' ? (
           <List
             size="small"
             bordered
             dataSource={nodes}
             renderItem={(n) => {
-              const meta = nodeStatusMeta[n.status] ?? { label: n.status, color: 'default' }
+              const meta = nodeStatusMeta[n.status]
               const active = ACTIONABLE_STATUSES.has(n.status)
               return (
                 <List.Item>
@@ -613,12 +619,12 @@ export default function TaskDetailPage() {
                     <span style={{ flex: '1 1 auto', minWidth: 0, fontSize: 13, fontWeight: active ? 600 : 400 }}>
                       {n.name}
                     </span>
-                    <Tag color={meta.color} style={{ marginInlineEnd: 0 }}>
-                      {meta.label}
+                    <Tag color={meta?.color ?? 'default'} style={{ marginInlineEnd: 0 }}>
+                      {metaLabel(t, nodeStatusMeta, n.status)}
                     </Tag>
                     <Space size={16} style={{ flex: '0 0 auto', fontSize: 12, color: '#999' }}>
-                      {n.enteredAt && <span>进入 {fmtTime(n.enteredAt)}</span>}
-                      {n.completedAt && <span>完成 {fmtTime(n.completedAt)}</span>}
+                      {n.enteredAt && <span>{t('detail.enteredAt', { time: fmtTime(n.enteredAt) })}</span>}
+                      {n.completedAt && <span>{t('detail.completedAt', { time: fmtTime(n.completedAt) })}</span>}
                     </Space>
                   </div>
                 </List.Item>
@@ -628,7 +634,7 @@ export default function TaskDetailPage() {
         ) : (
           <div style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>
             {nodes.map((n) => {
-              const meta = nodeStatusMeta[n.status] ?? { label: n.status, color: 'default' }
+              const meta = nodeStatusMeta[n.status]
               const active = ACTIONABLE_STATUSES.has(n.status)
               return (
                 <Card
@@ -641,12 +647,12 @@ export default function TaskDetailPage() {
                   }}
                 >
                   <div style={{ fontWeight: active ? 600 : 400, fontSize: 13 }}>{n.name}</div>
-                  <Tag color={meta.color} style={{ marginTop: 6 }}>
-                    {meta.label}
+                  <Tag color={meta?.color ?? 'default'} style={{ marginTop: 6 }}>
+                    {metaLabel(t, nodeStatusMeta, n.status)}
                   </Tag>
                   <div style={{ fontSize: 11, color: '#999', marginTop: 4 }}>
-                    {n.enteredAt && <div>进入 {fmtTime(n.enteredAt)}</div>}
-                    {n.completedAt && <div>完成 {fmtTime(n.completedAt)}</div>}
+                    {n.enteredAt && <div>{t('detail.enteredAt', { time: fmtTime(n.enteredAt) })}</div>}
+                    {n.completedAt && <div>{t('detail.completedAt', { time: fmtTime(n.completedAt) })}</div>}
                   </div>
                 </Card>
               )
@@ -655,24 +661,24 @@ export default function TaskDetailPage() {
         )}
       </Card>
 
-      <Card title="当前任务的操作">
-        {t.draft ? (
+      <Card title={t('detail.actionsTitle')}>
+        {task.draft ? (
           <Typography.Text type="secondary">
-            草稿转正后显示节点操作。
+            {t('detail.actionsDraftHint')}
           </Typography.Text>
         ) : actionable.length === 0 ? (
           <Typography.Text type="secondary">
-            {terminal ? '任务已终结，无可操作节点。' : '当前无可推进节点。'}
+            {terminal ? t('detail.noActionsTerminal') : t('detail.noActionsAvailable')}
           </Typography.Text>
         ) : (
           <Space direction="vertical" size={14} style={{ width: '100%' }}>
             {!perms.canEditWorkItem && !perms.canApprove && (
               <Typography.Text type="secondary">
-                你对该任务只有查看权限；如需推进或提交材料请联系迭代 PM。
+                {t('detail.readOnlyHint')}
               </Typography.Text>
             )}
             {actionable.map((n) => {
-              const meta = nodeStatusMeta[n.status] ?? { label: n.status, color: 'default' }
+              const meta = nodeStatusMeta[n.status]
               return (
                 <div
                   key={n.id}
@@ -680,10 +686,10 @@ export default function TaskDetailPage() {
                 >
                   <Space wrap>
                     <Typography.Text strong>{n.name}</Typography.Text>
-                    <Tag color={meta.color}>{meta.label}</Tag>
+                    <Tag color={meta?.color ?? 'default'}>{metaLabel(t, nodeStatusMeta, n.status)}</Tag>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {n.enteredAt ? `进入 ${fmtTime(n.enteredAt)}` : ''}
-                      {n.completedAt ? ` · 完成 ${fmtTime(n.completedAt)}` : ''}
+                      {n.enteredAt ? t('detail.enteredAt', { time: fmtTime(n.enteredAt) }) : ''}
+                      {n.completedAt ? t('detail.completedAtInline', { time: fmtTime(n.completedAt) }) : ''}
                     </Typography.Text>
                   </Space>
                   <BlockerList blockers={blockersOf(n.id)} />
@@ -695,7 +701,7 @@ export default function TaskDetailPage() {
                         loading={startMut.isPending}
                         onClick={() => startMut.mutate(n.id)}
                       >
-                        开始节点
+                        {t('detail.startNode')}
                       </Button>
                     )}
                     {(n.status === 'in_progress' || n.status === 'rejected') && perms.canEditWorkItem && (
@@ -705,13 +711,13 @@ export default function TaskDetailPage() {
                           size="small"
                           onClick={() => setMaterial({ nodeId: n.id, mode: 'submit' })}
                         >
-                          录入并提交成果物
+                          {t('detail.submitArtifacts')}
                         </Button>
                         <Button
                           size="small"
                           onClick={() => setMaterial({ nodeId: n.id, mode: 'attach' })}
                         >
-                          补挂材料
+                          {t('detail.attachArtifacts')}
                         </Button>
                       </Space>
                     )}
@@ -726,15 +732,15 @@ export default function TaskDetailPage() {
                               size="small"
                               onClick={() => setMaterial({ nodeId: n.id, mode: 'attach' })}
                             >
-                              补挂材料
+                              {t('detail.attachArtifacts')}
                             </Button>
                             <Popconfirm
-                              title="生成 AI 预评审？"
-                              description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为材料挂到本节点。"
+                              title={t('detail.aiPreReviewConfirmTitle')}
+                              description={t('detail.aiPreReviewConfirmDescription')}
                               onConfirm={() => runPreReview(n.id, n.name)}
                             >
                               <Button size="small" loading={aiBusyNode === n.id}>
-                                AI 预评审
+                                {t('detail.aiPreReview')}
                               </Button>
                             </Popconfirm>
                           </Space>
@@ -749,11 +755,11 @@ export default function TaskDetailPage() {
         )}
       </Card>
 
-      {!t.draft && (
-        <Card title="成果物列表">
+      {!task.draft && (
+        <Card title={t('detail.artifactsTitle')}>
           <ArtifactBrowser
             artifacts={roundArtifacts}
-            nodes={t.workflow?.nodes}
+            nodes={task.workflow?.nodes}
             memberNames={memberNames}
             approvals={approvals}
             documentContext={{ scope: 'task', workItemId: id }}
@@ -763,10 +769,10 @@ export default function TaskDetailPage() {
         </Card>
       )}
 
-      {!t.draft && (
-        <Card title="台账列表">
+      {!task.draft && (
+        <Card title={t('detail.ledgerTitle')}>
           <LedgerArtifactsList
-            artifacts={t.workflow?.artifacts}
+            artifacts={task.workflow?.artifacts}
             nodes={nodes}
             memberNames={memberNames}
             canEdit={canEditLedgerArtifact}
@@ -776,10 +782,10 @@ export default function TaskDetailPage() {
         </Card>
       )}
 
-      {!t.draft && (
+      {!task.draft && (
         <TaskNodeFilesCard
           workItemId={id}
-          files={t.workflow?.files}
+          files={task.workflow?.files}
           nodes={nodes}
           uploadNodeId={actionable[0]?.id}
           canUpload={perms.canEditWorkItem}
@@ -789,16 +795,18 @@ export default function TaskDetailPage() {
       )}
 
       <MembersCard
-        title={`任务成员（${(t.members ?? []).length + (t.assigneeId ? 1 : 0)}）`}
+        title={t('detail.membersTitle', {
+          count: (task.members ?? []).length + (task.assigneeId ? 1 : 0),
+        })}
         endpoint={`/tasks/${id}/members`}
-        members={t.members ?? []}
+        members={task.members ?? []}
         candidateMembers={iterationMembersQuery.data?.items ?? []}
         roleOptions={TASK_MEMBER_ROLE_OPTIONS}
         canManage={canManageTaskMembers}
         onChanged={invalidate}
         assignee={
-          t.assigneeId
-            ? { userId: t.assigneeId, label: memberNameOf(memberNames, t.assigneeId) }
+          task.assigneeId
+            ? { userId: task.assigneeId, label: memberNameOf(memberNames, task.assigneeId) }
             : undefined
         }
       />
@@ -806,8 +814,8 @@ export default function TaskDetailPage() {
       <Card
         title={
           prefs.taskSubtaskView === 'list'
-            ? '子任务列表'
-            : '子任务卡片'
+            ? t('detail.subtasksListTitle')
+            : t('detail.subtasksCardTitle')
         }
         extra={
           <Space>
@@ -816,11 +824,11 @@ export default function TaskDetailPage() {
               disabled={prefsLoading}
               value={prefs.taskSubtaskView}
               onChange={(v) => update({ taskSubtaskView: v as DisplayMode })}
-              options={DISPLAY_MODE_OPTIONS}
+              options={displayModeOptions(t)}
             />
-            {t.kind !== 'bug' && perms.canEditWorkItem && (
+            {task.kind !== 'bug' && perms.canEditWorkItem && (
               <Button size="small" type="primary" onClick={() => setDecomposeOpen(true)}>
-                拆解子任务
+                {t('detail.decompose')}
               </Button>
             )}
           </Space>
@@ -831,11 +839,11 @@ export default function TaskDetailPage() {
         ) : prefs.taskSubtaskView === 'list' ? (
           <TaskTree
             key={taskQuery.dataUpdatedAt}
-            roots={t.children ?? []}
+            roots={task.children ?? []}
             memberNames={memberNames}
           />
-        ) : (t.children ?? []).length === 0 ? (
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无子任务" />
+        ) : (task.children ?? []).length === 0 ? (
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('detail.noSubtasks')} />
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div
@@ -845,7 +853,7 @@ export default function TaskDetailPage() {
                 gap: 12,
               }}
             >
-              {(t.children ?? []).map((c) => (
+              {(task.children ?? []).map((c) => (
                 <Card
                   key={c.id}
                   size="small"
@@ -855,34 +863,34 @@ export default function TaskDetailPage() {
                 >
                   <Space size={6} wrap style={{ marginBottom: 4 }}>
                     <Typography.Text strong style={{ fontSize: 12 }}>
-                      {c.draft ? '草稿' : c.number}
+                      {c.draft ? t('common:status.task.draft') : c.number}
                     </Typography.Text>
                     <Tag color={taskStatusMeta[c.status]?.color} style={{ marginInlineEnd: 0 }}>
-                      {taskStatusMeta[c.status]?.label ?? c.status}
+                      {metaLabel(t, taskStatusMeta, c.status)}
                     </Tag>
                     <Tag color={taskKindMeta[c.kind]?.color} style={{ marginInlineEnd: 0 }}>
-                      {taskKindMeta[c.kind]?.label ?? c.kind}
+                      {metaLabel(t, taskKindMeta, c.kind)}
                     </Tag>
                     <Tag color={priorityMeta[c.priority]?.color} style={{ marginInlineEnd: 0 }}>
-                      {priorityMeta[c.priority]?.label ?? c.priority}
+                      {metaLabel(t, priorityMeta, c.priority)}
                     </Tag>
                   </Space>
                   <div style={{ fontSize: 13 }}>{c.title}</div>
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {c.assigneeId ? memberNameOf(memberNames, c.assigneeId) : '未指派'}
+                    {c.assigneeId ? memberNameOf(memberNames, c.assigneeId) : t('detail.unassigned')}
                   </Typography.Text>
                 </Card>
               ))}
             </div>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              卡片视图只展示直接子任务；多级子任务请切换列表视图逐级展开。
+              {t('detail.subtasksCardHint')}
             </Typography.Text>
           </div>
         )}
       </Card>
 
       {historyNodeIds.length > 0 && (
-        <Card title="历史轮次">
+        <Card title={t('detail.historyTitle')}>
           <Space direction="vertical" size={16} style={{ width: '100%' }}>
             {historyNodeIds.map((nodeId) => (
               <div key={nodeId}>
@@ -892,8 +900,8 @@ export default function TaskDetailPage() {
                 <div style={{ marginTop: 8 }}>
                   <ArtifactHistoryRounds
                     nodeId={nodeId}
-                    artifactHistory={t.workflow?.artifactHistory}
-                    approvalHistory={t.workflow?.approvalHistory}
+                    artifactHistory={task.workflow?.artifactHistory}
+                    approvalHistory={task.workflow?.approvalHistory}
                     memberNames={memberNames}
                     onView={setViewing}
                     onCopy={nodeStatusOf(nodeId) === 'rejected' ? copyArtifact : undefined}
@@ -909,9 +917,9 @@ export default function TaskDetailPage() {
       {/* AI 预评审报告预览：已同时作为 pre_review 材料挂到节点，这里只做事后回看 */}
       <Modal
         open={aiPreview !== null}
-        title={`AI 预评审报告 · ${aiPreview?.nodeName ?? ''}`}
+        title={t('detail.aiReportTitle', { node: aiPreview?.nodeName ?? '' })}
         onCancel={() => setAiPreview(null)}
-        footer={<Button onClick={() => setAiPreview(null)}>关闭</Button>}
+        footer={<Button onClick={() => setAiPreview(null)}>{t('common:action.close')}</Button>}
         width={760}
       >
         <div style={{ border: '1px solid #f0f0f0', borderRadius: 6, padding: '10px 14px' }}>
@@ -922,8 +930,8 @@ export default function TaskDetailPage() {
       <Modal
         title={
           material?.mode === 'attach'
-            ? `补挂材料 · ${materialNode?.name ?? ''}`
-            : `录入并提交成果物 · ${materialNode?.name ?? ''}`
+            ? t('detail.attachModalTitle', { node: materialNode?.name ?? '' })
+            : t('detail.submitModalTitle', { node: materialNode?.name ?? '' })
         }
         open={materialNode !== undefined}
         onCancel={() => setMaterial(null)}
@@ -938,7 +946,7 @@ export default function TaskDetailPage() {
             nodeId={material.nodeId}
             nodeTitle={materialNode.name}
             mode={material.mode}
-            artifacts={t.workflow?.artifacts}
+            artifacts={task.workflow?.artifacts}
             memberNames={memberNames}
             onDone={closeMaterial}
           />
@@ -946,7 +954,7 @@ export default function TaskDetailPage() {
       </Modal>
 
       <Modal
-        title={`修改材料 · ${materialNode?.name ?? ''}`}
+        title={t('detail.editModalTitle', { node: materialNode?.name ?? '' })}
         open={editingArtifact !== null}
         onCancel={() => setEditingArtifact(null)}
         footer={null}
@@ -961,7 +969,7 @@ export default function TaskDetailPage() {
             nodeTitle={nodeName(editingArtifact.nodeId)}
             mode="edit"
             editing={editingArtifact}
-            artifacts={t.workflow?.artifacts}
+            artifacts={task.workflow?.artifacts}
             memberNames={memberNames}
             onDone={() => {
               setEditingArtifact(null)
@@ -972,7 +980,7 @@ export default function TaskDetailPage() {
       </Modal>
 
       <Modal
-        title="拆解子任务"
+        title={t('detail.decompose')}
         open={decomposeOpen}
         width={640}
         onCancel={() => setDecomposeOpen(false)}
@@ -993,11 +1001,11 @@ export default function TaskDetailPage() {
                   <Card
                     key={field.key}
                     size="small"
-                    title={`子任务 ${field.name + 1}`}
+                    title={t('detail.subtaskTitle', { index: field.name + 1 })}
                     extra={
                       fields.length > 1 ? (
                         <Button size="small" type="text" danger onClick={() => remove(field.name)}>
-                          移除
+                          {t('common:action.remove')}
                         </Button>
                       ) : undefined
                     }
@@ -1005,44 +1013,44 @@ export default function TaskDetailPage() {
                   >
                     <Form.Item
                       name={[field.name, 'title']}
-                      label="标题"
-                      rules={[{ required: true, message: '请输入标题' }]}
+                      label={t('detail.fieldTitle')}
+                      rules={[{ required: true, message: t('detail.titleRequired') }]}
                     >
                       <Input />
                     </Form.Item>
-                    <Form.Item name={[field.name, 'description']} label="描述（可选）">
+                    <Form.Item name={[field.name, 'description']} label={t('detail.descriptionOptional')}>
                       <LocalDocumentField
-                        title="子任务描述"
-                        context={`拆解子任务 · 子任务 ${field.name + 1}`}
-                        placeholder="暂无描述"
+                        title={t('detail.subtaskDescriptionTitle')}
+                        context={t('detail.subtaskDescriptionContext', { index: field.name + 1 })}
+                        placeholder={t('detail.noDescription')}
                       />
                     </Form.Item>
                     <Space size={12}>
-                      <Form.Item name={[field.name, 'kind']} label="类型" initialValue="dev">
+                      <Form.Item name={[field.name, 'kind']} label={t('detail.fieldKind')} initialValue="dev">
                         <Select
                           style={{ width: 120 }}
                           options={TASK_KINDS.filter((k) => k !== 'bug').map((k) => ({
                             value: k,
-                            label: taskKindMeta[k]?.label ?? k,
+                            label: metaLabel(t, taskKindMeta, k),
                           }))}
                         />
                       </Form.Item>
-                      <Form.Item name={[field.name, 'priority']} label="优先级" initialValue="normal">
+                      <Form.Item name={[field.name, 'priority']} label={t('detail.fieldPriority')} initialValue="normal">
                         <Select
                           style={{ width: 120 }}
                           options={PRIORITIES.map((p) => ({
                             value: p,
-                            label: priorityMeta[p]?.label ?? p,
+                            label: metaLabel(t, priorityMeta, p),
                           }))}
                         />
                       </Form.Item>
-                      <Form.Item name={[field.name, 'assigneeId']} label="负责人（可选）">
+                      <Form.Item name={[field.name, 'assigneeId']} label={t('detail.assigneeOptional')}>
                         <Select
                           style={{ width: 160 }}
                           allowClear
                           showSearch
                           optionFilterProp="label"
-                          placeholder="待认领"
+                          placeholder={t('detail.unclaimed')}
                           options={memberOptions}
                         />
                       </Form.Item>
@@ -1050,7 +1058,7 @@ export default function TaskDetailPage() {
                   </Card>
                 ))}
                 <Button type="dashed" onClick={() => add({})} block>
-                  + 添加子任务
+                  {t('detail.addSubtask')}
                 </Button>
               </>
             )}
@@ -1059,7 +1067,7 @@ export default function TaskDetailPage() {
       </Modal>
 
       <Modal
-        title="发起中止请求"
+        title={t('detail.cancelRequestTitle')}
         open={cancelOpen}
         onCancel={() => setCancelOpen(false)}
         confirmLoading={requestCancelMut.isPending}
@@ -1067,8 +1075,7 @@ export default function TaskDetailPage() {
         destroyOnHidden
       >
         <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>
-          正式任务不可删除；中止是唯一的终止出口。请求提交后由产品 owner / pm 审批，
-          批准后任务转为「已取消」，历史与留痕完整保留。
+          {t('detail.cancelRequestHint')}
         </Typography.Paragraph>
         <Form
           form={cancelForm}
@@ -1077,8 +1084,8 @@ export default function TaskDetailPage() {
         >
           <Form.Item
             name="reason"
-            label="中止理由"
-            rules={[{ required: true, message: '请填写中止理由（审批与审计留痕依据）' }]}
+            label={t('detail.cancelReasonLabel')}
+            rules={[{ required: true, message: t('detail.cancelReasonRequired') }]}
           >
             <Input.TextArea rows={3} />
           </Form.Item>
@@ -1086,7 +1093,7 @@ export default function TaskDetailPage() {
       </Modal>
 
       <Modal
-        title="驳回中止请求"
+        title={t('detail.rejectCancelTitle')}
         open={rejectOpen}
         onCancel={() => setRejectOpen(false)}
         confirmLoading={reviewCancelMut.isPending}
@@ -1101,8 +1108,8 @@ export default function TaskDetailPage() {
         >
           <Form.Item
             name="comment"
-            label="驳回理由"
-            rules={[{ required: true, message: '驳回必须填写理由' }]}
+            label={t('detail.rejectReasonLabel')}
+            rules={[{ required: true, message: t('detail.rejectReasonRequired') }]}
           >
             <Input.TextArea rows={3} />
           </Form.Item>
@@ -1110,7 +1117,7 @@ export default function TaskDetailPage() {
       </Modal>
 
       <Modal
-        title="编辑任务"
+        title={t('detail.editTitle')}
         open={editOpen}
         onCancel={() => setEditOpen(false)}
         confirmLoading={updateMut.isPending}
@@ -1129,47 +1136,51 @@ export default function TaskDetailPage() {
           }) => updateMut.mutate(v)}
           style={{ marginTop: 16 }}
         >
-          <Form.Item name="title" label="标题" rules={[{ required: true, message: '请输入标题' }]}>
+          <Form.Item
+            name="title"
+            label={t('detail.fieldTitle')}
+            rules={[{ required: true, message: t('detail.titleRequired') }]}
+          >
             <Input />
           </Form.Item>
-          <Form.Item label="描述">
+          <Form.Item label={t('detail.fieldDescription')}>
             <Space direction="vertical" size={8} style={{ width: '100%' }}>
-              <DocumentPreview value={t.description} placeholder="暂无描述" />
+              <DocumentPreview value={task.description} placeholder={t('detail.noDescription')} />
               <Button
                 size="small"
-                onClick={() => openEditorWindow(taskDescriptionEditorPath(t.id))}
+                onClick={() => openEditorWindow(taskDescriptionEditorPath(task.id))}
               >
-                在独立窗口编辑
+                {t('detail.editInWindow')}
               </Button>
             </Space>
           </Form.Item>
-          <Form.Item name="priority" label="优先级">
+          <Form.Item name="priority" label={t('detail.fieldPriority')}>
             <Select
               style={{ width: 160 }}
-              options={PRIORITIES.map((p) => ({ value: p, label: priorityMeta[p]?.label ?? p }))}
+              options={PRIORITIES.map((p) => ({ value: p, label: metaLabel(t, priorityMeta, p) }))}
             />
           </Form.Item>
-          <Form.Item name="assigneeId" label="负责人">
+          <Form.Item name="assigneeId" label={t('detail.fieldAssignee')}>
             <Select
               style={{ width: 220 }}
               allowClear
               showSearch
               optionFilterProp="label"
-              placeholder="待认领"
+              placeholder={t('detail.unclaimed')}
               options={memberOptions}
             />
           </Form.Item>
-          <Form.Item name="moduleIds" label="关联模块">
+          <Form.Item name="moduleIds" label={t('detail.fieldModules')}>
             <TreeSelect
               multiple
               allowClear
               treeDefaultExpandAll
-              placeholder="不关联模块"
+              placeholder={t('detail.noModules')}
               style={{ width: '100%' }}
               treeData={moduleTreeData(modulesQuery.data?.items ?? [])}
             />
           </Form.Item>
-          <Form.Item name="range" label="计划开始与结束日期（可选）">
+          <Form.Item name="range" label={t('detail.rangeLabel')}>
             <DatePicker.RangePicker style={{ width: '100%' }} />
           </Form.Item>
         </Form>

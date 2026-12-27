@@ -17,20 +17,14 @@ import {
   Typography,
 } from 'antd'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../../shared/api'
 import { fmtTime } from '../../shared/status'
 import type { ArtifactKindView, ListEnvelope, WhoamiView } from '../../shared/types'
 import { ApiErrorBanner } from '../../shared/ui'
 
 /** 材料类型允许声明的来源（redmine 仅用于流程记录，不承载材料）。 */
-const MATERIAL_PROVIDERS = [
-  { value: 'outline', label: 'outline（知识库）' },
-  { value: 'inline', label: 'inline（平台内 Markdown）' },
-  { value: 'git', label: 'git（代码库）' },
-  { value: 'svn', label: 'svn（代码库）' },
-  { value: 'file', label: 'file（附件）' },
-  { value: 'url', label: 'url（外链）' },
-]
+const MATERIAL_PROVIDER_VALUES = ['outline', 'inline', 'git', 'svn', 'file', 'url']
 
 interface KindForm {
   key: string
@@ -42,6 +36,7 @@ interface KindForm {
 }
 
 export default function ArtifactKindList() {
+  const { t } = useTranslation('config')
   const queryClient = useQueryClient()
   const { message } = App.useApp()
   const [form] = Form.useForm<KindForm>()
@@ -75,7 +70,7 @@ export default function ArtifactKindList() {
         multi: v.multi,
       }),
     onSuccess: () => {
-      message.success('材料类型已创建')
+      message.success(t('kinds.created'))
       setOpen(false)
       invalidate()
     },
@@ -86,7 +81,7 @@ export default function ArtifactKindList() {
     mutationFn: (v: { key: string; body: Record<string, unknown> }) =>
       apiPatch<ArtifactKindView>(`/artifact-kinds/${v.key}`, v.body),
     onSuccess: () => {
-      message.success('材料类型已更新')
+      message.success(t('kinds.updated'))
       setOpen(false)
       invalidate()
     },
@@ -96,7 +91,7 @@ export default function ArtifactKindList() {
   const deleteMut = useMutation({
     mutationFn: (key: string) => apiDelete(`/artifact-kinds/${key}`),
     onSuccess: () => {
-      message.success('材料类型已删除')
+      message.success(t('kinds.deleted'))
       invalidate()
     },
     onError: (err: Error) => message.error(err.message),
@@ -106,7 +101,7 @@ export default function ArtifactKindList() {
     mutationFn: (v: { key: string; archived: boolean }) =>
       apiPatch<ArtifactKindView>(`/artifact-kinds/${v.key}`, { archived: v.archived }),
     onSuccess: (_data, v) => {
-      message.success(v.archived ? '已归档（新建材料时不再出现）' : '已恢复')
+      message.success(v.archived ? t('kinds.archivedMsg') : t('kinds.restoredMsg'))
       invalidate()
     },
     onError: (err: Error) => message.error(err.message),
@@ -151,21 +146,24 @@ export default function ArtifactKindList() {
     updateMut.mutate({ key: editing.key, body })
   }
 
+  const providerOptions = MATERIAL_PROVIDER_VALUES.map((value) => ({
+    value,
+    label: t(`provider.${value}`),
+  }))
+
   return (
     <div>
       <Typography.Title level={4} style={{ marginTop: 0 }}>
-        材料类型
+        {t('kinds.title')}
       </Typography.Title>
       <Space direction="vertical" size={12} style={{ width: '100%' }}>
-        <Typography.Text type="secondary">
-          内置类型不可删除；被引用的类型需先解除引用才能删除或归档。
-        </Typography.Text>
+        <Typography.Text type="secondary">{t('kinds.intro')}</Typography.Text>
         {query.isError && <ApiErrorBanner error={query.error as Error} />}
         <Space>
           <Button type="primary" onClick={openCreate}>
-            新建材料类型
+            {t('kinds.create')}
           </Button>
-          <Button onClick={invalidate}>刷新</Button>
+          <Button onClick={invalidate}>{t('common:action.refresh')}</Button>
         </Space>
         <Table<ArtifactKindView>
           rowKey="key"
@@ -176,14 +174,14 @@ export default function ArtifactKindList() {
           pagination={false}
           columns={[
             {
-              title: 'Key',
+              title: t('kinds.col.key'),
               dataIndex: 'key',
               width: 180,
               render: (key: string) => <Typography.Text code>{key}</Typography.Text>,
             },
-            { title: '名称', dataIndex: 'label', width: 140 },
+            { title: t('kinds.col.label'), dataIndex: 'label', width: 140 },
             {
-              title: '允许来源',
+              title: t('kinds.col.providers'),
               dataIndex: 'providers',
               render: (ps: string[]) => (
                 <Space size={4} wrap>
@@ -194,54 +192,66 @@ export default function ArtifactKindList() {
               ),
             },
             {
-              title: '基数',
+              title: t('kinds.col.multiplicity'),
               dataIndex: 'multi',
               width: 110,
               render: (multi: boolean) =>
-                multi ? <Tag color="purple">台账（多份）</Tag> : <Tag>单份</Tag>,
+                multi ? (
+                  <Tag color="purple">{t('kinds.ledger')}</Tag>
+                ) : (
+                  <Tag>{t('kinds.single')}</Tag>
+                ),
             },
             {
-              title: '状态',
+              title: t('kinds.col.status'),
               width: 150,
               render: (_: unknown, row) => (
                 <Space size={4} wrap>
-                  {row.builtin ? <Tag color="blue">内置</Tag> : <Tag>自定义</Tag>}
-                  {row.archived ? <Tag color="default">已归档</Tag> : <Tag color="green">启用</Tag>}
+                  {row.builtin ? (
+                    <Tag color="blue">{t('kinds.builtin')}</Tag>
+                  ) : (
+                    <Tag>{t('kinds.custom')}</Tag>
+                  )}
+                  {row.archived ? (
+                    <Tag color="default">{t('kinds.archived')}</Tag>
+                  ) : (
+                    <Tag color="green">{t('kinds.active')}</Tag>
+                  )}
                 </Space>
               ),
             },
             {
-              title: '更新时间',
+              title: t('kinds.col.updatedAt'),
               dataIndex: 'updatedAt',
               width: 150,
               render: (v?: string) => (v ? fmtTime(v) : '—'),
             },
             {
-              title: '操作',
+              title: t('kinds.col.ops'),
               width: 220,
               render: (_: unknown, row) => (
                 <Space size={4} wrap>
                   <Button size="small" type="link" onClick={() => openEdit(row)}>
-                    编辑
+                    {t('common:action.edit')}
                   </Button>
                   <Button
                     size="small"
                     type="link"
                     onClick={() => toggleArchivedMut.mutate({ key: row.key, archived: !row.archived })}
                   >
-                    {row.archived ? '恢复' : '归档'}
+                    {row.archived ? t('kinds.restore') : t('kinds.archive')}
                   </Button>
                   {canDelete && (
                     <Popconfirm
-                      title={`删除材料类型 ${row.key}？`}
-                      description="只有从未被模板/材料引用过的自定义类型才能删除；被引用时会提示占用情况。"
-                      okText="删除"
+                      title={t('kinds.deleteConfirm', { key: row.key })}
+                      description={t('kinds.deleteConfirmDesc')}
+                      okText={t('common:action.delete')}
                       okButtonProps={{ danger: true }}
                       onConfirm={() => deleteMut.mutate(row.key)}
                       disabled={row.builtin}
                     >
                       <Button size="small" type="link" danger disabled={row.builtin}>
-                        删除
+                        {t('common:action.delete')}
                       </Button>
                     </Popconfirm>
                   )}
@@ -254,60 +264,60 @@ export default function ArtifactKindList() {
 
       <Modal
         open={open}
-        title={creating ? '新建材料类型' : `编辑材料类型 · ${editing?.key ?? ''}`}
+        title={creating ? t('kinds.create') : t('kinds.editTitle', { key: editing?.key ?? '' })}
         onCancel={() => setOpen(false)}
         onOk={submit}
         confirmLoading={createMut.isPending || updateMut.isPending}
-        okText={creating ? '创建' : '保存'}
+        okText={creating ? t('kinds.createAction') : t('common:action.save')}
         destroyOnHidden
       >
         <Form form={form} layout="vertical">
           <Form.Item
             name="key"
-            label="Key（不可变）"
+            label={t('kinds.form.key')}
             rules={[
-              { required: true, message: '请填写 key' },
+              { required: true, message: t('kinds.form.keyRequired') },
               {
                 pattern: /^[a-z][a-z0-9_]{1,49}$/,
-                message: '小写字母开头的 snake_case（2–50 位，仅 a-z0-9_）',
+                message: t('kinds.form.keyPattern'),
               },
             ]}
           >
-            <Input disabled={!creating} placeholder="如 customer_note" />
+            <Input disabled={!creating} placeholder={t('kinds.form.keyPlaceholder')} />
           </Form.Item>
           <Form.Item
             name="label"
-            label="显示名称"
-            rules={[{ required: true, message: '请填写显示名称' }, { max: 40 }]}
+            label={t('kinds.form.label')}
+            rules={[{ required: true, message: t('kinds.form.labelRequired') }, { max: 40 }]}
           >
-            <Input placeholder="如 客户会议记录" />
+            <Input placeholder={t('kinds.form.labelPlaceholder')} />
           </Form.Item>
-          <Form.Item name="description" label="说明（可选）">
-            <Input.TextArea rows={2} placeholder="这类材料用于什么场景、期望包含哪些内容" />
+          <Form.Item name="description" label={t('kinds.form.description')}>
+            <Input.TextArea rows={2} placeholder={t('kinds.form.descriptionPlaceholder')} />
           </Form.Item>
           <Form.Item
             name="providers"
-            label="允许来源"
-            rules={[{ required: true, message: '至少选择一个来源' }]}
-            extra={editing?.builtin ? '内置类型的允许来源不可修改' : undefined}
+            label={t('kinds.form.providers')}
+            rules={[{ required: true, message: t('kinds.form.providersRequired') }]}
+            extra={editing?.builtin ? t('kinds.form.providersLocked') : undefined}
           >
             <Select
               mode="multiple"
-              options={MATERIAL_PROVIDERS}
+              options={providerOptions}
               disabled={editing?.builtin}
-              placeholder="选择允许的来源"
+              placeholder={t('kinds.form.providersPlaceholder')}
             />
           </Form.Item>
           <Form.Item
             name="multi"
-            label="台账型（同节点可多份）"
+            label={t('kinds.form.multi')}
             valuePropName="checked"
-            extra="创建后不可修改：每份材料按顺序追加，不覆盖上一份，也不作废审批。"
+            extra={t('kinds.form.multiExtra')}
           >
             <Switch disabled={!creating} />
           </Form.Item>
           {!creating && (
-            <Form.Item name="archived" label="归档（不再出现在新建下拉框）" valuePropName="checked">
+            <Form.Item name="archived" label={t('kinds.form.archived')} valuePropName="checked">
               <Switch />
             </Form.Item>
           )}

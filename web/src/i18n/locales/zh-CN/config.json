@@ -1,0 +1,347 @@
+{
+  "action": {
+    "saveConfig": "保存配置"
+  },
+  "lastUpdated": "最近更新：{{time}}",
+  "configured": "已配置",
+  "notConfigured": "未配置",
+  "provider": {
+    "outline": "outline（知识库）",
+    "inline": "inline（平台内 Markdown）",
+    "git": "git（代码库）",
+    "svn": "svn（代码库）",
+    "file": "file（附件）",
+    "url": "url（外链）",
+    "redmine": "redmine（流程记录）"
+  },
+  "url": {
+    "required": "请填写连接地址",
+    "protocol": "必须是 http/https 地址",
+    "creds": "不得内嵌凭据",
+    "invalid": "不是合法 URL"
+  },
+  "workflows": {
+    "title": "工作流模板",
+    "allScopes": "全部作用域",
+    "importYaml": "导入 YAML",
+    "create": "新建模板",
+    "saved": "模板已保存",
+    "archived": "模板已归档",
+    "loadFailed": "模板加载失败",
+    "export": "导出",
+    "archiveConfirm": "归档后不可再用于新建实例，确认？",
+    "archive": "归档",
+    "downloadYaml": "下载 YAML",
+    "scope": {
+      "task": "任务（task）",
+      "iteration": "迭代（iteration）"
+    },
+    "status": {
+      "active": "启用",
+      "archived": "已归档"
+    },
+    "modeTitle": {
+      "create": "新建工作流模板",
+      "edit": "编辑工作流模板",
+      "import": "导入工作流模板",
+      "export": "导出工作流模板"
+    },
+    "hint": {
+      "import": "粘贴导出的 YAML 导入工作流。",
+      "edit": "保存即生成新版本，已运行实例不受影响。",
+      "create": "节点类型：normal / auto / terminal；门禁字段：gate.approvals、gate.roles、gate.artifacts。"
+    },
+    "template": {
+      "comment": "工作流模板示例：单终态任务流程。保存时服务端会做 DAG 与门禁校验。",
+      "name": "自定义任务流程",
+      "startName": "开始",
+      "doneName": "完成"
+    },
+    "col": {
+      "id": "模板 ID",
+      "name": "名称",
+      "scope": "作用域",
+      "version": "版本",
+      "status": "状态",
+      "ops": "操作"
+    }
+  },
+  "kinds": {
+    "title": "材料类型",
+    "intro": "内置类型不可删除；被引用的类型需先解除引用才能删除或归档。",
+    "create": "新建材料类型",
+    "createAction": "创建",
+    "editTitle": "编辑材料类型 · {{key}}",
+    "deleteConfirm": "删除材料类型 {{key}}？",
+    "deleteConfirmDesc": "只有从未被模板/材料引用过的自定义类型才能删除；被引用时会提示占用情况。",
+    "created": "材料类型已创建",
+    "updated": "材料类型已更新",
+    "deleted": "材料类型已删除",
+    "archivedMsg": "已归档（新建材料时不再出现）",
+    "restoredMsg": "已恢复",
+    "ledger": "台账（多份）",
+    "single": "单份",
+    "builtin": "内置",
+    "custom": "自定义",
+    "archived": "已归档",
+    "active": "启用",
+    "restore": "恢复",
+    "archive": "归档",
+    "col": {
+      "key": "Key",
+      "label": "名称",
+      "providers": "允许来源",
+      "multiplicity": "基数",
+      "status": "状态",
+      "updatedAt": "更新时间",
+      "ops": "操作"
+    },
+    "form": {
+      "key": "Key（不可变）",
+      "keyRequired": "请填写 key",
+      "keyPattern": "小写字母开头的 snake_case（2–50 位，仅 a-z0-9_）",
+      "keyPlaceholder": "如 customer_note",
+      "label": "显示名称",
+      "labelRequired": "请填写显示名称",
+      "labelPlaceholder": "如 客户会议记录",
+      "description": "说明（可选）",
+      "descriptionPlaceholder": "这类材料用于什么场景、期望包含哪些内容",
+      "providers": "允许来源",
+      "providersRequired": "至少选择一个来源",
+      "providersLocked": "内置类型的允许来源不可修改",
+      "providersPlaceholder": "选择允许的来源",
+      "multi": "台账型（同节点可多份）",
+      "multiExtra": "创建后不可修改：每份材料按顺序追加，不覆盖上一份，也不作废审批。",
+      "archived": "归档（不再出现在新建下拉框）"
+    }
+  },
+  "system": {
+    "intro": "以下为平台级基础设施配置（邮件、认证、大模型、事件订阅），仅管理员可维护，修改后对全平台生效。",
+    "tab": {
+      "smtp": "邮箱配置",
+      "ldap": "LDAP 认证",
+      "llm": "大模型配置",
+      "webhooks": "Webhook 订阅"
+    }
+  },
+  "smtp": {
+    "title": "邮箱配置（SMTP 发件）",
+    "subtitle": "密码加密落库（CHALKLINE_SECRET_KEY），永不回显；通知按事件发给相关成员（成员设置里的邮箱）",
+    "saved": "邮箱配置已保存（下一轮投递即生效）",
+    "clearedPassword": "已清除保存的密码（回退环境变量 CHALKLINE_SMTP_PASSWORD）",
+    "testSent": "测试邮件已发送到当前登录账号的邮箱，请查收",
+    "clearPasswordConfirm": "确认清除已保存的密码？",
+    "clearPasswordDesc": "清除后回退环境变量 CHALKLINE_SMTP_PASSWORD",
+    "clearPassword": "清除已存密码",
+    "testConfirm": "发送测试邮件？",
+    "testConfirmDesc": "将用当前生效配置向当前登录账号的邮箱发送一封测试邮件",
+    "sendTest": "发送测试邮件",
+    "tlsMode": {
+      "none": "none（明文）",
+      "starttls": "STARTTLS（587 常用）",
+      "tls": "TLS（隐式，465 常用）"
+    },
+    "authMethod": {
+      "auto": "auto（按服务器声明自动选择）",
+      "plain": "PLAIN（简单密码）",
+      "login": "LOGIN（简单密码）",
+      "cramMd5": "CRAM-MD5（质询响应）"
+    },
+    "form": {
+      "enabled": "启用邮件通知",
+      "consoleUrl": "控制台地址（邮件链接）",
+      "consoleUrlEnv": "留空沿用环境变量默认值：{{value}}；邮件里的任务 / 迭代 / 节点会链接到该地址",
+      "consoleUrlExtra": "邮件里的任务 / 迭代 / 节点会链接到该地址，点击直达对应页面；留空则邮件只展示文字",
+      "consoleUrlInvalid": "应为 http(s):// 开头的绝对地址",
+      "consoleUrlQueryInvalid": "不要包含查询串、锚点或内嵌凭据",
+      "host": "SMTP 服务器",
+      "envDefault": "留空沿用环境变量默认值：{{value}}",
+      "emptyDefault": "留空 = 未配置（环境变量亦未设置）",
+      "hostInvalid": "应为纯主机名（不含协议与端口）",
+      "port": "端口",
+      "portExtra": "0 = 默认 25",
+      "tlsMode": "TLS 模式",
+      "tlsModeEnv": "留空沿用环境变量默认值：{{value}}（CHALKLINE_SMTP_TLS）",
+      "tlsModeExtra": "CHALKLINE_SMTP_TLS 未设置时默认 none",
+      "useEnvDefault": "沿用环境变量默认值",
+      "tlsSkipVerify": "跳过证书校验",
+      "tlsSkipVerifyExtra": "仅内网自签证书场景开启；公网 SMTP 必须关闭（默认关闭）",
+      "authMethod": "认证方式",
+      "authMethodEnv": "留空沿用环境变量默认值：{{value}}（CHALKLINE_SMTP_AUTH_METHOD）",
+      "authMethodExtra": "CHALKLINE_SMTP_AUTH_METHOD 未设置时默认 auto（按服务器声明自动选择）",
+      "username": "账号（可选，设置后按认证方式登录）",
+      "password": "密码",
+      "passwordPlaceholder": "留空 = 不修改已保存的密码",
+      "from": "发件人地址",
+      "fromInvalid": "不是合法邮箱地址",
+      "fallbackRecipients": "兜底收件人（只读，经 CHALKLINE_NOTIFY_EMAILS 配置）",
+      "fallbackRecipientsExtra": "通知默认发给相关成员（任务负责人、合格评审人、产品 owner 等）的邮箱，仅在解析不出相关成员时发往此处",
+      "noFallbackRecipients": "未配置兜底收件人"
+    }
+  },
+  "ldap": {
+    "title": "LDAP 认证",
+    "subtitle": "绑定密码加密落库（CHALKLINE_SECRET_KEY），永不回显；成员的认证来源（本地/LDAP/双认证）在用户管理页按人设置",
+    "saved": "LDAP 配置已保存（下一次登录即生效）",
+    "clearedPassword": "已清除保存的绑定密码（回退匿名绑定）",
+    "testOk": "LDAP 连接正常（拨号、绑定与试检索均通过）",
+    "bindTestOk": "用户 {{username}} 经 LDAP 登录验证通过",
+    "clearPasswordConfirm": "确认清除已保存的绑定密码？",
+    "clearPasswordDesc": "清除后回退匿名绑定",
+    "clearPassword": "清除已存密码",
+    "testConfirm": "测试 LDAP 连通性？",
+    "testConfirmDesc": "将拨号、绑定服务账号并按过滤器试检索一条",
+    "testButton": "测试连接",
+    "bindTestButton": "测试用户登录",
+    "bindTestModalTitle": "测试用户登录（完整 LDAP 验证）",
+    "bindTestIntro": "将按当前生效配置检索该用户并以输入的密码做绑定验证；密码只用于本次验证，不会被保存。",
+    "tlsMode": {
+      "none": "none（明文）",
+      "starttls": "STARTTLS（连接后升级）",
+      "tls": "TLS（隐式，636 常用）"
+    },
+    "form": {
+      "enabled": "启用 LDAP 认证",
+      "enabledExtra": "停用后 ldap/双认证成员将无法经 LDAP 登录",
+      "host": "LDAP 服务器",
+      "hostInvalid": "应为纯主机名（不含协议与端口）",
+      "port": "端口",
+      "portExtra": "0 = 默认 389（隐式 TLS 常用 636）",
+      "tlsMode": "TLS 模式",
+      "tlsSkipVerify": "跳过证书校验",
+      "tlsSkipVerifyExtra": "仅内网自签证书场景开启；公网 LDAP 必须关闭（默认关闭）",
+      "bindDn": "服务账号 DN（可选）",
+      "bindDnExtra": "留空 = 匿名检索（目录须允许匿名查询用户条目）",
+      "bindPassword": "服务账号密码",
+      "passwordPlaceholder": "留空 = 不修改已保存的密码",
+      "userSearchBase": "用户检索 Base DN",
+      "userSearchBaseInvalid": "应为 DN 形式，如 ou=people,dc=example,dc=com",
+      "userSearchFilter": "用户检索过滤器",
+      "userSearchFilterExtra": "需含 %s 占位登录名：OpenLDAP 常用 (uid=%s)，Active Directory 常用 (sAMAccountName=%s)",
+      "filterMissingPlaceholder": "需包含 %s 占位登录名",
+      "filterInvalid": "应为括号包裹的过滤器，如 (uid=%s)",
+      "timeoutSeconds": "超时（秒）",
+      "username": "登录名",
+      "usernameRequired": "请输入登录名",
+      "usernamePlaceholder": "如 zhangsan",
+      "password": "密码",
+      "passwordRequired": "请输入密码"
+    }
+  },
+  "llm": {
+    "title": "大语言模型配置（BYOK）",
+    "subtitle": "OpenAI 兼容协议；API Key 加密落库（CHALKLINE_SECRET_KEY），永不回显",
+    "alertMessage": "仅保存配置，暂不触发任何模型调用",
+    "alertDescription": "此配置供将来的自动化能力（规格草稿、材料摘要、评审预检等）使用；当前可用「测试连接」验证连通性。",
+    "saved": "大模型配置已保存（下次调用即生效）",
+    "clearedKey": "已清除保存的 API Key（回退环境变量 CHALKLINE_LLM_API_KEY）",
+    "clearKeyConfirm": "确认清除已保存的 API Key？",
+    "clearKeyDesc": "清除后回退环境变量 CHALKLINE_LLM_API_KEY",
+    "clearKeyButton": "清除已存 Key",
+    "testOk": "连通性测试通过：地址、Key 与模型名均可用",
+    "testConfirm": "测试连通性？",
+    "testConfirmDesc": "将用当前生效配置发起一次极短的模型调用",
+    "testButton": "测试连接",
+    "provider": {
+      "ollama": "Ollama（本地，可无 Key）",
+      "custom": "自建 / 其他（OpenAI 兼容）"
+    },
+    "form": {
+      "enabled": "启用大模型能力",
+      "enabledExtra": "停用后自动化能力将跳过所有模型调用",
+      "provider": "服务类型",
+      "providerEnv": "环境变量默认值：{{value}}",
+      "baseUrl": "API 根地址",
+      "envDefault": "留空沿用环境变量默认值：{{value}}",
+      "baseUrlExtra": "需含协议与版本前缀，如 https://api.openai.com/v1",
+      "baseUrlProtocolInvalid": "必须以 http:// 或 https:// 开头",
+      "baseUrlCredsInvalid": "地址不得内嵌凭据，Key 请填在下方",
+      "model": "模型名",
+      "modelExtra": "如 gpt-4o-mini / qwen2.5:7b",
+      "modelWhitespaceInvalid": "模型名不应包含空白字符",
+      "apiKey": "API Key",
+      "apiKeyPlaceholder": "留空 = 不修改已保存的 API Key",
+      "headers": "自定义请求头",
+      "headersExtra": "部分网关（如 OpenCode 类服务）需要额外头字段。按非机密值明文保存、可回显编辑；机密请填在上方 API Key（Bearer）。不可覆盖 Authorization / Content-Type / User-Agent / Host。",
+      "headersEnv": "环境变量默认值：{{value}}",
+      "addHeader": "+ 添加请求头",
+      "temperature": "采样温度",
+      "temperatureExtra": "越低越稳定；建议 0–0.5 用于规格与摘要类任务",
+      "maxTokens": "单次回复上限（tokens）",
+      "maxTokensExtra": "0 = 由服务端 / 模型默认",
+      "timeoutSeconds": "单次调用超时（秒）",
+      "timeoutSecondsExtra": "0 = 默认 60s；上限 600s",
+      "tlsSkipVerify": "跳过证书校验",
+      "tlsSkipVerifyExtra": "仅内网自签证书场景开启；公网模型服务必须关闭（默认关闭）",
+      "tlsSkipVerifyExtraEnv": "仅内网自签证书场景开启；公网模型服务必须关闭。环境变量默认值：已开启（CHALKLINE_LLM_TLS_SKIP_VERIFY）"
+    }
+  },
+  "providers": {
+    "title": "全局 Provider（服务器列表）",
+    "add": "+ 添加服务器",
+    "intro": "全局外部服务器列表，供迭代 Provider 绑定与个人凭据选择使用；不保存任何凭据。",
+    "empty": "暂无服务器",
+    "filter": {
+      "all": "所有 · {{count}}"
+    },
+    "added": "服务器已添加",
+    "updated": "服务器已更新",
+    "deleted": "服务器已删除",
+    "editTitle": "编辑服务器",
+    "addTitle": "添加服务器",
+    "deleteConfirm": "删除该服务器？",
+    "deleteConfirmDesc": "已保存的迭代绑定不受影响，只是不再出现在选择列表。",
+    "col": {
+      "kind": "类型",
+      "name": "名称",
+      "baseUrl": "地址",
+      "enabled": "可选",
+      "updatedAt": "更新时间",
+      "ops": "操作"
+    },
+    "form": {
+      "kind": "类型",
+      "name": "名称",
+      "nameRequired": "请填写名称",
+      "namePlaceholder": "如 公司 GitLab / 研发一部 Redmine",
+      "baseUrl": "地址 baseURL",
+      "note": "备注（可选）",
+      "notePlaceholder": "如 研发一部代码库"
+    }
+  },
+  "webhooks": {
+    "title": "Webhook 订阅",
+    "signature": "签名头 X-Chalkline-Signature（sha256=HMAC），密钥为全局 CHALKLINE_WEBHOOK_SECRET",
+    "create": "新建订阅",
+    "created": "订阅已创建",
+    "deleted": "订阅已删除",
+    "deleteConfirm": "确认删除该订阅？",
+    "all": "全部",
+    "deliveryOk": "成功",
+    "deliveryFail": "失败",
+    "notDelivered": "未投递",
+    "modalTitle": "新建 Webhook 订阅",
+    "status": {
+      "active": "启用",
+      "paused": "暂停"
+    },
+    "col": {
+      "name": "名称",
+      "url": "URL",
+      "eventTypes": "事件类型",
+      "status": "状态",
+      "lastDelivery": "最近投递",
+      "ops": "操作"
+    },
+    "form": {
+      "name": "订阅名称",
+      "nameRequired": "请输入名称",
+      "namePlaceholder": "如 CI 触发器",
+      "url": "接收地址（http/https）",
+      "urlRequired": "请输入 URL",
+      "urlInvalid": "需为合法 URL",
+      "eventTypes": "订阅事件（不选 = 全部事件）",
+      "eventTypesPlaceholder": "全部事件"
+    }
+  }
+}

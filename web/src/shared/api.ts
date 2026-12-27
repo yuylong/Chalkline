@@ -1,6 +1,7 @@
 // API 客户端：baseURL /api/v1、Cookie 会话、错误包络解析、401 跳登录。
 // 会话令牌由服务端写入 HttpOnly Cookie（脚本不可读）；同源请求由浏览器自动携带，
 // 刷新页面、关闭浏览器、重启机器后仍在有效期内保持登录。
+import { i18n } from '../i18n'
 import type { LoginResult, WhoamiView } from './types'
 
 const BASE = '/api/v1'
@@ -29,10 +30,21 @@ export class ApiError extends Error {
 }
 
 function fallbackMessage(status: number): string {
-  if (status === 503) return '后端未就绪，请稍后重试'
-  if (status === 404) return '资源不存在或不可见'
-  if (status === 403) return '没有执行该操作的权限'
-  return `请求失败（HTTP ${status}）`
+  if (status === 503) return i18n.t('common:error.http503')
+  if (status === 404) return i18n.t('common:error.http404')
+  if (status === 403) return i18n.t('common:error.http403')
+  return i18n.t('common:error.http', { status })
+}
+
+/**
+ * 错误文案：简体中文下保留服务端具体 message（即中文说明）；
+ * 其他语言优先按稳定错误码取本地化词条，未收录该 code 时回退服务端 message。
+ */
+function localizeByCode(code: string, serverMessage?: string): string {
+  if (i18n.language !== 'zh-CN' && i18n.exists(`common:error.code.${code}`)) {
+    return i18n.t(`common:error.code.${code}`)
+  }
+  return serverMessage || ''
 }
 
 interface Envelope {
@@ -59,7 +71,7 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     })
   } catch {
-    throw new ApiError(0, 'NETWORK_ERROR', '网络错误：无法连接服务器')
+    throw new ApiError(0, 'NETWORK_ERROR', i18n.t('common:error.network'))
   }
 
   if (res.status === 204) return undefined as T
@@ -73,7 +85,7 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
   if (!res.ok) {
     const env = payload as Envelope | null
     const code = env?.error?.code ?? 'UNKNOWN'
-    const message = env?.error?.message?.trim() || fallbackMessage(res.status)
+    const message = localizeByCode(code, env?.error?.message?.trim()) || fallbackMessage(res.status)
     if (res.status === 401 && !opts.noAuthRedirect) {
       if (!window.location.pathname.startsWith('/login')) window.location.assign('/login')
     }
@@ -143,14 +155,14 @@ export function apiUpload<T>(path: string, form: FormData, opts: UploadOptions =
       }
       const env = payload as Envelope | null
       const code = env?.error?.code ?? 'UNKNOWN'
-      const message = env?.error?.message?.trim() || fallbackMessage(xhr.status)
+      const message = localizeByCode(code, env?.error?.message?.trim()) || fallbackMessage(xhr.status)
       if (xhr.status === 401) {
         if (!window.location.pathname.startsWith('/login')) window.location.assign('/login')
       }
       reject(new ApiError(xhr.status, code, message, env?.error?.details))
     }
-    xhr.onerror = () => reject(new ApiError(0, 'NETWORK_ERROR', '网络错误：无法连接服务器'))
-    xhr.onabort = () => reject(new ApiError(0, 'ABORTED', '上传已取消'))
+    xhr.onerror = () => reject(new ApiError(0, 'NETWORK_ERROR', i18n.t('common:error.network')))
+    xhr.onabort = () => reject(new ApiError(0, 'ABORTED', i18n.t('common:error.aborted')))
     if (opts.signal) {
       if (opts.signal.aborted) {
         xhr.abort()

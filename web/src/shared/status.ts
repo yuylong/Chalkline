@@ -1,61 +1,76 @@
-// 展示元数据：状态/类型 → 中文标签与 antd 颜色。不做权限判定，仅渲染。
+// 展示元数据：状态 / 类型 → 稳定 code、语义色与词条 key。不做权限判定，仅渲染。
+// 服务端只返回稳定 code，前端按 code 取当前语言的文案（docs/tech.md「国际化（i18n）」）。
 import dayjs from 'dayjs'
+import type { TFunction } from 'i18next'
+import { i18n } from '../i18n'
 
-export const nodeStatusMeta: Record<string, { label: string; color: string }> = {
-  pending: { label: '未开始', color: 'default' },
-  ready: { label: '可开始', color: 'gold' },
-  in_progress: { label: '进行中', color: 'processing' },
-  awaiting_review: { label: '待评审', color: 'warning' },
-  passed: { label: '已通过', color: 'success' },
-  rejected: { label: '已驳回', color: 'error' },
+export interface StatusMeta {
+  labelKey: string
+  color: string
+}
+
+export const nodeStatusMeta: Record<string, StatusMeta> = {
+  pending: { labelKey: 'common:status.node.pending', color: 'default' },
+  ready: { labelKey: 'common:status.node.ready', color: 'gold' },
+  in_progress: { labelKey: 'common:status.node.in_progress', color: 'processing' },
+  awaiting_review: { labelKey: 'common:status.node.awaiting_review', color: 'warning' },
+  passed: { labelKey: 'common:status.node.passed', color: 'success' },
+  rejected: { labelKey: 'common:status.node.rejected', color: 'error' },
 }
 
 /** 「当前节点」判定（workitem.NodeStatus.Actionable 的前端镜像）。 */
 export const ACTIONABLE_STATUSES = new Set(['ready', 'in_progress', 'awaiting_review', 'rejected'])
 
-export const taskStatusMeta: Record<string, { label: string; color: string }> = {
-  draft: { label: '草稿', color: 'warning' },
-  open: { label: '未终结', color: 'processing' },
-  done: { label: '已完成', color: 'success' },
-  cancelled: { label: '已取消', color: 'default' },
+export const taskStatusMeta: Record<string, StatusMeta> = {
+  draft: { labelKey: 'common:status.task.draft', color: 'warning' },
+  open: { labelKey: 'common:status.task.open', color: 'processing' },
+  done: { labelKey: 'common:status.task.done', color: 'success' },
+  cancelled: { labelKey: 'common:status.task.cancelled', color: 'default' },
 }
 
-export const iterationStatusMeta: Record<string, { label: string; color: string }> = {
-  planned: { label: '已规划', color: 'default' },
-  active: { label: '进行中', color: 'processing' },
-  closed: { label: '已收尾', color: 'success' },
-  cancelled: { label: '已取消', color: 'default' },
+export const iterationStatusMeta: Record<string, StatusMeta> = {
+  planned: { labelKey: 'common:status.iteration.planned', color: 'default' },
+  active: { labelKey: 'common:status.iteration.active', color: 'processing' },
+  closed: { labelKey: 'common:status.iteration.closed', color: 'success' },
+  cancelled: { labelKey: 'common:status.iteration.cancelled', color: 'default' },
 }
 
-export const priorityMeta: Record<string, { label: string; color: string }> = {
-  low: { label: '低', color: 'default' },
-  normal: { label: '普通', color: 'blue' },
-  high: { label: '高', color: 'orange' },
-  urgent: { label: '紧急', color: 'red' },
+export const priorityMeta: Record<string, StatusMeta> = {
+  low: { labelKey: 'common:status.priority.low', color: 'default' },
+  normal: { labelKey: 'common:status.priority.normal', color: 'blue' },
+  high: { labelKey: 'common:status.priority.high', color: 'orange' },
+  urgent: { labelKey: 'common:status.priority.urgent', color: 'red' },
 }
 
-export const taskKindMeta: Record<string, { label: string; color: string }> = {
-  research: { label: '调研', color: 'purple' },
-  design: { label: '设计', color: 'geekblue' },
-  dev: { label: '开发', color: 'blue' },
-  test: { label: '测试', color: 'cyan' },
-  ops: { label: '运维', color: 'gold' },
-  summary: { label: '总结', color: 'green' },
-  bug: { label: '缺陷', color: 'red' },
+export const taskKindMeta: Record<string, StatusMeta> = {
+  research: { labelKey: 'common:status.taskKind.research', color: 'purple' },
+  design: { labelKey: 'common:status.taskKind.design', color: 'geekblue' },
+  dev: { labelKey: 'common:status.taskKind.dev', color: 'blue' },
+  test: { labelKey: 'common:status.taskKind.test', color: 'cyan' },
+  ops: { labelKey: 'common:status.taskKind.ops', color: 'gold' },
+  summary: { labelKey: 'common:status.taskKind.summary', color: 'green' },
+  bug: { labelKey: 'common:status.taskKind.bug', color: 'red' },
 }
 
-export const memberRoleMeta: Record<string, { label: string; color: string }> = {
-  owner: { label: '负责人', color: 'purple' },
-  member: { label: '成员', color: 'blue' },
-  guest: { label: '访客', color: 'default' },
+export const memberRoleMeta: Record<string, StatusMeta> = {
+  owner: { labelKey: 'common:status.memberRole.owner', color: 'purple' },
+  member: { labelKey: 'common:status.memberRole.member', color: 'blue' },
+  guest: { labelKey: 'common:status.memberRole.guest', color: 'default' },
 }
 
-export const nextActionStatusMeta: Record<string, { label: string; color: string }> = {
-  ready: { label: '可推进', color: 'gold' },
-  in_progress: { label: '进行中', color: 'processing' },
-  awaiting_review: { label: '待评审', color: 'warning' },
-  blocked: { label: '受阻', color: 'error' },
-  done: { label: '已完成', color: 'success' },
+export const nextActionStatusMeta: Record<string, StatusMeta> = {
+  ready: { labelKey: 'common:status.nextAction.ready', color: 'gold' },
+  in_progress: { labelKey: 'common:status.nextAction.in_progress', color: 'processing' },
+  awaiting_review: { labelKey: 'common:status.nextAction.awaiting_review', color: 'warning' },
+  blocked: { labelKey: 'common:status.nextAction.blocked', color: 'error' },
+  done: { labelKey: 'common:status.nextAction.done', color: 'success' },
+}
+
+/** 按展示元数据取当前语言的标签；未知 code 原样返回，保证接口新增枚举时界面仍可读。 */
+export function metaLabel(t: TFunction, meta: Record<string, StatusMeta>, code?: string): string {
+  if (!code) return '—'
+  const m = meta[code]
+  return m ? t(m.labelKey) : code
 }
 
 /** RFC3339（UTC 存储）→ 本地时区展示（tech.md 约束 7）。 */
@@ -73,7 +88,9 @@ export function fmtDate(iso?: string): string {
 
 /** 用户展示名：显示名（用户名）；无显示名时仅用户名。全站用户位置统一用此格式。 */
 export function userLabel(u: { displayName?: string; username: string }): string {
-  return u.displayName ? `${u.displayName}（${u.username}）` : u.username
+  return u.displayName
+    ? i18n.t('common:user.label', { displayName: u.displayName, username: u.username })
+    : u.username
 }
 
 /** userId → 展示名映射（userLabel 格式）。 */
@@ -87,27 +104,32 @@ export function memberNameMap(
 
 /** 按映射取用户展示名；查不到（成员已移除等）给「未知用户」，不露出内部 ID。 */
 export function memberNameOf(names: Record<string, string>, userId?: string): string {
-  return userId ? (names[userId] ?? '未知用户') : '—'
+  return userId ? (names[userId] ?? i18n.t('common:user.unknown')) : '—'
 }
 
-/** 材料类型（workitem.ArtifactKind）。 */
-export const ARTIFACT_KINDS: { value: string; label: string }[] = [
-  { value: 'research_report', label: '调研报告 research_report' },
-  { value: 'tech_spike', label: '技术验证 tech_spike' },
-  { value: 'spec', label: '需求规格 spec' },
-  { value: 'requirement_clarification', label: '需求澄清 requirement_clarification' },
-  { value: 'design', label: '技术设计 design' },
-  { value: 'test_plan', label: '测试设计 test_plan' },
-  { value: 'test_cases', label: '用例集 test_cases' },
-  { value: 'test_execution', label: '测试执行 test_execution' },
-  { value: 'test_report', label: '测试报告 test_report' },
-  { value: 'pr', label: '代码改动 pr' },
-  { value: 'summary', label: '总结 summary' },
-  { value: 'meeting_minutes', label: '会议纪要 meeting_minutes（可多份）' },
-  { value: 'intermediate_doc', label: '中间文档 intermediate_doc（可多份）' },
-  { value: 'pre_review', label: 'AI 自查报告 pre_review' },
-  { value: 'file', label: '附件 file' },
+/** 内置材料类型候选项（接口失败时兜底）；中文 / 英文文案在 common 词条。 */
+export const ARTIFACT_KINDS: { value: string; labelKey: string }[] = [
+  { value: 'research_report', labelKey: 'common:artifact.kind.research_report' },
+  { value: 'tech_spike', labelKey: 'common:artifact.kind.tech_spike' },
+  { value: 'spec', labelKey: 'common:artifact.kind.spec' },
+  { value: 'requirement_clarification', labelKey: 'common:artifact.kind.requirement_clarification' },
+  { value: 'design', labelKey: 'common:artifact.kind.design' },
+  { value: 'test_plan', labelKey: 'common:artifact.kind.test_plan' },
+  { value: 'test_cases', labelKey: 'common:artifact.kind.test_cases' },
+  { value: 'test_execution', labelKey: 'common:artifact.kind.test_execution' },
+  { value: 'test_report', labelKey: 'common:artifact.kind.test_report' },
+  { value: 'pr', labelKey: 'common:artifact.kind.pr' },
+  { value: 'summary', labelKey: 'common:artifact.kind.summary' },
+  { value: 'meeting_minutes', labelKey: 'common:artifact.kind.meeting_minutes' },
+  { value: 'intermediate_doc', labelKey: 'common:artifact.kind.intermediate_doc' },
+  { value: 'pre_review', labelKey: 'common:artifact.kind.pre_review' },
+  { value: 'file', labelKey: 'common:artifact.kind.file' },
 ]
+
+/** 材料类型文案：内置 key 走词条（跟随界面语言），自定义类型回退服务端 label。 */
+export function artifactKindLabel(t: TFunction, key: string, fallbackLabel?: string): string {
+  return t(`common:artifact.kind.${key}`, { defaultValue: fallbackLabel ?? key })
+}
 
 /** 台账型材料（workitem.ArtifactKind.Multi）：同节点可多份，提交为追加而非替换。 */
 export const MULTI_ARTIFACT_KINDS = new Set(['meeting_minutes', 'intermediate_doc'])

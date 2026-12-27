@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Button, Card, Progress, Space, Table, Tag, Typography } from 'antd'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { apiGet } from '../../shared/api'
 import { fmtTime } from '../../shared/status'
@@ -15,6 +16,7 @@ const REVIEW_POLL_MS = 10_000
 
 export default function ReviewQueue() {
   const navigate = useNavigate()
+  const { t } = useTranslation('gates')
   const [artifactTarget, setArtifactTarget] = useState<PendingReviewView | null>(null)
   const { data, isPending, isError, error } = useQuery({
     queryKey: ['reviews', 'pending'],
@@ -24,8 +26,8 @@ export default function ReviewQueue() {
 
   return (
     <Card
-      title="待我审批"
-      extra={<Typography.Text type="secondary">每 10 秒自动刷新</Typography.Text>}
+      title={t('queue.title')}
+      extra={<Typography.Text type="secondary">{t('queue.autoRefresh')}</Typography.Text>}
     >
       {isError ? (
         <ApiErrorBanner error={error} />
@@ -36,18 +38,20 @@ export default function ReviewQueue() {
           scroll={{ x: 'max-content' }}
           dataSource={data?.items ?? []}
           pagination={false}
-          locale={{ emptyText: '暂无待审批事项' }}
+          locale={{ emptyText: t('queue.empty') }}
           columns={[
             {
-              title: '类型',
+              title: t('queue.colType'),
               dataIndex: 'workItemType',
               width: 80,
               render: (v: string) => (
-                <Tag color={v === 'task' ? 'blue' : 'purple'}>{v === 'task' ? '任务' : '迭代'}</Tag>
+                <Tag color={v === 'task' ? 'blue' : 'purple'}>
+                  {v === 'task' ? t('scope.task') : t('scope.iteration')}
+                </Tag>
               ),
             },
             {
-              title: '工作项',
+              title: t('queue.colWorkItem'),
               dataIndex: 'title',
               render: (_, r) => (
                 <Typography.Link
@@ -59,9 +63,9 @@ export default function ReviewQueue() {
                 </Typography.Link>
               ),
             },
-            { title: '门禁节点', dataIndex: 'nodeName', width: 150 },
+            { title: t('queue.colNode'), dataIndex: 'nodeName', width: 150 },
             {
-              title: '会签进度',
+              title: t('queue.colProgress'),
               key: 'progress',
               width: 180,
               render: (_, r) => (
@@ -73,18 +77,18 @@ export default function ReviewQueue() {
               ),
             },
             {
-              title: '要求角色',
+              title: t('queue.colRoles'),
               dataIndex: 'roles',
               width: 150,
               render: (v: string[]) => v.join(' / '),
             },
             {
-              title: '等待',
+              title: t('queue.colWaiting'),
               key: 'waiting',
               width: 130,
               render: (_, r) =>
                 r.overdue ? (
-                  <Tag color="red">已超期</Tag>
+                  <Tag color="red">{t('queue.overdue')}</Tag>
                 ) : r.awaitingSince ? (
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                     {fmtTime(r.awaitingSince)}
@@ -94,13 +98,13 @@ export default function ReviewQueue() {
                 ),
             },
             {
-              title: '操作',
+              title: t('queue.colActions'),
               key: 'op',
               width: 300,
               render: (_, r) => (
                 <Space>
                   <Button size="small" onClick={() => setArtifactTarget(r)}>
-                    查看成果物
+                    {t('queue.viewArtifacts')}
                   </Button>
                   <ReviewActions
                     scope={r.workItemType === 'task' ? 'task' : 'iteration'}

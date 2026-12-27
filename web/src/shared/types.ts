@@ -287,11 +287,16 @@ export interface CurrentIterationView {
   iteration: IterationDetail | null
 }
 
+/** 界面语言：zh-CN（简体中文）| en-US（English）。语言是用户属性，按用户独立保存。 */
+export type Locale = 'zh-CN' | 'en-US'
+
 /** 展示形式：card（卡片 / 看板）| list（纵向列表）。 */
 export type DisplayMode = 'card' | 'list'
 
-/** 个人界面偏好：迭代节点、迭代任务、任务节点与任务子任务的展示形式，按用户独立保存。 */
+/** 个人界面偏好：界面语言与各区域展示形式，按用户独立保存、跨设备生效。 */
 export interface UserPreferencesView {
+  /** 界面语言偏好。 */
+  locale: Locale
   iterationNodeView: DisplayMode
   iterationTaskView: DisplayMode
   taskNodeView: DisplayMode
@@ -304,6 +309,7 @@ export interface UserPreferencesView {
 
 /** 增量更新入参：未传字段保持原值。 */
 export interface UserPreferencesPatch {
+  locale?: Locale
   iterationNodeView?: DisplayMode
   iterationTaskView?: DisplayMode
   taskNodeView?: DisplayMode

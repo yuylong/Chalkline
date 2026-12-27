@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Button, Card, DatePicker, Form, Input, Select, Table, Tag, Typography } from 'antd'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { apiGet } from '../../shared/api'
 import { useIsMobile } from '../../shared/responsive'
 import { fmtTime } from '../../shared/status'
@@ -23,6 +24,7 @@ interface AuditFilterForm {
 }
 
 export default function AuditList() {
+  const { t } = useTranslation('admin')
   const [query, setQuery] = useState<Record<string, string>>({})
   const [range, setRange] = useState<[string, string] | undefined>(undefined)
   const [page, setPage] = useState(1)
@@ -46,7 +48,7 @@ export default function AuditList() {
   })
 
   return (
-    <Card title="审计留痕" extra={<Typography.Text type="secondary">全部写操作留痕，时间倒序</Typography.Text>}>
+    <Card title={t('audit.title')} extra={<Typography.Text type="secondary">{t('audit.subtitle')}</Typography.Text>}>
       <Form<AuditFilterForm>
         layout="inline"
         style={{ marginBottom: 12 }}
@@ -66,31 +68,31 @@ export default function AuditList() {
         }}
       >
         <Form.Item name="actorId" style={rowStyle}>
-          <Input placeholder="操作者 ID（如 usr_x / system）" style={{ width: isMobile ? '100%' : 200 }} allowClear />
+          <Input placeholder={t('audit.placeholder.actorId')} style={{ width: isMobile ? '100%' : 200 }} allowClear />
         </Form.Item>
         <Form.Item name="action" style={rowStyle}>
-          <Input placeholder="动作（如 gate.review）" style={{ width: isMobile ? '100%' : 170 }} allowClear />
+          <Input placeholder={t('audit.placeholder.action')} style={{ width: isMobile ? '100%' : 170 }} allowClear />
         </Form.Item>
         <Form.Item name="subjectType" style={rowStyle}>
           <Select
-            placeholder="主体类型"
+            placeholder={t('audit.placeholder.subjectType')}
             style={{ width: isMobile ? '100%' : 130 }}
             allowClear
-            options={SUBJECT_TYPES.map((t) => ({ value: t, label: t }))}
+            options={SUBJECT_TYPES.map((st) => ({ value: st, label: st }))}
           />
         </Form.Item>
         <Form.Item name="subjectId" style={rowStyle}>
-          <Input placeholder="主体 ID" style={{ width: isMobile ? '100%' : 180 }} allowClear />
+          <Input placeholder={t('audit.placeholder.subjectId')} style={{ width: isMobile ? '100%' : 180 }} allowClear />
         </Form.Item>
         <Form.Item name="productId" style={rowStyle}>
-          <Input placeholder="产品 ID（按产品过滤）" style={{ width: isMobile ? '100%' : 200 }} allowClear />
+          <Input placeholder={t('audit.placeholder.productId')} style={{ width: isMobile ? '100%' : 200 }} allowClear />
         </Form.Item>
         <Form.Item name="range" style={rowStyle}>
           <DatePicker.RangePicker showTime style={{ width: isMobile ? '100%' : 340 }} />
         </Form.Item>
         <Form.Item style={rowStyle}>
           <Button type="primary" htmlType="submit">
-            检索
+            {t('common:action.search')}
           </Button>
         </Form.Item>
       </Form>
@@ -111,11 +113,11 @@ export default function AuditList() {
             onChange: setPage,
           }}
           columns={[
-            { title: '时间', dataIndex: 'createdAt', width: 170, render: (v: string) => fmtTime(v) },
-            { title: '操作者', dataIndex: 'actorName', width: 180 },
-            { title: '动作', dataIndex: 'action', width: 180, render: (v: string) => <Tag>{v}</Tag> },
+            { title: t('audit.col.time'), dataIndex: 'createdAt', width: 170, render: (v: string) => fmtTime(v) },
+            { title: t('audit.col.actor'), dataIndex: 'actorName', width: 180 },
+            { title: t('audit.col.action'), dataIndex: 'action', width: 180, render: (v: string) => <Tag>{v}</Tag> },
             {
-              title: '主体',
+              title: t('audit.col.subject'),
               key: 'subject',
               width: 220,
               render: (_, r) => (
@@ -125,7 +127,7 @@ export default function AuditList() {
               ),
             },
             {
-              title: '载荷',
+              title: t('audit.col.payload'),
               dataIndex: 'payload',
               render: (v: Record<string, unknown> | null | undefined) => (
                 <Typography.Text code style={{ fontSize: 12, wordBreak: 'break-all' }}>

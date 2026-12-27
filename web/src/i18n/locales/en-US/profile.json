@@ -1,0 +1,42 @@
+{
+  "title": "Profile",
+  "intro": "{{name}} — username and roles are managed by admins; only display name and email can be edited here.",
+  "username": "Username",
+  "roles": "Roles",
+  "status": "Status",
+  "statusActive": "Active",
+  "statusDisabled": "Disabled",
+  "authSource": "Authentication",
+  "authSourceLabels": {
+    "local": "Local",
+    "ldap": "LDAP",
+    "both": "Local + LDAP"
+  },
+  "displayName": "Name",
+  "displayNamePlaceholder": "e.g. Jane Doe",
+  "displayNameRequired": "Please enter your name",
+  "email": "Email",
+  "emailExtra": "Task notifications and other emails will be sent to this address",
+  "emailPlaceholder": "name@example.com",
+  "emailRequired": "Please enter your email",
+  "emailInvalid": "Please enter a valid email address",
+  "language": "Interface language",
+  "languageExtra": "Saved to your personal preferences and applied across devices",
+  "save": "Save",
+  "updated": "Profile updated",
+  "password": {
+    "title": "Change password",
+    "ldapOnlyTitle": "This account uses LDAP authentication",
+    "ldapOnlyDesc": "The password is managed by the directory service. Change it in LDAP (or your domain account); Chalkline does not store it.",
+    "bothNotice": "Local + LDAP account: this changes the local Chalkline password only; the LDAP password remains managed by the directory service.",
+    "current": "Current password",
+    "currentRequired": "Please enter your current password",
+    "new": "New password",
+    "newRequired": "At least 8 characters",
+    "confirm": "Confirm new password",
+    "confirmRequired": "Please re-enter the new password",
+    "mismatch": "The two passwords do not match",
+    "submit": "Change password",
+    "changed": "Password changed. Use the new password next time you sign in."
+  }
+}

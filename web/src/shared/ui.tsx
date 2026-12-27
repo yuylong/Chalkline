@@ -2,13 +2,15 @@
 import { Alert, Result, Spin, Tag, Tooltip } from 'antd'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
+import { useTranslation } from 'react-i18next'
+import { i18n } from '../i18n'
 import { ApiError } from './api'
 import type { Blocker, ModuleView, TaskModuleView } from './types'
 
 function asApiError(err: unknown): ApiError {
   return err instanceof ApiError
     ? err
-    : new ApiError(0, 'UNKNOWN', err instanceof Error ? err.message : '未知错误')
+    : new ApiError(0, 'UNKNOWN', err instanceof Error ? err.message : i18n.t('common:error.unknown'))
 }
 
 /** 列表/页面级错误横幅。 */
@@ -19,17 +21,19 @@ export function ApiErrorBanner({ error }: { error: unknown }) {
 
 /** 详情页错误：按响应呈现（404/403/503），不泄露存在性。 */
 export function DetailError({ error }: { error: unknown }) {
+  const { t } = useTranslation('common')
   const e = asApiError(error)
   if (e.status === 404 || e.code === 'NOT_FOUND') {
-    return <Result status="404" title="不存在或不可见" subTitle={e.message} />
+    return <Result status="404" title={t('error.notFound')} subTitle={e.message} />
   }
-  return <Result status="warning" title="加载失败" subTitle={e.message} />
+  return <Result status="warning" title={t('error.loadFailed')} subTitle={e.message} />
 }
 
-export function PageLoading({ tip = '加载中…' }: { tip?: string }) {
+export function PageLoading({ tip }: { tip?: string }) {
+  const { t } = useTranslation('common')
   return (
     <div style={{ padding: 48, textAlign: 'center' }}>
-      <Spin tip={tip} size="large" />
+      <Spin tip={tip ?? t('action.loading')} size="large" />
     </div>
   )
 }

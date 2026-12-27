@@ -7,8 +7,10 @@ import { useQuery } from '@tanstack/react-query'
 import { Spin } from 'antd'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { lazy, Suspense, type ReactElement } from 'react'
+import { useTranslation } from 'react-i18next'
 import Layout from '../components/Layout'
 import { probeSession } from '../shared/api'
+import { useLocalePreference } from '../shared/preferences'
 import AuditList from '../features/audit/List'
 import Login from '../features/auth/Login'
 import McpKeys from '../features/mcp/Keys'
@@ -59,11 +61,14 @@ function EditorRoute({ children }: { children: ReactElement }) {
 }
 
 function RequireAuth({ children }: { children: ReactElement }) {
+  const { t } = useTranslation('common')
   const { data, isPending, isError } = useQuery({
     queryKey: ['session'],
     queryFn: probeSession,
     retry: false,
   })
+  // 已登录：读取并应用该用户的界面语言偏好（按人独立、跨设备生效）；未登录不请求偏好。
+  useLocalePreference(!!data)
   if (isPending) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -82,7 +87,7 @@ function RequireAuth({ children }: { children: ReactElement }) {
           color: '#8c8c8c',
         }}
       >
-        无法连接服务器，请刷新页面重试
+        {t('routes.disconnected')}
       </div>
     )
   }

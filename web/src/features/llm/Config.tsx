@@ -20,6 +20,7 @@ import {
   Typography,
 } from 'antd'
 import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { apiGet, apiPatch, apiPost } from '../../shared/api'
 import { fmtTime } from '../../shared/status'
 import { ApiErrorBanner } from '../../shared/ui'
@@ -68,14 +69,8 @@ function stringifyHeaders(pairs: HeaderPair[]): string {
   return JSON.stringify(obj)
 }
 
-const providerOptions = [
-  { value: 'openai', label: 'OpenAI' },
-  { value: 'azure', label: 'Azure OpenAI' },
-  { value: 'ollama', label: 'Ollama（本地，可无 Key）' },
-  { value: 'custom', label: '自建 / 其他（OpenAI 兼容）' },
-]
-
 export default function LlmConfig() {
+  const { t } = useTranslation('config')
   const queryClient = useQueryClient()
   const { message } = App.useApp()
   const [form] = Form.useForm<LlmForm>()
@@ -122,7 +117,7 @@ export default function LlmConfig() {
       return apiPatch<LLMConfigView>('/integration/llm', body)
     },
     onSuccess: () => {
-      message.success('大模型配置已保存（下次调用即生效）')
+      message.success(t('llm.saved'))
       form.setFieldValue('apiKey', '')
       void invalidate()
     },
@@ -132,7 +127,7 @@ export default function LlmConfig() {
   const clearKeyMut = useMutation({
     mutationFn: () => apiPatch<LLMConfigView>('/integration/llm', { apiKey: '' }),
     onSuccess: () => {
-      message.success('已清除保存的 API Key（回退环境变量 CHALKLINE_LLM_API_KEY）')
+      message.success(t('llm.clearedKey'))
       void invalidate()
     },
     onError: (err: Error) => message.error(err.message),
@@ -140,25 +135,25 @@ export default function LlmConfig() {
 
   const testMut = useMutation({
     mutationFn: () => apiPost<{ ok: boolean }>('/integration/llm/test', {}),
-    onSuccess: () => message.success('连通性测试通过：地址、Key 与模型名均可用'),
+    onSuccess: () => message.success(t('llm.testOk')),
     onError: (err: Error) => message.error(err.message),
   })
 
+  const providerOptions = [
+    { value: 'openai', label: 'OpenAI' },
+    { value: 'azure', label: 'Azure OpenAI' },
+    { value: 'ollama', label: t('llm.provider.ollama') },
+    { value: 'custom', label: t('llm.provider.custom') },
+  ]
+
   return (
-    <Card
-      title="大语言模型配置（BYOK）"
-      extra={
-        <Typography.Text type="secondary">
-          OpenAI 兼容协议；API Key 加密落库（CHALKLINE_SECRET_KEY），永不回显
-        </Typography.Text>
-      }
-    >
+    <Card title={t('llm.title')} extra={<Typography.Text type="secondary">{t('llm.subtitle')}</Typography.Text>}>
       <Alert
         type="info"
         showIcon
         style={{ marginBottom: 16, maxWidth: 560 }}
-        message="仅保存配置，暂不触发任何模型调用"
-        description="此配置供将来的自动化能力（规格草稿、材料摘要、评审预检等）使用；当前可用「测试连接」验证连通性。"
+        message={t('llm.alertMessage')}
+        description={t('llm.alertDescription')}
       />
       {isError ? (
         <ApiErrorBanner error={error} />
@@ -172,26 +167,26 @@ export default function LlmConfig() {
         >
           <Form.Item
             name="enabled"
-            label="启用大模型能力"
+            label={t('llm.form.enabled')}
             valuePropName="checked"
-            extra="停用后自动化能力将跳过所有模型调用"
+            extra={t('llm.form.enabledExtra')}
           >
             <Switch />
           </Form.Item>
           <Form.Item
             name="provider"
-            label="服务类型"
-            extra={data?.envProvider ? `环境变量默认值：${data.envProvider}` : undefined}
+            label={t('llm.form.provider')}
+            extra={data?.envProvider ? t('llm.form.providerEnv', { value: data.envProvider }) : undefined}
           >
             <Select options={providerOptions} style={{ width: 260 }} />
           </Form.Item>
           <Form.Item
             name="baseUrl"
-            label="API 根地址"
+            label={t('llm.form.baseUrl')}
             extra={
               data?.envBaseUrl
-                ? `留空沿用环境变量默认值：${data.envBaseUrl}`
-                : '需含协议与版本前缀，如 https://api.openai.com/v1'
+                ? t('llm.form.envDefault', { value: data.envBaseUrl })
+                : t('llm.form.baseUrlExtra')
             }
             rules={[
               {
@@ -199,10 +194,10 @@ export default function LlmConfig() {
                   const s = (v ?? '').trim()
                   if (!s) return Promise.resolve()
                   if (!/^https?:\/\//i.test(s)) {
-                    return Promise.reject(new Error('必须以 http:// 或 https:// 开头'))
+                    return Promise.reject(new Error(t('llm.form.baseUrlProtocolInvalid')))
                   }
                   if (s.includes('@')) {
-                    return Promise.reject(new Error('地址不得内嵌凭据，Key 请填在下方'))
+                    return Promise.reject(new Error(t('llm.form.baseUrlCredsInvalid')))
                   }
                   return Promise.resolve()
                 },
@@ -213,14 +208,14 @@ export default function LlmConfig() {
           </Form.Item>
           <Form.Item
             name="model"
-            label="模型名"
-            extra={data?.envModel ? `留空沿用环境变量默认值：${data.envModel}` : '如 gpt-4o-mini / qwen2.5:7b'}
+            label={t('llm.form.model')}
+            extra={data?.envModel ? t('llm.form.envDefault', { value: data.envModel }) : t('llm.form.modelExtra')}
             rules={[
               {
                 validator: (_, v: string) => {
                   const s = (v ?? '').trim()
                   if (s && /\s/.test(s)) {
-                    return Promise.reject(new Error('模型名不应包含空白字符'))
+                    return Promise.reject(new Error(t('llm.form.modelWhitespaceInvalid')))
                   }
                   return Promise.resolve()
                 },
@@ -231,39 +226,38 @@ export default function LlmConfig() {
           </Form.Item>
           <Form.Item
             name="apiKey"
-            label="API Key"
+            label={t('llm.form.apiKey')}
             extra={
               <Space size={8} wrap>
                 {data?.apiKeyConfigured ? (
-                  <Tag color="green">已配置</Tag>
+                  <Tag color="green">{t('configured')}</Tag>
                 ) : (
-                  <Tag color="orange">未配置</Tag>
+                  <Tag color="orange">{t('notConfigured')}</Tag>
                 )}
                 <Popconfirm
-                  title="确认清除已保存的 API Key？"
-                  description="清除后回退环境变量 CHALKLINE_LLM_API_KEY"
+                  title={t('llm.clearKeyConfirm')}
+                  description={t('llm.clearKeyDesc')}
                   onConfirm={() => clearKeyMut.mutate()}
                 >
                   <Button size="small" danger loading={clearKeyMut.isPending}>
-                    清除已存 Key
+                    {t('llm.clearKeyButton')}
                   </Button>
                 </Popconfirm>
               </Space>
             }
           >
-            <Input.Password placeholder="留空 = 不修改已保存的 API Key" autoComplete="new-password" />
+            <Input.Password placeholder={t('llm.form.apiKeyPlaceholder')} autoComplete="new-password" />
           </Form.Item>
           <Form.Item
-            label="自定义请求头"
+            label={t('llm.form.headers')}
             extra={
               <Space direction="vertical" size={2}>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  部分网关（如 OpenCode 类服务）需要额外头字段。按非机密值明文保存、可回显编辑；
-                  机密请填在上方 API Key（Bearer）。不可覆盖 Authorization / Content-Type / User-Agent / Host。
+                  {t('llm.form.headersExtra')}
                 </Typography.Text>
                 {data?.envHeadersJson && (
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    环境变量默认值：{data.envHeadersJson}
+                    {t('llm.form.headersEnv', { value: data.envHeadersJson })}
                   </Typography.Text>
                 )}
               </Space>
@@ -281,38 +275,36 @@ export default function LlmConfig() {
                         <Input placeholder="acme" style={{ width: 220 }} />
                       </Form.Item>
                       <Button type="text" danger size="small" onClick={() => remove(field.name)}>
-                        移除
+                        {t('common:action.remove')}
                       </Button>
                     </Space>
                   ))}
                   <Button type="dashed" size="small" onClick={() => add({ name: '', value: '' })}>
-                    + 添加请求头
+                    {t('llm.form.addHeader')}
                   </Button>
                 </Space>
               )}
             </Form.List>
           </Form.Item>
-          <Form.Item
-            name="temperature"
-            label="采样温度"
-            extra="越低越稳定；建议 0–0.5 用于规格与摘要类任务"
-          >
+          <Form.Item name="temperature" label={t('llm.form.temperature')} extra={t('llm.form.temperatureExtra')}>
             <Slider min={0} max={2} step={0.1} style={{ maxWidth: 320 }} />
           </Form.Item>
-          <Form.Item name="maxTokens" label="单次回复上限（tokens）" extra="0 = 由服务端 / 模型默认">
+          <Form.Item name="maxTokens" label={t('llm.form.maxTokens')} extra={t('llm.form.maxTokensExtra')}>
             <InputNumber min={0} max={200000} style={{ width: 200 }} />
           </Form.Item>
-          <Form.Item name="timeoutSeconds" label="单次调用超时（秒）" extra="0 = 默认 60s；上限 600s">
+          <Form.Item
+            name="timeoutSeconds"
+            label={t('llm.form.timeoutSeconds')}
+            extra={t('llm.form.timeoutSecondsExtra')}
+          >
             <InputNumber min={0} max={600} style={{ width: 200 }} />
           </Form.Item>
           <Form.Item
             name="tlsSkipVerify"
-            label="跳过证书校验"
+            label={t('llm.form.tlsSkipVerify')}
             valuePropName="checked"
             extra={
-              data?.envTlsSkipVerify
-                ? '仅内网自签证书场景开启；公网模型服务必须关闭。环境变量默认值：已开启（CHALKLINE_LLM_TLS_SKIP_VERIFY）'
-                : '仅内网自签证书场景开启；公网模型服务必须关闭（默认关闭）'
+              data?.envTlsSkipVerify ? t('llm.form.tlsSkipVerifyExtraEnv') : t('llm.form.tlsSkipVerifyExtra')
             }
           >
             <Switch />
@@ -321,21 +313,21 @@ export default function LlmConfig() {
           <Form.Item style={{ marginBottom: 0 }}>
             <Space>
               <Button type="primary" htmlType="submit" loading={saveMut.isPending}>
-                保存配置
+                {t('action.saveConfig')}
               </Button>
               <Popconfirm
-                title="测试连通性？"
-                description="将用当前生效配置发起一次极短的模型调用"
+                title={t('llm.testConfirm')}
+                description={t('llm.testConfirmDesc')}
                 onConfirm={() => testMut.mutate()}
                 disabled={!data?.enabled}
               >
                 <Button loading={testMut.isPending} disabled={!data?.enabled}>
-                  测试连接
+                  {t('llm.testButton')}
                 </Button>
               </Popconfirm>
               {data?.updatedAt && (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  最近更新：{fmtTime(data.updatedAt)}
+                  {t('lastUpdated', { time: fmtTime(data.updatedAt) })}
                 </Typography.Text>
               )}
             </Space>

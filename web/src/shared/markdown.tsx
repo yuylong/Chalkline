@@ -14,6 +14,8 @@ import remarkGfm from 'remark-gfm'
 import mermaidUrl from 'mermaid/dist/mermaid.min.js?url'
 import { useEffect, useId, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { i18n } from '../i18n'
 
 const HEADING_SIZES: Record<number, number> = { 1: 20, 2: 17, 3: 15, 4: 14, 5: 13, 6: 13 }
 
@@ -105,9 +107,9 @@ function loadMermaid(): Promise<MermaidApi> {
       script.onload = () => {
         const loaded = (window as unknown as { mermaid?: MermaidApi }).mermaid
         if (loaded) ready(loaded)
-        else reject(new Error('Mermaid 加载失败'))
+        else reject(new Error(i18n.t('common:markdown.mermaidLoadFailed')))
       }
-      script.onerror = () => reject(new Error('Mermaid 加载失败'))
+      script.onerror = () => reject(new Error(i18n.t('common:markdown.mermaidLoadFailed')))
       document.head.appendChild(script)
     })
   }
@@ -213,6 +215,7 @@ export function Markdown({ text }: { text: string }) {
 
 /** Markdown 单行摘要（列表行内展示，纯文本截断，不渲染块级元素）。 */
 export function MarkdownInlineSummary({ text, max = 80 }: { text: string; max?: number }) {
+  const { t } = useTranslation('common')
   const plain = text
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`([^`]*)`/g, '$1')
@@ -223,7 +226,7 @@ export function MarkdownInlineSummary({ text, max = 80 }: { text: string; max?: 
     .trim()
   return (
     <Typography.Text ellipsis style={{ maxWidth: 360 }}>
-      {plain.length > max ? `${plain.slice(0, max)}…` : plain || '（空内容）'}
+      {plain.length > max ? `${plain.slice(0, max)}…` : plain || t('markdown.empty')}
     </Typography.Text>
   )
 }

@@ -1,0 +1,156 @@
+{
+  "workflowOption": "{{name}} (v{{version}})",
+  "productStatus": {
+    "active": "Active",
+    "archived": "Archived"
+  },
+  "list": {
+    "title": "My Products",
+    "create": "Create Product",
+    "created": "Product {{name}} created",
+    "overview": {
+      "products": "Visible products",
+      "activeIterations": "Active iterations",
+      "openTasks": "Open tasks",
+      "pendingGates": "Pending gates",
+      "overdueGates": "Overdue reviews"
+    },
+    "searchPlaceholder": "Search name / key",
+    "statusPlaceholder": "All statuses",
+    "columns": {
+      "key": "Key",
+      "name": "Name",
+      "status": "Status",
+      "description": "Description",
+      "createdAt": "Created at"
+    },
+    "form": {
+      "keyLabel": "Product key (2-8 uppercase letters, immutable after creation)",
+      "keyRequired": "Please enter a product key",
+      "keyPattern": "Must be 2-8 uppercase letters",
+      "keyPlaceholder": "e.g. CHK",
+      "nameLabel": "Product name",
+      "nameRequired": "Please enter a name",
+      "descriptionLabel": "Description",
+      "iterationWorkflowLabel": "Default iteration workflow (leave empty to use built-in full lifecycle)",
+      "iterationWorkflowPlaceholder": "Built-in: full lifecycle (default)",
+      "taskWorkflowLabel": "Default task workflow (leave empty to use built-in standard dev task)",
+      "taskWorkflowPlaceholder": "Built-in: standard dev task"
+    }
+  },
+  "detail": {
+    "archive": "Archive Product",
+    "archiveConfirm": {
+      "title": "Archive this product?",
+      "description": "Archived products are read-only and keep history; rejected if there are unfinished iterations"
+    },
+    "editDisabledHint": "Only the product owner or an admin can edit",
+    "fields": {
+      "status": "Status",
+      "createdBy": "Created by",
+      "defaultIterationWorkflow": "Default iteration workflow",
+      "defaultTaskWorkflow": "Default task workflow",
+      "taskWorkflowDefaults": "Default task workflow by kind",
+      "createdAt": "Created at",
+      "description": "Description"
+    },
+    "workflowPair": "{{kind}}: {{name}}",
+    "pairItemSeparator": "; ",
+    "listSeparator": ", ",
+    "messages": {
+      "moduleCreated": "Module created",
+      "moduleSaved": "Module saved",
+      "moduleDeleted": "Module deleted",
+      "memberSaved": "Member saved",
+      "iterationCreated": "Iteration created",
+      "currentSet": "Set as current iteration. You'll land here after signing in.",
+      "archived": "Product archived",
+      "saved": "Product saved"
+    },
+    "moduleDeleteBlocked": {
+      "title": "There are tasks attached to this module subtree",
+      "content": "{{count}} task(s) are attached to this module subtree. Force delete will remove the attachment (tasks are kept). Delete anyway?",
+      "confirm": "Force delete"
+    },
+    "iterations": {
+      "title": "Iterations",
+      "create": "New Iteration",
+      "currentTag": "Current iteration",
+      "setCurrent": "Set as current",
+      "nameLabel": "Iteration name",
+      "nameRequired": "Please enter a name",
+      "goalLabel": "Goal",
+      "rangeLabel": "Start and end dates",
+      "rangeRequired": "Please select start and end dates",
+      "workflowLabel": "Lifecycle workflow (leave empty to use product default)",
+      "workflowPlaceholder": "Product default",
+      "columns": {
+        "number": "No.",
+        "name": "Name",
+        "goal": "Goal",
+        "status": "Status",
+        "range": "Dates",
+        "current": "Current iteration"
+      }
+    },
+    "members": {
+      "title": "Members ({{count}})",
+      "addDisabledHint": "Only the product owner or an admin can add members",
+      "removeConfirmDescription": "Open tasks must be reassigned first; the failure reason will be shown",
+      "candidatesLoadFailed": "Failed to load candidates, please retry",
+      "noAddable": "No members to add",
+      "columns": {
+        "member": "Member",
+        "role": "Product role",
+        "joinedAt": "Joined at",
+        "actions": "Actions"
+      }
+    },
+    "modules": {
+      "title": "Modules ({{count}})",
+      "create": "New Module",
+      "createDisabledHint": "Requires product membership with the pm role, or admin",
+      "empty": "No modules",
+      "parentLabel": "Parent module (leave empty for root)",
+      "parentPlaceholder": "Root",
+      "nameLabel": "Module name",
+      "nameRequired": "Please enter a module name",
+      "sortOrderLabel": "Sort order",
+      "columns": {
+        "name": "Module name",
+        "owner": "Owner",
+        "techStack": "Tech stack",
+        "description": "Module description",
+        "actions": "Actions"
+      },
+      "info": {
+        "descriptionLabel": "Overview",
+        "descriptionPlaceholder": "What this module is responsible for and its boundaries",
+        "techStackLabel": "Tech stack (tags, multi-select or free input)",
+        "techStackPlaceholder": "e.g. go, react, postgresql",
+        "ownerLabel": "Owner",
+        "ownerPlaceholder": "Unassigned",
+        "developersLabel": "Developers (multi-select)",
+        "developers": "Developers",
+        "testersLabel": "Testers (multi-select)",
+        "testers": "Testers"
+      },
+      "deleteConfirm": {
+        "title": "Delete this module?",
+        "description": "The whole subtree will be deleted; you'll be asked to confirm again if tasks are attached"
+      }
+    },
+    "productEdit": {
+      "title": "Edit Product",
+      "nameLabel": "Product name",
+      "nameRequired": "Please enter a name",
+      "descriptionLabel": "Description",
+      "iterationWorkflowLabel": "Default iteration workflow",
+      "iterationWorkflowRequired": "Please select a default iteration workflow",
+      "iterationWorkflowPlaceholder": "Select iteration workflow",
+      "taskWorkflowLabel": "Default task workflow",
+      "taskWorkflowRequired": "Please select a default task workflow",
+      "taskWorkflowPlaceholder": "Select task workflow"
+    }
+  }
+}

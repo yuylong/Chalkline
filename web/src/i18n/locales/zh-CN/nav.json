@@ -1,0 +1,35 @@
+{
+  "menu": {
+    "currentIteration": "当前迭代",
+    "reviews": "审批",
+    "audit": "审计",
+    "mcp": "MCP 接入",
+    "credentials": "我的凭据",
+    "workflowConfig": "流程配置",
+    "workflows": "工作流模板",
+    "artifactKinds": "材料类型",
+    "systemIntegration": "系统与集成",
+    "users": "用户管理",
+    "providers": "Provider 地址",
+    "system": "系统配置"
+  },
+  "account": {
+    "profile": "个人属性",
+    "password": "修改密码",
+    "logout": "登出"
+  },
+  "brand": {
+    "slogan": "墨线 · 规格驱动协作"
+  },
+  "docsLink": "使用文档（GitHub Wiki）↗",
+  "openNav": "打开导航菜单",
+  "closeNav": "关闭导航菜单",
+  "products": {
+    "root": "产品",
+    "more": "更多...",
+    "loading": "加载中…",
+    "loadFailed": "加载失败",
+    "noIterations": "暂无迭代",
+    "noProducts": "暂无产品"
+  }
+}

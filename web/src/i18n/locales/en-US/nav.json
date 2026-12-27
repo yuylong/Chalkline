@@ -1,0 +1,35 @@
+{
+  "menu": {
+    "currentIteration": "Current iteration",
+    "reviews": "Reviews",
+    "audit": "Audit",
+    "mcp": "MCP access",
+    "credentials": "My credentials",
+    "workflowConfig": "Workflow config",
+    "workflows": "Workflow templates",
+    "artifactKinds": "Artifact kinds",
+    "systemIntegration": "System & integrations",
+    "users": "Users",
+    "providers": "Provider endpoints",
+    "system": "System settings"
+  },
+  "account": {
+    "profile": "Profile",
+    "password": "Change password",
+    "logout": "Sign out"
+  },
+  "brand": {
+    "slogan": "Chalkline · Spec-driven collaboration"
+  },
+  "docsLink": "User docs (GitHub Wiki) ↗",
+  "openNav": "Open navigation menu",
+  "closeNav": "Close navigation menu",
+  "products": {
+    "root": "Products",
+    "more": "More...",
+    "loading": "Loading…",
+    "loadFailed": "Failed to load",
+    "noIterations": "No iterations",
+    "noProducts": "No products"
+  }
+}
