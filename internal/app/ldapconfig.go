@@ -64,7 +64,7 @@ type LDAPTestResult struct {
 // GetLDAPConfig 读配置视图（admin）。
 func (s *Service) GetLDAPConfig(ctx context.Context, actor Actor) (LDAPConfigView, error) {
 	if !actor.IsAdmin {
-		return LDAPConfigView{}, RoleRequired("需要 admin 管理 LDAP 配置")
+		return LDAPConfigView{}, RoleRequiredFor(actor, "admin", "需要 admin 管理 LDAP 配置")
 	}
 	row, err := store.LDAPConfig(ctx, s.DB.Q())
 	stored := true
@@ -80,7 +80,7 @@ func (s *Service) GetLDAPConfig(ctx context.Context, actor Actor) (LDAPConfigVie
 // UpdateLDAPConfig 保存 LDAP 配置（admin，写审计；绑定密码只落密文，审计只记是否设置）。
 func (s *Service) UpdateLDAPConfig(ctx context.Context, actor Actor, in LDAPConfigInput) (LDAPConfigView, error) {
 	if !actor.IsAdmin {
-		return LDAPConfigView{}, RoleRequired("需要 admin 管理 LDAP 配置")
+		return LDAPConfigView{}, RoleRequiredFor(actor, "admin", "需要 admin 管理 LDAP 配置")
 	}
 	if err := validateLDAPInput(in); err != nil {
 		return LDAPConfigView{}, err
@@ -197,7 +197,7 @@ func (s *Service) EffectiveLDAP(ctx context.Context) (auth.LDAPSettings, bool, e
 // 错误信息按阶段标注、可直接展示给管理台。
 func (s *Service) TestLDAPConfig(ctx context.Context, actor Actor, username, password string) (LDAPTestResult, error) {
 	if !actor.IsAdmin {
-		return LDAPTestResult{}, RoleRequired("需要 admin 测试 LDAP 配置")
+		return LDAPTestResult{}, RoleRequiredFor(actor, "admin", "需要 admin 测试 LDAP 配置")
 	}
 	if s.LDAP == nil {
 		return LDAPTestResult{}, Internal(errors.New("LDAP 认证通道未装配"))

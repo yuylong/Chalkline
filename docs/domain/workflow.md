@@ -81,8 +81,10 @@ edges:
 | `require_iteration_tasks_done` | 仅 `iteration` 作用域有效；为 `true` 时该节点 `passed` 需迭代下全部任务终结，默认 `false` |
 | `due_in_days` | 该阶段期望耗时，超期在控制台标红（不阻断） |
 
+<a id="allows_task_kinds"></a>
 `allows_task_kinds` 是声明式白名单，不是条件逻辑——它保证「规格没批完不能开工建任务」「测评阶段只能建缺陷任务」，同时不把规则写进引擎。**不给节点加语义类型**（如 `type: test`）：那会变成变相的条件表达式，且自定义流程改名/删节点后对不上固定枚举；阶段语义全部由 `allows_task_kinds` + `gate.artifacts` + `gate.roles` 组合表达。
 
+<a id="gate"></a>
 ## 门禁语义
 
 门禁是节点的**准出条件**，判定完全在服务端：

@@ -50,7 +50,9 @@ func (s *Service) SearchAuditLogs(ctx context.Context, actor Actor, f AuditQuery
 			return AuditListResult{}, err
 		}
 	} else if !actor.IsAdmin {
-		return AuditListResult{}, RoleRequired("非 admin 检索须指定 productId（产品内可见）")
+		e := RoleRequiredFor(actor, "admin", "非 admin 检索须指定 productId（产品内可见）")
+		e.Hint = "请在检索条件中指定 productId（只能检索自己可见的产品），或请管理员执行全局检索"
+		return AuditListResult{}, e
 	}
 	if f.Limit <= 0 || f.Limit > 200 {
 		f.Limit = 50

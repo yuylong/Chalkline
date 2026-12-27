@@ -129,17 +129,17 @@ func (i *Instance) Submit(nodeID string, expectedVersion int64, in NodeInput, no
 	}
 	if node.Gate != nil {
 		if missing := missingRequiredArtifacts(*node.Gate, in.Artifacts); len(missing) > 0 {
-			return fmt.Errorf("%w: 节点 %s 缺少 %v", ErrArtifactMissing, nodeID, missing)
+			return &ArtifactMissingError{NodeID: nodeID, Missing: missing}
 		}
 	}
 	// 收口校验：无论终态节点是否显式挂门禁，收口要求都必须满足
 	//（docs/domain/workflow.md「父任务收口」「迭代收口」）。
 	s := nodeSettings(i.Definition, node)
 	if s.requireChildrenDone && !in.ChildrenDone {
-		return fmt.Errorf("%w: 节点 %s 需全部子任务 done 后才可提交", ErrGateBlocked, nodeID)
+		return &GateBlockedError{NodeID: nodeID, Reason: GateBlockedChildrenIncomplete}
 	}
 	if s.requireIterationTasksDone && !in.IterationTasksDone {
-		return fmt.Errorf("%w: 节点 %s 需迭代下全部任务终结后才可提交", ErrGateBlocked, nodeID)
+		return &GateBlockedError{NodeID: nodeID, Reason: GateBlockedIterationTasksOpen}
 	}
 	i.passOrAwait(node, st, in, now)
 	return nil

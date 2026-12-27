@@ -31,8 +31,7 @@ func (h *handlers) actor(r *http.Request) (app.Actor, error) {
 
 // writeAppError 输出 app.Error 统一包络（401/403/404/409/422/500…）。
 func writeAppError(w http.ResponseWriter, err error) {
-	aerr := app.AsError(err)
-	WriteError(w, aerr.Status, aerr.Code, aerr.Message, aerr.GetDetails())
+	WriteAppError(w, app.AsError(err))
 }
 
 // decode 解析 JSON 请求体（限 1MB）。

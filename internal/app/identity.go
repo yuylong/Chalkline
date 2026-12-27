@@ -436,7 +436,7 @@ func (s *Service) ChangeOwnPassword(ctx context.Context, actor Actor, currentPas
 // SetPassword 重置密码（admin 或本人）。
 func (s *Service) SetPassword(ctx context.Context, actor Actor, id, newPassword string) error {
 	if !actor.IsAdmin && actor.UserID != id {
-		return RoleRequired("仅 admin 或本人可修改密码")
+		return RoleRequiredFor(actor, "admin（或本人）", "仅 admin 或本人可修改密码")
 	}
 	hash, err := auth.HashPassword(newPassword)
 	if err != nil {

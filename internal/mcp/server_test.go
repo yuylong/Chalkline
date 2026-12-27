@@ -15,6 +15,7 @@ import (
 	"github.com/yuylong/Chalkline/internal/app"
 	"github.com/yuylong/Chalkline/internal/auth"
 	"github.com/yuylong/Chalkline/internal/domain/identity"
+	"github.com/yuylong/Chalkline/internal/domain/planning"
 	"github.com/yuylong/Chalkline/internal/domain/workitem"
 	"github.com/yuylong/Chalkline/internal/platform"
 	"github.com/yuylong/Chalkline/internal/workflow"
@@ -346,6 +347,39 @@ func TestErrorEnvelopeFromAppError(t *testing.T) {
 		!strings.Contains(text, `"code":"NOT_FOUND"`) ||
 		!strings.Contains(text, "成员不存在") {
 		t.Fatalf("错误应为统一包络文本，实际: %s", text)
+	}
+}
+
+// TestErrorEnvelopeIncludesHintDetailsDocs 契约：MCP 错误包络同步输出可选 hint / details / docs。
+func TestErrorEnvelopeIncludesHintDetailsDocs(t *testing.T) {
+	h := newTestHandler(func(context.Context, app.Actor) (app.WhoamiView, error) {
+		return app.WhoamiView{}, app.StageNotAllowedTask("research_market", "竞品调研",
+			planning.KindDev, []string{}, "breakdown")
+	})
+	_, out := callMCP(t, h, "tools/call", map[string]any{
+		"name": "chalkline_whoami", "arguments": map[string]any{},
+	})
+	result := unwrapResult(t, out)
+	content, _ := result["content"].([]any)
+	if len(content) == 0 {
+		t.Fatalf("错误结果应含 content: %v", result)
+	}
+	first, _ := content[0].(map[string]any)
+	text, _ := first["text"].(string)
+	var envelope struct {
+		Error struct {
+			Code    string         `json:"code"`
+			Hint    string         `json:"hint"`
+			Docs    string         `json:"docs"`
+			Details map[string]any `json:"details"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(text), &envelope); err != nil {
+		t.Fatalf("错误文本应为 JSON 包络: %v (%s)", err, text)
+	}
+	if envelope.Error.Code != "STAGE_NOT_ALLOW_TASK" || envelope.Error.Hint == "" ||
+		envelope.Error.Docs == "" || envelope.Error.Details["unlocksAt"] != "breakdown" {
+		t.Fatalf("错误包络应含 hint / details / docs: %s", text)
 	}
 }
 

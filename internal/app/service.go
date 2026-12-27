@@ -166,11 +166,11 @@ func (s *Service) mustView(ctx context.Context, q store.Querier, actor Actor, pr
 }
 
 // canManageProduct 管产品（改字段/管成员/管模块）：产品 owner 或 admin。
-func canManageProduct(mc memberContext) error {
+func canManageProduct(mc memberContext, actor Actor) error {
 	if mc.IsAdmin || mc.Role == product.MemberOwner {
 		return nil
 	}
-	return RoleRequired("需要产品 owner 或 admin")
+	return RoleRequiredFor(actor, "产品 owner 或 admin", "需要产品 owner 或 admin")
 }
 
 // canCreateInProduct 建迭代/模块/任务：产品 owner/member 且持全局 pm，或 admin
@@ -182,7 +182,7 @@ func canCreateInProduct(mc memberContext, actor Actor) error {
 	if (mc.Role == product.MemberOwner || mc.Role == product.MemberMember) && actor.Roles.HasAny(identity.RolePM) {
 		return nil
 	}
-	return RoleRequired("需要产品成员身份并持 pm 角色，或 admin")
+	return RoleRequiredFor(actor, "产品成员 + pm（或 admin）", "需要产品成员身份并持 pm 角色，或 admin")
 }
 
 // requirePM 是「流程配置」类写操作（工作流模板、材料类型）的统一门禁：
@@ -191,7 +191,7 @@ func requirePM(actor Actor, what string) error {
 	if actor.Roles.HasAny(identity.RolePM) {
 		return nil
 	}
-	return RoleRequired("需要 pm 或 admin 角色才能%s", what)
+	return RoleRequiredFor(actor, "pm 或 admin", "需要 pm 或 admin 角色才能%s", what)
 }
 
 // canWorkTask 推进/提交/挂材料/改任务字段：任务负责人、产品 owner、pm、admin。
@@ -209,7 +209,7 @@ func canWorkTask(mc memberContext, actor Actor, assigneeID string) error {
 	if mc.Role == product.MemberMember && actor.Roles.HasAny(identity.RolePM) {
 		return nil
 	}
-	return RoleRequired("需要任务负责人、产品 owner、pm 或 admin")
+	return RoleRequiredFor(actor, "任务负责人、产品 owner、pm 或 admin", "需要任务负责人、产品 owner、pm 或 admin")
 }
 
 // audit 是事务内写审计的快捷方式（不变量 13）。

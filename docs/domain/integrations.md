@@ -6,6 +6,7 @@
 
 这样做的目的不是省事，而是避免平台变成「又一个代码托管 + 又一个文档库 + 又一个红点中心」，同时让团队继续用已经沉淀好的工具。
 
+<a id="iteration-provider"></a>
 ## 迭代 Provider（核心模型）
 
 **Provider 不是全局配置，而是每个迭代一套。** 迭代创建时选定，连接信息随迭代固化；首次提交成果物后冻结（不变量 22）。
@@ -25,6 +26,8 @@
 5. **摘要而非内容**：外部 provider 的成果物在平台内只保留标题 / 链接 / 外部 ID / 提交时点快照，正文写入外部后即从平台清除（`inline` 绑定除外）。
 
 提交约定：内容类成果物以 `provider=inline` 交给 Chalkline，由绑定决定落到 `outline` / `git` / `svn`；已带外部 URL 的引用（含 `pr`）只做关联，不重复外推。
+
+绑定模式（`bindingMode`）：有成果物绑定为 `bound`（材料来源须与绑定一致，`inline` 始终允许）；无绑定但已冻结（已提交成果物或迭代终态）为 `unbound_frozen`（历史迭代按类型默认来源放行）；无绑定且未冻结为 `unbound_open`。`INVALID_ARTIFACT_REF` 的 `details` 会给出 `allowedProviders` 与 `bindingMode`。
 
 ### 写权限凭据
 

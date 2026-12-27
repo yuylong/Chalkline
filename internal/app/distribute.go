@@ -375,7 +375,8 @@ func (s *Service) checkArtifactBindings(ctx context.Context, q store.Querier,
 	}
 	for _, ref := range refs {
 		if err := workitem.CheckArtifactProviderWith(cat, bindings, ref.Kind, ref.Provider); err != nil {
-			return InvalidArtifactRef(err)
+			return s.wrapInvalidArtifactRef(ctx, q, wtype, workItemID, cat,
+				string(ref.Kind), string(ref.Provider), err)
 		}
 	}
 	return nil

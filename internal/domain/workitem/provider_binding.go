@@ -317,6 +317,48 @@ func CheckArtifactProviderWith(cat KindCatalog, bindings []ProviderBinding,
 	return fmt.Errorf("材料来源 %q 与迭代绑定的成果物 provider %q 不一致", provider, artifact.Provider)
 }
 
+// 迭代绑定模式（docs/domain/integrations.md「迭代 Provider」）。
+const (
+	// BindingModeBound 有成果物绑定：材料来源须与绑定一致。
+	BindingModeBound = "bound"
+	// BindingModeUnboundFrozen 无绑定但已冻结（已提交成果物或迭代终态）：历史迭代默认按类型目录放行。
+	BindingModeUnboundFrozen = "unbound_frozen"
+	// BindingModeUnboundOpen 无绑定且未冻结（可配置）。
+	BindingModeUnboundOpen = "unbound_open"
+)
+
+// ArtifactBindingMode 判定迭代绑定模式：有成果物绑定为 bound；
+// 无绑定但已冻结为 unbound_frozen；无绑定且未冻结为 unbound_open。
+func ArtifactBindingMode(bindings []ProviderBinding, frozen bool) string {
+	if _, ok := ArtifactBinding(bindings); ok {
+		return BindingModeBound
+	}
+	if frozen {
+		return BindingModeUnboundFrozen
+	}
+	return BindingModeUnboundOpen
+}
+
+// AllowedArtifactProviders 返回在给定材料类型目录与迭代绑定下，
+// 该 kind 允许的材料来源集合（顺序与类型定义的 Providers 一致）。
+// 判定复用 CheckArtifactProviderWith，保证与提交校验完全一致。
+func AllowedArtifactProviders(cat KindCatalog, bindings []ProviderBinding, kind ArtifactKind) []ArtifactProvider {
+	if cat == nil {
+		cat = BuiltinKindCatalog()
+	}
+	spec, ok := cat.Spec(kind)
+	if !ok {
+		return []ArtifactProvider{}
+	}
+	out := make([]ArtifactProvider, 0, len(spec.Providers))
+	for _, p := range spec.Providers {
+		if CheckArtifactProviderWith(cat, bindings, kind, p) == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // LinkURL 返回可在控制台点击跳转的外部地址；inline 返回空串。
 func (b ProviderBinding) LinkURL() string {
 	base := strings.TrimRight(strings.TrimSpace(b.BaseURL), "/")

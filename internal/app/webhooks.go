@@ -64,7 +64,7 @@ type UpdateWebhookInput struct {
 // requireAdmin 订阅管理收敛到 admin。
 func requireAdmin(actor Actor) error {
 	if !actor.IsAdmin {
-		return RoleRequired("Webhook 订阅管理需要 admin 角色")
+		return RoleRequiredFor(actor, "admin", "Webhook 订阅管理需要 admin 角色")
 	}
 	return nil
 }

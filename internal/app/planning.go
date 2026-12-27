@@ -978,7 +978,8 @@ func (s *Service) ensureIterationAllowsKind(ctx context.Context, q store.Querier
 			stage = node.Name
 		}
 	}
-	return StageNotAllowedTask(stageNodeName(inst), stage, kind)
+	return StageNotAllowedTask(stageNodeName(inst), stage, kind,
+		inst.AllowedTaskKinds(), inst.TaskKindUnlocksAt(string(kind)))
 }
 
 func stageNodeName(inst *workflow.Instance) string {
