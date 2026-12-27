@@ -1,11 +1,11 @@
 // 登录页：用户名密码换会话；服务端写入 HttpOnly Cookie，再次打开无需重新登录。
+// 未登录时不提供语言切换：沿用本机记住的语言（上次登录账号的偏好）→ 浏览器语言 → 默认简体中文；
+// 登录后立即以该账号的 user_preferences.locale 为准（见 i18n/I18nProvider.tsx 与 shared/preferences.ts）。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { App, Button, Card, Form, Input, Typography } from 'antd'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate } from 'react-router'
-import { LanguageSwitcher } from '../../components/LanguageSwitcher'
-import { useI18nLocale } from '../../i18n/I18nProvider'
 import { apiLogin, probeSession } from '../../shared/api'
 import { userLabel } from '../../shared/status'
 
@@ -14,7 +14,6 @@ export default function Login() {
   const queryClient = useQueryClient()
   const { message } = App.useApp()
   const { t } = useTranslation('auth')
-  const { locale, setLocale } = useI18nLocale()
   const [error, setError] = useState('')
 
   // 已有有效会话时直接回首页（例如收藏的是 /login）。
@@ -48,15 +47,11 @@ export default function Login() {
     >
       <Card style={{ width: '100%', maxWidth: 380 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
-            <img src="/favicon.svg" alt="" width={32} height={32} style={{ flexShrink: 0 }} />
-            <Typography.Title level={3} style={{ margin: 0 }}>
-              Chalk<span style={{ color: '#c2410c' }}>line</span>
-              {brandTitle ? ` ${brandTitle}` : ''}
-            </Typography.Title>
-          </div>
-          {/* 未登录时语言仅本地生效（localStorage 兜底），登录后以账号语言偏好为准 */}
-          <LanguageSwitcher locale={locale} onChange={(next) => setLocale(next)} compact />
+          <img src="/favicon.svg" alt="" width={32} height={32} style={{ flexShrink: 0 }} />
+          <Typography.Title level={3} style={{ margin: 0 }}>
+            Chalk<span style={{ color: '#c2410c' }}>line</span>
+            {brandTitle ? ` ${brandTitle}` : ''}
+          </Typography.Title>
         </div>
         <Typography.Text type="secondary">{t('subtitle')}</Typography.Text>
         <Form

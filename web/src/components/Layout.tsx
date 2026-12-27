@@ -8,11 +8,10 @@ import type { MenuProps } from 'antd'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Outlet, useLocation, useNavigate } from 'react-router'
-import { resetLocaleAfterLogout } from '../i18n'
 import { apiGet, apiLogout, refreshSession } from '../shared/api'
 import { useEditorEvents } from '../shared/editorChannel'
 import { openEventStream } from '../shared/events'
-import { type RecentView, useLocalePreference, useRecentViews } from '../shared/preferences'
+import { type RecentView, useRecentViews } from '../shared/preferences'
 import { useIsMobile } from '../shared/responsive'
 import { userLabel } from '../shared/status'
 import type {
@@ -25,7 +24,6 @@ import type {
 } from '../shared/types'
 import { ITERATIONS_MORE_PREFIX, PRODUCTS_MORE_KEY, useProductNavItems } from './ProductNav'
 import { ErrorBoundary } from './ErrorBoundary'
-import { LanguageSwitcher } from './LanguageSwitcher'
 
 const REVIEW_POLL_MS = 10_000
 // 用户文档入口：GitHub Wiki（Home 页），见 docs/modules/console.md「导航结构」。
@@ -36,7 +34,6 @@ export default function Layout() {
   const location = useLocation()
   const queryClient = useQueryClient()
   const { t } = useTranslation('nav')
-  const { locale, changeLocale } = useLocalePreference()
   const isMobile = useIsMobile()
   const [navOpen, setNavOpen] = useState(false)
 
@@ -273,8 +270,7 @@ export default function Layout() {
           .catch(() => undefined)
           .finally(() => {
             queryClient.clear()
-            // 语言是用户属性：登出清掉本机兜底语言，避免影响下一个登录的用户。
-            resetLocaleAfterLogout()
+            // 记住本机最近登录账号的界面语言，登录页沿用；换账号登录后由新账号偏好覆盖。
             navigate('/login', { replace: true })
           })
         return
@@ -356,10 +352,7 @@ export default function Layout() {
         >
           {desktopBrand}
           <div style={{ flex: 1 }} />
-          <div style={{ paddingInline: 24, display: 'flex', alignItems: 'center', gap: 12 }}>
-            <LanguageSwitcher locale={locale} onChange={changeLocale} compact />
-            {accountArea}
-          </div>
+          <div style={{ paddingInline: 24 }}>{accountArea}</div>
         </AntLayout.Header>
       )}
       <AntLayout style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
@@ -462,9 +455,6 @@ export default function Layout() {
             style={{ borderInlineEnd: 'none' }}
           />
           <div style={{ padding: '12px 16px' }}>{wikiLink}</div>
-          <div style={{ padding: '0 16px 12px' }}>
-            <LanguageSwitcher locale={locale} onChange={changeLocale} />
-          </div>
         </Drawer>
       )}
     </AntLayout>

@@ -67,8 +67,8 @@ export function useUserPreferences() {
 
 /**
  * 界面语言偏好（语言是用户属性，按人保存、跨设备生效、用户之间互不影响）。
- * - enabled 为 false 时不发起请求（未登录页面直接用本地兜底语言）；
- * - 读到服务端偏好即应用其 locale，覆盖本地缓存的上一个用户或浏览器语言；
+ * - enabled 为 false 时不发起请求（未登录页面沿用本机记住的语言 / 浏览器语言）；
+ * - 读到服务端偏好即应用其 locale 并写入 localStorage（记住当前账号语言），换账号登录后由新账号偏好覆盖；
  * - changeLocale 立即切换界面并乐观 PATCH；失败回滚并提示。
  */
 export function useLocalePreference(enabled = true) {

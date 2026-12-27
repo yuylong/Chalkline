@@ -1,6 +1,7 @@
 // 语言上下文与全局联动：antd ConfigProvider、dayjs、<html lang> 随当前语言切换。
 // 语言是用户属性：登录用户的语言偏好由服务端 user_preferences.locale 决定
-// （见 shared/preferences.ts 的 useLocalePreference）；未登录时使用 localStorage / 浏览器语言兜底。
+// （见 shared/preferences.ts 的 useLocalePreference），登录后记住到 localStorage；
+// 未登录 / 首次打开时按 localStorage（上次登录账号的语言）→ 浏览器语言 → 默认简体中文兜底。
 import { App as AntdApp, ConfigProvider } from 'antd'
 import antdEnUS from 'antd/locale/en_US'
 import antdZhCN from 'antd/locale/zh_CN'

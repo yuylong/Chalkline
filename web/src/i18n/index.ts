@@ -1,6 +1,7 @@
 // 控制台国际化入口（docs/tech.md「国际化（i18n）」、docs/modules/console.md「界面语言」）。
-// 语言是用户属性：登录用户由服务端 user_preferences.locale 决定（跨设备生效、用户之间互不影响），
-// 未登录时按 localStorage → 浏览器语言 → 默认简体中文 的顺序兜底。
+// 语言是用户属性：登录用户由服务端 user_preferences.locale 决定（跨设备生效、用户之间互不影响）。
+// 初始（本机无记录）按浏览器语言 → 默认简体中文；登录后把当前账号的语言记在 localStorage，
+// 之后未登录页面沿用该语言，直到换账号登录后由新账号偏好覆盖。
 // 词条按页面 / 领域分命名空间存放于 locales/<语言>/<命名空间>.json；
 // 缺词条时回退简体中文（fallbackLng），开发环境在启动与运行时告警。
 import i18next from 'i18next'
@@ -90,7 +91,7 @@ export function isLocale(value: unknown): value is Locale {
   return value === 'zh-CN' || value === 'en-US'
 }
 
-/** 读取未登录兜底语言：localStorage → 浏览器语言（en* → en-US，其余简体中文）。 */
+/** 读取初始语言：localStorage（上次登录账号记住的语言）→ 浏览器语言（en* → en-US，其余简体中文）。 */
 export function detectInitialLocale(): Locale {
   try {
     const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY)
@@ -165,7 +166,7 @@ function titleFor(locale: Locale): string {
   return res ?? resources['zh-CN'].common.app.consoleTitle
 }
 
-/** 应用界面语言：i18n、dayjs、<html lang>、页面标题同步切换；默认写入 localStorage 作为未登录兜底。 */
+/** 应用界面语言：i18n、dayjs、<html lang>、页面标题同步切换；默认写入 localStorage（记住当前账号的语言）。 */
 export function applyLocale(locale: Locale, opts: { persist?: boolean } = {}): void {
   void i18n.changeLanguage(locale)
   dayjs.locale(locale === 'en-US' ? 'en' : 'zh-cn')
@@ -178,23 +179,6 @@ export function applyLocale(locale: Locale, opts: { persist?: boolean } = {}): v
       // 存储不可用时忽略
     }
   }
-}
-
-/** 清除未登录兜底语言（登出时调用，避免上一个用户的语言影响下一个用户）。 */
-export function clearStoredLocale(): void {
-  try {
-    window.localStorage.removeItem(LOCALE_STORAGE_KEY)
-  } catch {
-    // 存储不可用时忽略
-  }
-}
-
-/** 登出后回到浏览器语言 / 默认中文，不写入 localStorage。 */
-export function resetLocaleAfterLogout(): Locale {
-  clearStoredLocale()
-  const next = detectInitialLocale()
-  applyLocale(next, { persist: false })
-  return next
 }
 
 // 模块加载即应用初始语言：dayjs、<html lang> 与标题在首屏渲染前就位。
