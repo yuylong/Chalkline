@@ -1,0 +1,159 @@
+{
+  "users": {
+    "title": "User management",
+    "subtitle": "Username is the login identifier and cannot be changed; disabling immediately invalidates JWTs and PATs",
+    "create": "New member",
+    "created": "Member created",
+    "updated": "Member updated",
+    "passwordReset": "Password reset",
+    "resetPassword": "Reset password",
+    "editTitle": "Edit member",
+    "editTitleWithName": "Edit member · {{username}}",
+    "resetTitle": "Reset password",
+    "resetTitleWithName": "Reset password · {{username}}",
+    "status": {
+      "active": "Active",
+      "disabled": "Disabled"
+    },
+    "roleOption": {
+      "admin": "admin · Administrator",
+      "pm": "pm · Product/Project",
+      "reviewer": "reviewer · Reviewer",
+      "dev": "dev · Developer",
+      "tester": "tester · Tester",
+      "tm": "tm · Test manager"
+    },
+    "authSource": {
+      "localOption": "Local authentication (platform password only)",
+      "ldapOption": "LDAP authentication (directory password only)",
+      "bothOption": "Dual authentication (either local or LDAP)",
+      "local": "Local",
+      "ldap": "LDAP",
+      "both": "Dual"
+    },
+    "col": {
+      "username": "Username",
+      "displayName": "Name",
+      "email": "Email",
+      "roles": "Roles",
+      "status": "Status",
+      "auth": "Authentication",
+      "ops": "Actions"
+    },
+    "form": {
+      "username": "Username",
+      "usernameRequired": "Please enter a username",
+      "usernamePattern": "2–32 lowercase letters/digits/underscore/hyphen/dot",
+      "usernamePlaceholder": "e.g. zhangsan",
+      "displayName": "Name",
+      "displayNameRequired": "Please enter a name",
+      "displayNamePlaceholder": "e.g. Zhang San",
+      "email": "Email",
+      "emailRequired": "Please enter an email",
+      "emailInvalid": "Must be a valid email",
+      "authSource": "Authentication method",
+      "authSourceExtra": "Configure and enable LDAP on the \"LDAP authentication\" page first; dual-auth members can sign in with either the local or LDAP password",
+      "authSourceEditExtra": "After switching to LDAP/dual auth, the member's next login is verified with the new source",
+      "initialPassword": "Initial password",
+      "newPassword": "New password",
+      "passwordMin": "At least 8 characters",
+      "roles": "Roles",
+      "rolesRequired": "Select at least one role",
+      "rolesPlaceholder": "Select global roles",
+      "status": "Status"
+    }
+  },
+  "audit": {
+    "title": "Audit logs",
+    "subtitle": "All write operations recorded, newest first",
+    "placeholder": {
+      "actorId": "Actor ID (e.g. usr_x / system)",
+      "action": "Action (e.g. gate.review)",
+      "subjectType": "Subject type",
+      "subjectId": "Subject ID",
+      "productId": "Product ID (filter by product)"
+    },
+    "col": {
+      "time": "Time",
+      "actor": "Actor",
+      "action": "Action",
+      "subject": "Subject",
+      "payload": "Payload"
+    }
+  },
+  "mcp": {
+    "status": {
+      "revoked": "Revoked",
+      "expired": "Expired",
+      "valid": "Valid"
+    },
+    "revoked": "Key revoked",
+    "connectionTitle": "MCP connection info",
+    "connectionAlert": "Coding agents connect to Chalkline via the endpoint below; authenticate with an API key generated on this page.",
+    "endpoint": "Endpoint",
+    "method": "Method / Transport",
+    "authHeader": "Auth header",
+    "authHeaderValue": "Authorization: Bearer <your API Key>",
+    "connectionNote": "API keys are only for MCP access and cannot be used to sign in to the console.",
+    "myKeysTitle": "My API keys",
+    "myKeysExtra": "Visible only to you; multiple keys allowed",
+    "generate": "Generate API key",
+    "revokeConfirm": "Revoke this key?",
+    "revokeConfirmDesc": "It stops working immediately; agents using this key will lose access.",
+    "revoke": "Revoke",
+    "generatedTitle": "API key generated",
+    "savedOk": "I've saved it",
+    "generatedAlert": "The plaintext key is shown only once; save it somewhere safe now. It cannot be viewed again after closing.",
+    "col": {
+      "name": "Name",
+      "status": "Status",
+      "createdAt": "Created at",
+      "expiresAt": "Expires at",
+      "ops": "Actions"
+    },
+    "form": {
+      "name": "Name",
+      "nameExtra": "Helps distinguish usage, e.g. \"CI Agent\"; leave empty for default",
+      "namePlaceholder": "e.g. CI Agent",
+      "ttlDays": "Validity (days)",
+      "ttlExtra": "Default 90 days, max 365 days",
+      "ttlRequired": "Please enter the validity period"
+    }
+  },
+  "credentials": {
+    "title": "My credentials",
+    "add": "+ Add credential",
+    "intro": "Outbound calls to external systems prefer your personal key; falls back to shared credentials when not configured. The key is encrypted at rest and never echoed.",
+    "saved": "Personal credential saved",
+    "deleted": "Deleted (outbound calls now use shared credentials)",
+    "empty": "No personal credentials",
+    "unspecifiedUrl": "No URL specified",
+    "authUnset": "Not set",
+    "deleteConfirm": "Delete this credential?",
+    "deleteConfirmDesc": "Submissions to this system will thereafter use shared credentials.",
+    "modalTitle": "Personal credential",
+    "col": {
+      "baseUrl": "Applicable URL",
+      "authType": "Auth type",
+      "updatedAt": "Updated at",
+      "ops": "Actions"
+    },
+    "authType": {
+      "token": "API Key / Token",
+      "basic": "Username + password"
+    },
+    "form": {
+      "providerRequired": "Please select a provider",
+      "providerExtra": "Credentials apply per (provider, server URL); the same provider can have different keys for different URLs",
+      "baseUrl": "Applicable URL",
+      "baseUrlRequired": "Please enter the applicable URL",
+      "baseUrlExtra": "Choose from the global server list or enter any URL",
+      "authType": "Auth type",
+      "authTypeRequired": "Please select an auth type",
+      "authUsername": "Username",
+      "authUsernameRequired": "Please enter a username",
+      "authSecret": "Key / password",
+      "authSecretExtra": "Encrypted at rest and never echoed; leave empty to keep the saved credential"
+    }
+  }
+}

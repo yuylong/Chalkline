@@ -1,18 +1,15 @@
-// 个人属性（右上角头像菜单）：维护本人显示名与邮箱。
+// 个人属性（右上角头像菜单）：维护本人显示名、邮箱与界面语言。
 // 用户名、角色、状态、认证来源只读展示——这些由 admin 在「用户管理」调整。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { App, Button, Card, Descriptions, Form, Input, Space, Tag, Typography } from 'antd'
 import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
+import { LanguageSwitcher } from '../../components/LanguageSwitcher'
 import { apiGet, apiPatch } from '../../shared/api'
+import { useLocalePreference } from '../../shared/preferences'
 import { userLabel } from '../../shared/status'
 import type { UpdateProfileInput, UserView, WhoamiView } from '../../shared/types'
 import { ApiErrorBanner, PageLoading } from '../../shared/ui'
-
-const AUTH_SOURCE_LABELS: Record<string, string> = {
-  local: '本地认证',
-  ldap: 'LDAP 认证',
-  both: '双认证',
-}
 
 const ROLE_COLORS: Record<string, string> = {
   admin: 'red',
@@ -26,6 +23,8 @@ const ROLE_COLORS: Record<string, string> = {
 export default function Profile() {
   const queryClient = useQueryClient()
   const { message } = App.useApp()
+  const { t } = useTranslation('profile')
+  const { locale, changeLocale } = useLocalePreference()
   const [form] = Form.useForm<UpdateProfileInput>()
 
   const { data, isPending, isError, error } = useQuery({
@@ -41,7 +40,7 @@ export default function Profile() {
   const updateMut = useMutation({
     mutationFn: (v: UpdateProfileInput) => apiPatch<UserView>('/auth/me', v),
     onSuccess: (updated) => {
-      message.success('个人属性已更新')
+      message.success(t('updated'))
       queryClient.setQueryData<WhoamiView>(['whoami'], (prev) =>
         prev ? { ...prev, user: updated } : prev,
       )
@@ -54,14 +53,16 @@ export default function Profile() {
   if (isPending && !user) return <PageLoading />
   if (isError) return <ApiErrorBanner error={error} />
 
+  const authSource = user?.authSource ?? 'local'
+
   return (
-    <Card title="个人属性" style={{ maxWidth: 640 }}>
+    <Card title={t('title')} style={{ maxWidth: 640 }}>
       <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-        {user ? userLabel(user) : '…'}：用户名与角色由管理员维护，这里只可修改显示名与邮箱。
+        {t('intro', { name: user ? userLabel(user) : '…' })}
       </Typography.Paragraph>
       <Descriptions column={1} size="small" bordered style={{ marginBottom: 24 }}>
-        <Descriptions.Item label="用户名">{user?.username ?? '—'}</Descriptions.Item>
-        <Descriptions.Item label="角色">
+        <Descriptions.Item label={t('username')}>{user?.username ?? '—'}</Descriptions.Item>
+        <Descriptions.Item label={t('roles')}>
           <Space size={4} wrap>
             {(user?.roles ?? []).map((r) => (
               <Tag key={r} color={ROLE_COLORS[r] ?? 'default'}>
@@ -70,11 +71,23 @@ export default function Profile() {
             ))}
           </Space>
         </Descriptions.Item>
-        <Descriptions.Item label="状态">
-          {user?.status === 'active' ? <Tag color="green">启用</Tag> : <Tag color="red">停用</Tag>}
+        <Descriptions.Item label={t('status')}>
+          {user?.status === 'active' ? (
+            <Tag color="green">{t('statusActive')}</Tag>
+          ) : (
+            <Tag color="red">{t('statusDisabled')}</Tag>
+          )}
         </Descriptions.Item>
-        <Descriptions.Item label="认证方式">
-          <Tag color="default">{AUTH_SOURCE_LABELS[user?.authSource ?? 'local'] ?? user?.authSource}</Tag>
+        <Descriptions.Item label={t('authSource')}>
+          <Tag color="default">{t(`authSourceLabels.${authSource}`, { defaultValue: authSource })}</Tag>
+        </Descriptions.Item>
+        <Descriptions.Item label={t('language')}>
+          <Space size={12} wrap>
+            <LanguageSwitcher locale={locale} onChange={changeLocale} />
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {t('languageExtra')}
+            </Typography.Text>
+          </Space>
         </Descriptions.Item>
       </Descriptions>
       <Form<UpdateProfileInput>
@@ -84,24 +97,24 @@ export default function Profile() {
       >
         <Form.Item
           name="displayName"
-          label="姓名"
-          rules={[{ required: true, message: '请输入姓名' }]}
+          label={t('displayName')}
+          rules={[{ required: true, message: t('displayNameRequired') }]}
         >
-          <Input placeholder="如 张三" />
+          <Input placeholder={t('displayNamePlaceholder')} />
         </Form.Item>
         <Form.Item
           name="email"
-          label="邮箱"
-          extra="任务通知等邮件会发送到该地址"
+          label={t('email')}
+          extra={t('emailExtra')}
           rules={[
-            { required: true, message: '请输入邮箱' },
-            { type: 'email', message: '需为合法邮箱' },
+            { required: true, message: t('emailRequired') },
+            { type: 'email', message: t('emailInvalid') },
           ]}
         >
-          <Input placeholder="name@example.com" />
+          <Input placeholder={t('emailPlaceholder')} />
         </Form.Item>
         <Button type="primary" htmlType="submit" loading={updateMut.isPending}>
-          保存
+          {t('save')}
         </Button>
       </Form>
     </Card>

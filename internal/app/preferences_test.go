@@ -15,6 +15,18 @@ func TestValidDisplayMode(t *testing.T) {
 	}
 }
 
+// TestValidLocale 验证界面语言白名单：仅 zh-CN / en-US 合法，其他值须 422。
+func TestValidLocale(t *testing.T) {
+	if !validLocale(LocaleZhCN) || !validLocale(LocaleEnUS) {
+		t.Fatal("zh-CN / en-US 应为合法界面语言")
+	}
+	for _, locale := range []string{"", "zh", "en", "zh_cn", "en_US", "ZH-CN", "fr-FR"} {
+		if validLocale(locale) {
+			t.Errorf("%q 不应通过白名单", locale)
+		}
+	}
+}
+
 // TestNormalizeRecentIDs 验证最近查看 id：拒绝空项、去重保序、截断上限。
 func TestNormalizeRecentIDs(t *testing.T) {
 	got, err := normalizeRecentIDs([]string{"a", "b", "a", "c"})

@@ -1,0 +1,347 @@
+{
+  "action": {
+    "saveConfig": "Save configuration"
+  },
+  "lastUpdated": "Last updated: {{time}}",
+  "configured": "Configured",
+  "notConfigured": "Not configured",
+  "provider": {
+    "outline": "outline (knowledge base)",
+    "inline": "inline (in-platform Markdown)",
+    "git": "git (repository)",
+    "svn": "svn (repository)",
+    "file": "file (attachment)",
+    "url": "url (external link)",
+    "redmine": "redmine (process records)"
+  },
+  "url": {
+    "required": "Please enter the connection URL",
+    "protocol": "Must be an http/https URL",
+    "creds": "Credentials must not be embedded",
+    "invalid": "Not a valid URL"
+  },
+  "workflows": {
+    "title": "Workflow templates",
+    "allScopes": "All scopes",
+    "importYaml": "Import YAML",
+    "create": "New template",
+    "saved": "Template saved",
+    "archived": "Template archived",
+    "loadFailed": "Failed to load template",
+    "export": "Export",
+    "archiveConfirm": "Archived templates can no longer start new instances. Continue?",
+    "archive": "Archive",
+    "downloadYaml": "Download YAML",
+    "scope": {
+      "task": "Task (task)",
+      "iteration": "Iteration (iteration)"
+    },
+    "status": {
+      "active": "Active",
+      "archived": "Archived"
+    },
+    "modeTitle": {
+      "create": "New workflow template",
+      "edit": "Edit workflow template",
+      "import": "Import workflow template",
+      "export": "Export workflow template"
+    },
+    "hint": {
+      "import": "Paste exported YAML to import a workflow.",
+      "edit": "Saving creates a new version; running instances are unaffected.",
+      "create": "Node types: normal / auto / terminal; gate fields: gate.approvals, gate.roles, gate.artifacts."
+    },
+    "template": {
+      "comment": "Example workflow template: single terminal task flow. The server validates the DAG and gates on save.",
+      "name": "Custom task workflow",
+      "startName": "Start",
+      "doneName": "Done"
+    },
+    "col": {
+      "id": "Template ID",
+      "name": "Name",
+      "scope": "Scope",
+      "version": "Version",
+      "status": "Status",
+      "ops": "Actions"
+    }
+  },
+  "kinds": {
+    "title": "Artifact kinds",
+    "intro": "Built-in kinds cannot be deleted; referenced kinds must be unreferenced before deletion or archiving.",
+    "create": "New artifact kind",
+    "createAction": "Create",
+    "editTitle": "Edit artifact kind · {{key}}",
+    "deleteConfirm": "Delete artifact kind {{key}}?",
+    "deleteConfirmDesc": "Only custom kinds never referenced by templates or artifacts can be deleted; references are reported when they exist.",
+    "created": "Artifact kind created",
+    "updated": "Artifact kind updated",
+    "deleted": "Artifact kind deleted",
+    "archivedMsg": "Archived (no longer shown when creating artifacts)",
+    "restoredMsg": "Restored",
+    "ledger": "Ledger (multiple)",
+    "single": "Single",
+    "builtin": "Built-in",
+    "custom": "Custom",
+    "archived": "Archived",
+    "active": "Active",
+    "restore": "Restore",
+    "archive": "Archive",
+    "col": {
+      "key": "Key",
+      "label": "Name",
+      "providers": "Allowed providers",
+      "multiplicity": "Multiplicity",
+      "status": "Status",
+      "updatedAt": "Updated at",
+      "ops": "Actions"
+    },
+    "form": {
+      "key": "Key (immutable)",
+      "keyRequired": "Please enter a key",
+      "keyPattern": "snake_case starting with a lowercase letter (2–50 chars, a-z0-9_ only)",
+      "keyPlaceholder": "e.g. customer_note",
+      "label": "Display name",
+      "labelRequired": "Please enter a display name",
+      "labelPlaceholder": "e.g. Customer meeting notes",
+      "description": "Description (optional)",
+      "descriptionPlaceholder": "What scenarios this kind is used for and what it should contain",
+      "providers": "Allowed providers",
+      "providersRequired": "Select at least one provider",
+      "providersLocked": "Allowed providers of built-in kinds cannot be changed",
+      "providersPlaceholder": "Select allowed providers",
+      "multi": "Ledger type (multiple per node)",
+      "multiExtra": "Cannot be changed after creation: each artifact is appended in order without overwriting the previous one or invalidating approvals.",
+      "archived": "Archived (hidden from creation dropdowns)"
+    }
+  },
+  "system": {
+    "intro": "Platform-level infrastructure settings (email, authentication, LLM, event subscriptions) maintained by admins only; changes apply platform-wide.",
+    "tab": {
+      "smtp": "Email",
+      "ldap": "LDAP authentication",
+      "llm": "LLM",
+      "webhooks": "Webhook subscriptions"
+    }
+  },
+  "smtp": {
+    "title": "Email configuration (SMTP sending)",
+    "subtitle": "Password is encrypted at rest (CHALKLINE_SECRET_KEY) and never echoed; notifications are sent per event to relevant members (the email in their profile)",
+    "saved": "Email configuration saved (takes effect on the next delivery cycle)",
+    "clearedPassword": "Saved password cleared (falls back to CHALKLINE_SMTP_PASSWORD)",
+    "testSent": "Test email sent to the signed-in account's email; please check your inbox",
+    "clearPasswordConfirm": "Clear the saved password?",
+    "clearPasswordDesc": "After clearing, falls back to CHALKLINE_SMTP_PASSWORD",
+    "clearPassword": "Clear saved password",
+    "testConfirm": "Send a test email?",
+    "testConfirmDesc": "Sends a test email to the signed-in account's email using the current effective configuration",
+    "sendTest": "Send test email",
+    "tlsMode": {
+      "none": "none (plaintext)",
+      "starttls": "STARTTLS (common on 587)",
+      "tls": "TLS (implicit, common on 465)"
+    },
+    "authMethod": {
+      "auto": "auto (chosen from server capabilities)",
+      "plain": "PLAIN (simple password)",
+      "login": "LOGIN (simple password)",
+      "cramMd5": "CRAM-MD5 (challenge-response)"
+    },
+    "form": {
+      "enabled": "Enable email notifications",
+      "consoleUrl": "Console URL (for email links)",
+      "consoleUrlEnv": "Leave empty to use the environment default: {{value}}; tasks / iterations / nodes in emails link to this address",
+      "consoleUrlExtra": "Tasks / iterations / nodes in emails link to this address for one-click navigation; leave empty to show plain text only",
+      "consoleUrlInvalid": "Must be an absolute URL starting with http(s)://",
+      "consoleUrlQueryInvalid": "Must not contain a query string, fragment, or embedded credentials",
+      "host": "SMTP server",
+      "envDefault": "Leave empty to use the environment default: {{value}}",
+      "emptyDefault": "Leave empty = not configured (environment variable not set either)",
+      "hostInvalid": "Must be a bare hostname (no protocol or port)",
+      "port": "Port",
+      "portExtra": "0 = default 25",
+      "tlsMode": "TLS mode",
+      "tlsModeEnv": "Leave empty to use the environment default: {{value}} (CHALKLINE_SMTP_TLS)",
+      "tlsModeExtra": "Defaults to none when CHALKLINE_SMTP_TLS is unset",
+      "useEnvDefault": "Use environment default",
+      "tlsSkipVerify": "Skip certificate verification",
+      "tlsSkipVerifyExtra": "Enable only for internal self-signed certificates; must be off for public SMTP (off by default)",
+      "authMethod": "Authentication method",
+      "authMethodEnv": "Leave empty to use the environment default: {{value}} (CHALKLINE_SMTP_AUTH_METHOD)",
+      "authMethodExtra": "Defaults to auto when CHALKLINE_SMTP_AUTH_METHOD is unset (chosen from server capabilities)",
+      "username": "Username (optional; used to log in with the chosen method)",
+      "password": "Password",
+      "passwordPlaceholder": "Leave empty = keep the saved password",
+      "from": "From address",
+      "fromInvalid": "Not a valid email address",
+      "fallbackRecipients": "Fallback recipients (read-only, set via CHALKLINE_NOTIFY_EMAILS)",
+      "fallbackRecipientsExtra": "Notifications go to relevant members (task owners, eligible reviewers, product owners, etc.); used only when no relevant member can be resolved",
+      "noFallbackRecipients": "No fallback recipients configured"
+    }
+  },
+  "ldap": {
+    "title": "LDAP authentication",
+    "subtitle": "Bind password is encrypted at rest (CHALKLINE_SECRET_KEY) and never echoed; each member's auth source (local/LDAP/both) is set in User Management",
+    "saved": "LDAP configuration saved (takes effect on next login)",
+    "clearedPassword": "Saved bind password cleared (falls back to anonymous bind)",
+    "testOk": "LDAP connection OK (dial, bind, and test search all succeeded)",
+    "bindTestOk": "User {{username}} authenticated via LDAP",
+    "clearPasswordConfirm": "Clear the saved bind password?",
+    "clearPasswordDesc": "After clearing, falls back to anonymous bind",
+    "clearPassword": "Clear saved password",
+    "testConfirm": "Test LDAP connectivity?",
+    "testConfirmDesc": "Dials the server, binds the service account, and runs a test search with the filter",
+    "testButton": "Test connection",
+    "bindTestButton": "Test user login",
+    "bindTestModalTitle": "Test user login (full LDAP verification)",
+    "bindTestIntro": "Looks up the user with the current effective configuration and verifies the bind with the entered password; the password is used only for this test and is not saved.",
+    "tlsMode": {
+      "none": "none (plaintext)",
+      "starttls": "STARTTLS (upgrade in-band)",
+      "tls": "TLS (implicit, common on 636)"
+    },
+    "form": {
+      "enabled": "Enable LDAP authentication",
+      "enabledExtra": "When disabled, ldap/both members cannot sign in via LDAP",
+      "host": "LDAP server",
+      "hostInvalid": "Must be a bare hostname (no protocol or port)",
+      "port": "Port",
+      "portExtra": "0 = default 389 (implicit TLS commonly 636)",
+      "tlsMode": "TLS mode",
+      "tlsSkipVerify": "Skip certificate verification",
+      "tlsSkipVerifyExtra": "Enable only for internal self-signed certificates; must be off for public LDAP (off by default)",
+      "bindDn": "Service account DN (optional)",
+      "bindDnExtra": "Leave empty = anonymous search (the directory must allow anonymous user lookups)",
+      "bindPassword": "Service account password",
+      "passwordPlaceholder": "Leave empty = keep the saved password",
+      "userSearchBase": "User search Base DN",
+      "userSearchBaseInvalid": "Must be a DN, e.g. ou=people,dc=example,dc=com",
+      "userSearchFilter": "User search filter",
+      "userSearchFilterExtra": "Must contain %s for the login name: OpenLDAP usually (uid=%s), Active Directory usually (sAMAccountName=%s)",
+      "filterMissingPlaceholder": "Must include the %s login name placeholder",
+      "filterInvalid": "Must be a parenthesized filter, e.g. (uid=%s)",
+      "timeoutSeconds": "Timeout (seconds)",
+      "username": "Login name",
+      "usernameRequired": "Please enter the login name",
+      "usernamePlaceholder": "e.g. zhangsan",
+      "password": "Password",
+      "passwordRequired": "Please enter the password"
+    }
+  },
+  "llm": {
+    "title": "LLM configuration (BYOK)",
+    "subtitle": "OpenAI-compatible protocol; API key is encrypted at rest (CHALKLINE_SECRET_KEY) and never echoed",
+    "alertMessage": "Configuration only; no model calls are triggered yet",
+    "alertDescription": "This configuration serves future automation (spec drafts, artifact summaries, pre-reviews, etc.); use \"Test connection\" now to verify connectivity.",
+    "saved": "LLM configuration saved (takes effect on the next call)",
+    "clearedKey": "Saved API key cleared (falls back to CHALKLINE_LLM_API_KEY)",
+    "clearKeyConfirm": "Clear the saved API key?",
+    "clearKeyDesc": "After clearing, falls back to CHALKLINE_LLM_API_KEY",
+    "clearKeyButton": "Clear saved key",
+    "testOk": "Connectivity test passed: URL, key, and model are all usable",
+    "testConfirm": "Test connectivity?",
+    "testConfirmDesc": "Makes a very short model call with the current effective configuration",
+    "testButton": "Test connection",
+    "provider": {
+      "ollama": "Ollama (local, key optional)",
+      "custom": "Self-hosted / other (OpenAI-compatible)"
+    },
+    "form": {
+      "enabled": "Enable LLM features",
+      "enabledExtra": "When disabled, automation skips all model calls",
+      "provider": "Provider type",
+      "providerEnv": "Environment default: {{value}}",
+      "baseUrl": "API base URL",
+      "envDefault": "Leave empty to use the environment default: {{value}}",
+      "baseUrlExtra": "Must include protocol and version prefix, e.g. https://api.openai.com/v1",
+      "baseUrlProtocolInvalid": "Must start with http:// or https://",
+      "baseUrlCredsInvalid": "The URL must not embed credentials; enter the key below",
+      "model": "Model name",
+      "modelExtra": "e.g. gpt-4o-mini / qwen2.5:7b",
+      "modelWhitespaceInvalid": "Model name must not contain whitespace",
+      "apiKey": "API key",
+      "apiKeyPlaceholder": "Leave empty = keep the saved API key",
+      "headers": "Custom request headers",
+      "headersExtra": "Some gateways (e.g. OpenCode-like services) need extra headers. Stored in plaintext as non-secret values and echoed for editing; put secrets in the API key above (Bearer). Cannot override Authorization / Content-Type / User-Agent / Host.",
+      "headersEnv": "Environment default: {{value}}",
+      "addHeader": "+ Add header",
+      "temperature": "Sampling temperature",
+      "temperatureExtra": "Lower is more stable; 0–0.5 recommended for spec and summary tasks",
+      "maxTokens": "Max tokens per response",
+      "maxTokensExtra": "0 = server / model default",
+      "timeoutSeconds": "Per-call timeout (seconds)",
+      "timeoutSecondsExtra": "0 = default 60s; max 600s",
+      "tlsSkipVerify": "Skip certificate verification",
+      "tlsSkipVerifyExtra": "Enable only for internal self-signed certificates; must be off for public model services (off by default)",
+      "tlsSkipVerifyExtraEnv": "Enable only for internal self-signed certificates; must be off for public model services. Environment default: enabled (CHALKLINE_LLM_TLS_SKIP_VERIFY)"
+    }
+  },
+  "providers": {
+    "title": "Global providers (server list)",
+    "add": "+ Add server",
+    "intro": "Global external server list used for iteration provider binding and personal credential selection; no credentials are stored.",
+    "empty": "No servers",
+    "filter": {
+      "all": "All · {{count}}"
+    },
+    "added": "Server added",
+    "updated": "Server updated",
+    "deleted": "Server deleted",
+    "editTitle": "Edit server",
+    "addTitle": "Add server",
+    "deleteConfirm": "Delete this server?",
+    "deleteConfirmDesc": "Saved iteration bindings are unaffected; the server simply no longer appears in selection lists.",
+    "col": {
+      "kind": "Type",
+      "name": "Name",
+      "baseUrl": "URL",
+      "enabled": "Selectable",
+      "updatedAt": "Updated at",
+      "ops": "Actions"
+    },
+    "form": {
+      "kind": "Type",
+      "name": "Name",
+      "nameRequired": "Please enter a name",
+      "namePlaceholder": "e.g. Company GitLab / R&D Dept 1 Redmine",
+      "baseUrl": "Base URL",
+      "note": "Note (optional)",
+      "notePlaceholder": "e.g. R&D Dept 1 repository"
+    }
+  },
+  "webhooks": {
+    "title": "Webhook subscriptions",
+    "signature": "Signature header X-Chalkline-Signature (sha256=HMAC), secret is the global CHALKLINE_WEBHOOK_SECRET",
+    "create": "New subscription",
+    "created": "Subscription created",
+    "deleted": "Subscription deleted",
+    "deleteConfirm": "Delete this subscription?",
+    "all": "All",
+    "deliveryOk": "Success",
+    "deliveryFail": "Failed",
+    "notDelivered": "Not delivered",
+    "modalTitle": "New webhook subscription",
+    "status": {
+      "active": "Active",
+      "paused": "Paused"
+    },
+    "col": {
+      "name": "Name",
+      "url": "URL",
+      "eventTypes": "Event types",
+      "status": "Status",
+      "lastDelivery": "Last delivery",
+      "ops": "Actions"
+    },
+    "form": {
+      "name": "Subscription name",
+      "nameRequired": "Please enter a name",
+      "namePlaceholder": "e.g. CI trigger",
+      "url": "Receiver URL (http/https)",
+      "urlRequired": "Please enter a URL",
+      "urlInvalid": "Must be a valid URL",
+      "eventTypes": "Subscribed events (none selected = all events)",
+      "eventTypesPlaceholder": "All events"
+    }
+  }
+}

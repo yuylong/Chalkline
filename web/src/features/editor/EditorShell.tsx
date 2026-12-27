@@ -3,6 +3,7 @@
 // 未保存修改时关闭页面会提示。
 import { Alert, Button, Space, Tag, Typography } from 'antd'
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
 export interface EditorShellProps {
@@ -48,6 +49,7 @@ export function EditorShell({
   top,
   children,
 }: EditorShellProps) {
+  const { t } = useTranslation('editor')
   const navigate = useNavigate()
   const saveActionRef = useRef<() => void>(() => undefined)
   saveActionRef.current = () => {
@@ -87,7 +89,7 @@ export function EditorShell({
   }, [])
 
   const close = () => {
-    if (dirty && !window.confirm('有未保存的修改，确定关闭编辑窗口？')) return
+    if (dirty && !window.confirm(t('shell.confirmClose'))) return
     if (window.opener) {
       window.close()
       return
@@ -97,13 +99,13 @@ export function EditorShell({
 
   let status: ReactNode
   if (readonlyReason) {
-    status = <Tag>只读</Tag>
+    status = <Tag>{t('shell.readonly')}</Tag>
   } else if (saving) {
-    status = <Tag color="processing">保存中…</Tag>
+    status = <Tag color="processing">{t('shell.saving')}</Tag>
   } else if (dirty) {
-    status = <Tag color="warning">未保存</Tag>
+    status = <Tag color="warning">{t('shell.unsaved')}</Tag>
   } else {
-    status = <Tag color="success">已保存</Tag>
+    status = <Tag color="success">{t('shell.saved')}</Tag>
   }
 
   return (
@@ -121,7 +123,7 @@ export function EditorShell({
         }}
       >
         <Button size="small" type="text" onClick={close}>
-          ← 关闭
+          {t('shell.close')}
         </Button>
         <div style={{ flex: 1, minWidth: 160 }}>
           <Space size={[8, 4]} wrap>
@@ -139,7 +141,7 @@ export function EditorShell({
         <Space size={8} wrap>
           {status}
           <Button size="small" onClick={onToggleSource}>
-            {sourceMode ? '返回所见即所得' : '源码模式'}
+            {sourceMode ? t('shell.backToWysiwyg') : t('shell.sourceMode')}
           </Button>
           <Button
             size="small"
@@ -148,7 +150,7 @@ export function EditorShell({
             disabled={saveDisabled || !!readonlyReason}
             onClick={() => saveActionRef.current()}
           >
-            保存
+            {t('common:action.save')}
           </Button>
         </Space>
       </header>

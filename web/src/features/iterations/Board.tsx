@@ -3,11 +3,12 @@
 // 节点序最后），cancelled 单独成列，草稿（未转正、无工作流实例）单独成列。
 // 并行分支节点天然并列展示。归组规则与纵向列表视图共用（taskLanes.ts）。
 import { Card, Empty, Skeleton, Space, Tag, Typography } from 'antd'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
-import { memberNameOf, priorityMeta, taskKindMeta } from '../../shared/status'
+import { memberNameOf, metaLabel, priorityMeta, taskKindMeta } from '../../shared/status'
 import type { InstanceView, TaskView } from '../../shared/types'
 import { ModuleTags } from '../../shared/ui'
-import { groupTasksByLane, orderedLanes } from './taskLanes'
+import { groupTasksByLane, laneLabel, orderedLanes } from './taskLanes'
 
 interface BoardProps {
   tasks: TaskView[]
@@ -19,10 +20,11 @@ interface BoardProps {
 
 export default function TaskBoard({ tasks, workflows, memberNames, loading }: BoardProps) {
   const navigate = useNavigate()
+  const { t } = useTranslation('iterations')
 
   if (loading) return <Skeleton active paragraph={{ rows: 6 }} />
   if (tasks.length === 0) {
-    return <Empty description="迭代下暂无任务" />
+    return <Empty description={t('tasks.empty')} />
   }
 
   const laneTitles = orderedLanes(workflows)
@@ -38,50 +40,50 @@ export default function TaskBoard({ tasks, workflows, memberNames, loading }: Bo
             size="small"
             title={
               <span style={{ fontSize: 13 }}>
-                {title} <Typography.Text type="secondary">· {items.length}</Typography.Text>
+                {laneLabel(t, title)} <Typography.Text type="secondary">· {items.length}</Typography.Text>
               </span>
             }
             style={{ minWidth: 230, flex: '1 1 230px', background: '#fafafa' }}
           >
             {items.length === 0 ? (
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                暂无任务
+                {t('tasks.laneEmpty')}
               </Typography.Text>
             ) : (
               <Space direction="vertical" size={8} style={{ width: '100%' }}>
-                {items.map((t) => (
+                {items.map((task) => (
                   <Card
-                    key={t.id}
+                    key={task.id}
                     size="small"
                     hoverable
-                    onClick={() => navigate(`/tasks/${t.id}`)}
+                    onClick={() => navigate(`/tasks/${task.id}`)}
                     styles={{ body: { padding: '8px 12px' } }}
                   >
                     <Space size={6} wrap style={{ marginBottom: 2 }}>
                       <Typography.Text strong style={{ fontSize: 12 }}>
-                        {t.draft ? '草稿' : t.number}
+                        {task.draft ? t('tasks.draft') : task.number}
                       </Typography.Text>
                       <Tag
-                        color={taskKindMeta[t.kind]?.color ?? 'default'}
+                        color={taskKindMeta[task.kind]?.color ?? 'default'}
                         style={{ marginInlineEnd: 0 }}
                       >
-                        {taskKindMeta[t.kind]?.label ?? t.kind}
+                        {metaLabel(t, taskKindMeta, task.kind)}
                       </Tag>
                       <Tag
-                        color={priorityMeta[t.priority]?.color ?? 'default'}
+                        color={priorityMeta[task.priority]?.color ?? 'default'}
                         style={{ marginInlineEnd: 0 }}
                       >
-                        {priorityMeta[t.priority]?.label ?? t.priority}
+                        {metaLabel(t, priorityMeta, task.priority)}
                       </Tag>
                     </Space>
-                    <div style={{ fontSize: 13 }}>{t.title}</div>
+                    <div style={{ fontSize: 13 }}>{task.title}</div>
                     <ModuleTags
-                      modules={t.modules}
+                      modules={task.modules}
                       style={{ marginTop: 4, width: '100%' }}
                       tagStyle={{ fontSize: 11 }}
                     />
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {t.assigneeId ? memberNameOf(memberNames, t.assigneeId) : '未指派'}
+                      {task.assigneeId ? memberNameOf(memberNames, task.assigneeId) : t('tasks.unassigned')}
                     </Typography.Text>
                   </Card>
                 ))}

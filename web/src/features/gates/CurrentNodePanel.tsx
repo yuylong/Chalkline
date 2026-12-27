@@ -10,11 +10,12 @@
 // 数据来源：实例视图（父组件已持有 wfQuery）与 next-action 阻塞项，均为服务端事实。
 import { App, Button, Card, Modal, Popconfirm, Space, Tag, Timeline, Typography } from 'antd'
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { apiPost } from '../../shared/api'
 import { artifactEditorPath, documentViewerPath, openEditorWindow, type DocumentViewContext } from '../../shared/documents'
 import { Markdown } from '../../shared/markdown'
-import { ACTIONABLE_STATUSES, fmtTime, memberNameOf, nodeStatusMeta } from '../../shared/status'
+import { ACTIONABLE_STATUSES, fmtTime, memberNameOf, metaLabel, nodeStatusMeta } from '../../shared/status'
 import { BlockerList } from '../../shared/ui'
 import type {
   ApprovalHistoryView,
@@ -59,14 +60,15 @@ function providerLabel(provider: string): string {
  */
 function ArtifactMeta({ artifact, memberNames }: { artifact: ArtifactRef; memberNames?: Record<string, string> }) {
   const { labelOf } = useArtifactKindOptions()
+  const { t } = useTranslation('gates')
   return (
     <Space wrap size={[8, 4]}>
       <Tag color="orange">{labelOf(artifact.kind)}</Tag>
       <Tag>{artifact.provider}</Tag>
-      <Typography.Text strong>{artifact.title || artifact.externalPath || '（无标题文档）'}</Typography.Text>
+      <Typography.Text strong>{artifact.title || artifact.externalPath || t('node.untitled')}</Typography.Text>
       {artifact.provider !== 'inline' && artifact.url && (
         <a href={artifact.url} target="_blank" rel="noreferrer">
-          在 {providerLabel(artifact.provider)} 打开
+          {t('node.openIn', { provider: providerLabel(artifact.provider) })}
         </a>
       )}
       {artifact.createdAt && (
@@ -76,7 +78,7 @@ function ArtifactMeta({ artifact, memberNames }: { artifact: ArtifactRef; member
       )}
       {artifact.submittedBy && (
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          提交人 {memberNameOf(memberNames ?? {}, artifact.submittedBy)}
+          {t('node.submittedBy', { name: memberNameOf(memberNames ?? {}, artifact.submittedBy) })}
         </Typography.Text>
       )}
     </Space>
@@ -85,6 +87,7 @@ function ArtifactMeta({ artifact, memberNames }: { artifact: ArtifactRef; member
 
 /** 文档正文（只在弹窗里渲染）：外部落点路径 + Markdown 正文 + 提交时点快照。 */
 function ArtifactDocumentBody({ artifact }: { artifact: ArtifactRef }) {
+  const { t } = useTranslation('gates')
   return (
     <Space direction="vertical" size={10} style={{ width: '100%' }}>
       {artifact.externalPath && <ExternalPathBar path={artifact.externalPath} url={artifact.url} />}
@@ -94,12 +97,12 @@ function ArtifactDocumentBody({ artifact }: { artifact: ArtifactRef }) {
         </div>
       ) : (
         <Typography.Text type="secondary">
-          {artifact.url ? '正文在外部系统，点上方链接查看。' : '无正文'}
+          {artifact.url ? t('node.externalBody') : t('node.noBody')}
         </Typography.Text>
       )}
       {artifact.snapshot && Object.keys(artifact.snapshot).length > 0 && (
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          提交时点快照：{JSON.stringify(artifact.snapshot)}
+          {t('node.snapshotInline', { snapshot: JSON.stringify(artifact.snapshot) })}
         </Typography.Text>
       )}
     </Space>
@@ -120,6 +123,7 @@ export function ArtifactDocumentModal({
   onClose: () => void
 }) {
   const { labelOf } = useArtifactKindOptions()
+  const { t } = useTranslation('gates')
   const fullscreenHref =
     artifact?.id && documentContext
       ? documentViewerPath(documentContext.scope, documentContext.workItemId, artifact.id)
@@ -127,7 +131,7 @@ export function ArtifactDocumentModal({
   return (
     <Modal
       open={artifact !== null}
-      title={artifact ? `文档 · ${artifact.title || labelOf(artifact.kind)}` : ''}
+      title={artifact ? t('node.documentTitle', { title: artifact.title || labelOf(artifact.kind) }) : ''}
       onCancel={onClose}
       footer={null}
       width={760}
@@ -144,9 +148,9 @@ export function ArtifactDocumentModal({
                 href={fullscreenHref}
                 target="_blank"
                 rel="noreferrer"
-                title="在新标签页打开，适合评审投屏"
+                title={t('artifacts.openInNewTab')}
               >
-                全屏展示
+                {t('artifacts.fullscreen')}
               </Button>
             )}
           </div>
@@ -200,6 +204,7 @@ export function ArtifactRow({
   showSummary?: boolean
   onView: () => void
 }) {
+  const { t } = useTranslation('gates')
   const preview = showSummary ? artifactPreview(artifact) : ''
   return (
     <div
@@ -223,7 +228,7 @@ export function ArtifactRow({
       <Space size={0}>
         {actions}
         <Button size="small" type="link" onClick={onView}>
-          查看文档
+          {t('node.viewDocument')}
         </Button>
       </Space>
     </div>
@@ -235,6 +240,7 @@ export function ArtifactRow({
  * outline 是「迭代 / 节点 / 文档标题」，git/svn 是仓库内文件路径。
  */
 function ExternalPathBar({ path, url }: { path: string; url?: string }) {
+  const { t } = useTranslation('gates')
   const segments = path.split(' / ').filter((s) => s.trim() !== '')
   return (
     <div
@@ -251,7 +257,7 @@ function ExternalPathBar({ path, url }: { path: string; url?: string }) {
       }}
     >
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        外部路径
+        {t('node.externalPath')}
       </Typography.Text>
       {segments.map((seg, i) => (
         <span key={`${seg}-${i}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -261,7 +267,7 @@ function ExternalPathBar({ path, url }: { path: string; url?: string }) {
       ))}
       {url && (
         <a href={url} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>
-          打开
+          {t('node.open')}
         </a>
       )}
     </div>
@@ -276,6 +282,7 @@ function ApprovalTimeline({
   approvals: Array<Pick<ApprovalRecord, 'reviewerId' | 'decision' | 'comment' | 'createdAt'>>
   memberNames?: Record<string, string>
 }) {
+  const { t } = useTranslation('gates')
   return (
     <Timeline
       items={approvals.map((a, i) => ({
@@ -286,7 +293,7 @@ function ApprovalTimeline({
             <Space size={6}>
               <Typography.Text strong>{memberNameOf(memberNames ?? {}, a.reviewerId)}</Typography.Text>
               <Tag color={a.decision === 'approve' ? 'green' : 'red'}>
-                {a.decision === 'approve' ? '通过' : '驳回'}
+                {a.decision === 'approve' ? t('approval.approve') : t('approval.reject')}
               </Tag>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 {fmtTime(a.createdAt)}
@@ -310,11 +317,12 @@ function NodeApprovals({
   nodeId: string
   memberNames?: Record<string, string>
 }) {
+  const { t } = useTranslation('gates')
   const list = (approvals ?? []).filter((a) => a.nodeId === nodeId)
   if (list.length === 0) {
     return (
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        该阶段暂无评审意见。
+        {t('node.noApprovals')}
       </Typography.Text>
     )
   }
@@ -341,9 +349,10 @@ export function CurrentNodeSummary({
 }: CurrentNodeSummaryProps) {
   const mine = sortByTimeDesc((artifacts ?? []).filter((a) => a.nodeId === node.id))
   const { labelOf } = useArtifactKindOptions()
+  const { t } = useTranslation('gates')
   const latest = mine[0]
   const approvalCount = (approvals ?? []).filter((a) => a.nodeId === node.id).length
-  const meta = nodeStatusMeta[node.status] ?? { label: node.status, color: 'default' }
+  const meta = nodeStatusMeta[node.status]
 
   return (
     <div
@@ -361,18 +370,20 @@ export function CurrentNodeSummary({
     >
       <Space wrap size={[8, 4]}>
         <Typography.Text strong>{node.name}</Typography.Text>
-        <Tag color={meta.color}>{meta.label}</Tag>
+        <Tag color={meta?.color ?? 'default'}>{metaLabel(t, nodeStatusMeta, node.status)}</Tag>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          成果物 {mine.length}
-          {approvalCount > 0 ? ` · 评审 ${approvalCount}` : ''}
-          {node.enteredAt ? ` · 进入 ${fmtTime(node.enteredAt)}` : ''}
+          {t('node.artifactsCount', { count: mine.length })}
+          {approvalCount > 0 ? t('node.reviewCount', { count: approvalCount }) : ''}
+          {node.enteredAt ? t('node.enteredInline', { time: fmtTime(node.enteredAt) }) : ''}
         </Typography.Text>
         {latest && (
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            最新：{latest.title || labelOf(latest.kind)}
+            {t('node.latest', { title: latest.title || labelOf(latest.kind) })}
           </Typography.Text>
         )}
-        {blockers && blockers.length > 0 && <Tag color="error">受阻 {blockers.length}</Tag>}
+        {blockers && blockers.length > 0 && (
+          <Tag color="error">{t('node.blockedCount', { count: blockers.length })}</Tag>
+        )}
       </Space>
       <Button
         size="small"
@@ -382,7 +393,7 @@ export function CurrentNodeSummary({
           onClick()
         }}
       >
-        查看详情
+        {t('node.viewDetail')}
       </Button>
     </div>
   )
@@ -491,6 +502,7 @@ export function ArtifactHistoryRounds({
   onCopy?: (artifact: ArtifactRef) => void
   copyingId?: string | null
 }) {
+  const { t } = useTranslation('gates')
   const rounds = useMemo(
     () => buildArtifactHistoryRounds(nodeId, artifactHistory, approvalHistory),
     [nodeId, artifactHistory, approvalHistory],
@@ -505,27 +517,29 @@ export function ArtifactHistoryRounds({
         >
           <Space wrap size={[8, 4]} style={{ marginBottom: round.artifacts.length > 0 ? 8 : 0 }}>
             <Typography.Text strong>
-              {round.roundNo > 0 ? `第 ${round.roundNo} 轮` : '更早轮次'}
+              {round.roundNo > 0
+                ? t('node.roundNo', { round: round.roundNo })
+                : t('node.earlierRounds')}
             </Typography.Text>
             {round.approvals.length > 0 ? (
               <>
                 {round.replacedAt && (
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    · 归档于 {fmtTime(round.replacedAt)}
+                    {t('node.archivedAt', { time: fmtTime(round.replacedAt) })}
                   </Typography.Text>
                 )}
-                <Tag color="blue">评审 {round.approvals.length}</Tag>
+                <Tag color="blue">{t('node.reviewCountTag', { count: round.approvals.length })}</Tag>
               </>
             ) : (
               <>
                 {round.replacedAt && (
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    · 于 {fmtTime(round.replacedAt)} 被替换
+                    {t('node.replacedAt', { time: fmtTime(round.replacedAt) })}
                   </Typography.Text>
                 )}
                 {round.replacedBy && (
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    · 替换人 {memberNameOf(memberNames ?? {}, round.replacedBy)}
+                    {t('node.replacedBy', { name: memberNameOf(memberNames ?? {}, round.replacedBy) })}
                   </Typography.Text>
                 )}
               </>
@@ -546,7 +560,7 @@ export function ArtifactHistoryRounds({
                         loading={!!h.id && copyingId === h.id}
                         onClick={() => onCopy(h)}
                       >
-                        拷贝文档
+                        {t('node.copyDocument')}
                       </Button>
                     ) : undefined
                   }
@@ -558,7 +572,7 @@ export function ArtifactHistoryRounds({
           {round.approvals.length > 0 && (
             <div style={{ marginTop: round.artifacts.length > 0 ? 10 : 0 }}>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                本轮评审记录
+                {t('node.roundReviews')}
               </Typography.Text>
               <div style={{ marginTop: 6 }}>
                 <ApprovalTimeline approvals={round.approvals} memberNames={memberNames} />
@@ -625,6 +639,7 @@ export function CurrentNodeDetail({
   onDone,
 }: CurrentNodeDetailProps) {
   const { message } = App.useApp()
+  const { t } = useTranslation('gates')
   const [viewing, setViewing] = useState<ArtifactRef | null>(null)
   const [editingArtifact, setEditingArtifact] = useState<ArtifactRef | null>(null)
   const [copyingId, setCopyingId] = useState<string | null>(null)
@@ -679,7 +694,7 @@ export function CurrentNodeDetail({
     setCopyingId(a.id)
     try {
       await apiPost<NodeOpResult>(`/${scope}s/${workItemId}/artifacts/${a.id}/copy`, {})
-      message.success('已拷贝文档，可在节点成果物列表中点「编辑」修改')
+      message.success(t('node.copied'))
       await queryClient.invalidateQueries({
         queryKey: [scope === 'task' ? 'task-workflow' : 'iteration-workflow', workItemId],
       })
@@ -699,7 +714,7 @@ export function CurrentNodeDetail({
         `/${scope}s/${workItemId}/ai/pre-review`,
         { nodeId: node.id },
       )
-      setAiPreview(res.content || '（模型返回空报告）')
+      setAiPreview(res.content || t('node.aiEmptyReport'))
       await queryClient.invalidateQueries({
         queryKey: [scope === 'task' ? 'task-workflow' : 'iteration-workflow', workItemId],
       })
@@ -707,7 +722,7 @@ export function CurrentNodeDetail({
     } catch (err) {
       if (err instanceof Error) {
         // 未配置大模型时后端返回 503 LLM_NOT_CONFIGURED，消息已含管理员配置引导。
-        Modal.error({ title: 'AI 预评审不可用', content: err.message })
+        Modal.error({ title: t('node.aiUnavailable'), content: err.message })
       }
     } finally {
       setAiBusy(false)
@@ -721,25 +736,25 @@ export function CurrentNodeDetail({
   const canReview = node.status === 'awaiting_review' && (canApprove || canEditWorkItem)
   let actionHint: string | null = null
   if (readOnly) {
-    actionHint = '你对该工作项只有查看权限；如需推进或提交材料请联系迭代 PM。'
+    actionHint = t('node.readOnlyHint')
   } else if (node.status === 'ready' && !canStart) {
-    actionHint = '该阶段尚未开始，请先开始阶段后再操作。'
+    actionHint = t('node.notStartedHint')
   } else if (node.status === 'passed') {
-    actionHint = '该阶段已通过，不可再提交。'
+    actionHint = t('node.passedHint')
   } else if (!ACTIONABLE_STATUSES.has(node.status) && node.status !== 'passed') {
-    actionHint = '该阶段暂不可操作。'
+    actionHint = t('node.notActionableHint')
   }
 
   const nodeActions = (
     <Space size={8} wrap>
       {canStart && onStart && (
         <Button type="primary" size="small" loading={starting} onClick={onStart}>
-          开始阶段
+          {t('node.startStage')}
         </Button>
       )}
       {canSubmit && (
         <Button type="primary" size="small" onClick={() => setFormOpen(true)}>
-          录入并提交成果物
+          {t('node.submitArtifacts')}
         </Button>
       )}
       {node.status === 'awaiting_review' && (
@@ -750,15 +765,15 @@ export function CurrentNodeDetail({
           {canEditWorkItem && (
             <>
               <Button size="small" onClick={() => setFormOpen(true)}>
-                补挂材料
+                {t('node.attachArtifacts')}
               </Button>
               <Popconfirm
-                title="生成 AI 预评审？"
-                description="将用平台配置的大模型对照门禁要求生成预评审报告，并作为材料挂到本节点。"
+                title={t('node.aiPreReviewConfirmTitle')}
+                description={t('node.aiPreReviewConfirmDescription')}
                 onConfirm={runPreReview}
               >
                 <Button size="small" loading={aiBusy}>
-                  AI 预评审
+                  {t('node.aiPreReview')}
                 </Button>
               </Popconfirm>
             </>
@@ -771,7 +786,7 @@ export function CurrentNodeDetail({
   return (
     <>
       <Card
-        title="节点详情"
+        title={t('node.detailTitle')}
         extra={canStart || canSubmit || canReview ? nodeActions : undefined}
       >
         <Space direction="vertical" size={14} style={{ width: '100%' }}>
@@ -780,7 +795,7 @@ export function CurrentNodeDetail({
 
           {/* 评审意见：与成果物列表同级的小节标题 */}
           <div>
-            <Typography.Text strong>评审意见</Typography.Text>
+            <Typography.Text strong>{t('node.reviewsTitle')}</Typography.Text>
             <div style={{ marginTop: 8 }}>
               <NodeApprovals approvals={approvals} nodeId={node.id} memberNames={memberNames} />
             </div>
@@ -788,13 +803,11 @@ export function CurrentNodeDetail({
 
           {/* 节点成果物（单份类型，标题 + 三行摘要预览） */}
           <div>
-            <Typography.Text strong>节点成果物</Typography.Text>
+            <Typography.Text strong>{t('node.artifactsTitle')}</Typography.Text>
             <div style={{ marginTop: 8 }}>
               {roundDocs.length === 0 ? (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {node.status === 'passed'
-                    ? '该阶段已通过，暂无单份文档。'
-                    : '当前轮次暂无单份文档。'}
+                  {node.status === 'passed' ? t('node.noDocsPassed') : t('node.noDocsCurrent')}
                 </Typography.Text>
               ) : (
                 <Space direction="vertical" size={8} style={{ width: '100%' }}>
@@ -807,7 +820,7 @@ export function CurrentNodeDetail({
                       actions={
                         editable && canEditArtifact?.(a) && a.id ? (
                           <Button size="small" type="link" onClick={() => editArtifact(a)}>
-                            编辑
+                            {t('common:action.edit')}
                           </Button>
                         ) : undefined
                       }
@@ -822,11 +835,11 @@ export function CurrentNodeDetail({
       </Card>
 
       {/* 台账列表：台账型（会议纪要等）不参与轮次，可随时修改 */}
-      <Card title="台账列表">
+      <Card title={t('node.ledgerTitle')}>
         <div style={{ marginTop: 8 }}>
           {ledgerDocs.length === 0 ? (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              该阶段暂无台账文档。
+              {t('node.noLedgerStage')}
             </Typography.Text>
           ) : (
             <Space direction="vertical" size={8} style={{ width: '100%' }}>
@@ -839,7 +852,7 @@ export function CurrentNodeDetail({
                   actions={
                     canEditArtifact?.(a) && a.id ? (
                       <Button size="small" type="link" onClick={() => editArtifact(a)}>
-                        编辑
+                        {t('common:action.edit')}
                       </Button>
                     ) : undefined
                   }
@@ -863,11 +876,11 @@ export function CurrentNodeDetail({
       />
 
       {/* 历史轮次：按提交轮次分组容器，每轮同时列出该轮材料与评审意见。 */}
-      <Card title="历史轮次">
+      <Card title={t('node.historyTitle')}>
         <div style={{ marginTop: 8 }}>
           {!hasHistory ? (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              尚未有已封存的评审轮次。
+              {t('node.noHistory')}
             </Typography.Text>
           ) : (
             <ArtifactHistoryRounds
@@ -893,10 +906,10 @@ export function CurrentNodeDetail({
       {/* AI 预评审报告预览：已同时作为 pre_review 材料挂到节点，这里只做事后回看 */}
       <Modal
         open={aiPreview !== null}
-        title={`AI 预评审报告 · ${node.name}`}
+        title={t('node.aiReportTitle', { node: node.name })}
         onCancel={() => setAiPreview(null)}
         footer={
-          <Button onClick={() => setAiPreview(null)}>关闭</Button>
+          <Button onClick={() => setAiPreview(null)}>{t('common:action.close')}</Button>
         }
         width={760}
       >
@@ -909,7 +922,9 @@ export function CurrentNodeDetail({
       <Modal
         open={formOpen}
         title={
-          formMode === 'attach' ? `补挂材料 · ${node.name}` : `录入并提交成果物 · ${node.name}`
+          formMode === 'attach'
+            ? t('node.attachModalTitle', { node: node.name })
+            : t('node.submitModalTitle', { node: node.name })
         }
         onCancel={() => setFormOpen(false)}
         footer={null}
@@ -931,7 +946,7 @@ export function CurrentNodeDetail({
       {/* 修改已有材料：仅未通过审批且尚无审批记录，且操作者为作者 / 产品 owner / admin */}
       <Modal
         open={editingArtifact !== null}
-        title={`修改材料 · ${node.name}`}
+        title={t('node.editModalTitle', { node: node.name })}
         onCancel={() => setEditingArtifact(null)}
         footer={null}
         width={760}
@@ -981,6 +996,7 @@ export function LedgerArtifactsList({
   onEdit,
   onView,
 }: LedgerArtifactsListProps) {
+  const { t } = useTranslation('gates')
   const { multi } = useArtifactKindOptions()
   const ledger = useMemo(
     () =>
@@ -992,7 +1008,7 @@ export function LedgerArtifactsList({
   if (ledger.length === 0) {
     return (
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        暂无台账文档。
+        {t('node.noLedger')}
       </Typography.Text>
     )
   }
@@ -1009,7 +1025,7 @@ export function LedgerArtifactsList({
           actions={
             canEdit?.(a) && onEdit && a.id ? (
               <Button size="small" type="link" onClick={() => onEdit(a)}>
-                编辑
+                {t('common:action.edit')}
               </Button>
             ) : undefined
           }

@@ -5,6 +5,7 @@
 import { Button, Result, Typography } from 'antd'
 import { Component } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
+import { Translation } from 'react-i18next'
 
 interface Props {
   children: ReactNode
@@ -37,20 +38,24 @@ export class ErrorBoundary extends Component<Props, State> {
     const { error } = this.state
     if (!error) return this.props.children
     return (
-      <Result
-        status="error"
-        title="页面渲染出错"
-        subTitle={
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {error.message || String(error)}
-          </Typography.Text>
-        }
-        extra={
-          <Button type="primary" onClick={() => this.setState({ error: null })}>
-            重试
-          </Button>
-        }
-      />
+      <Translation ns="common">
+        {(t) => (
+          <Result
+            status="error"
+            title={t('errorBoundary.title')}
+            subTitle={
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {error.message || String(error)}
+              </Typography.Text>
+            }
+            extra={
+              <Button type="primary" onClick={() => this.setState({ error: null })}>
+                {t('errorBoundary.retry')}
+              </Button>
+            }
+          />
+        )}
+      </Translation>
     )
   }
 }

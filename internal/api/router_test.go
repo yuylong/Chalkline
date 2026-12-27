@@ -508,6 +508,7 @@ func TestCurrentIterationEndpoints(t *testing.T) {
 // TestPreferencesEndpoints 验证个人界面偏好端点：未保存读默认值（阶段/节点卡片、任务/子任务列表）、PATCH 只改传入字段。
 func TestPreferencesEndpoints(t *testing.T) {
 	prefs := app.UserPreferencesView{
+		Locale:             app.LocaleZhCN,
 		IterationNodeView:  app.DisplayCard,
 		IterationTaskView:  app.DisplayList,
 		TaskNodeView:       app.DisplayCard,
@@ -523,6 +524,9 @@ func TestPreferencesEndpoints(t *testing.T) {
 			prefsFn: func(context.Context, app.Actor) (app.UserPreferencesView, error) { return prefs, nil },
 			setPrefsFn: func(_ context.Context, _ app.Actor, in app.UserPreferencesInput) (app.UserPreferencesView, error) {
 				lastInput = in
+				if in.Locale != nil {
+					prefs.Locale = *in.Locale
+				}
 				if in.IterationNodeView != nil {
 					prefs.IterationNodeView = *in.IterationNodeView
 				}
@@ -555,15 +559,20 @@ func TestPreferencesEndpoints(t *testing.T) {
 	}
 
 	rec := call(http.MethodGet, "/api/v1/preferences", "")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"iterationNodeView":"card"`) ||
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"locale":"zh-CN"`) ||
+		!strings.Contains(rec.Body.String(), `"iterationNodeView":"card"`) ||
 		!strings.Contains(rec.Body.String(), `"taskSubtaskView":"list"`) {
-		t.Fatalf("默认偏好应为卡片节点 + 列表任务/子任务，实际 %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("默认偏好应为中文 + 卡片节点 + 列表任务/子任务，实际 %d %s", rec.Code, rec.Body.String())
 	}
 
-	rec = call(http.MethodPatch, "/api/v1/preferences", `{"iterationNodeView":"list","taskNodeView":"list"}`)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"iterationNodeView":"list"`) ||
+	rec = call(http.MethodPatch, "/api/v1/preferences", `{"locale":"en-US","iterationNodeView":"list","taskNodeView":"list"}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"locale":"en-US"`) ||
+		!strings.Contains(rec.Body.String(), `"iterationNodeView":"list"`) ||
 		!strings.Contains(rec.Body.String(), `"taskNodeView":"list"`) {
 		t.Fatalf("PATCH 应返回更新后的偏好，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if lastInput.Locale == nil || *lastInput.Locale != app.LocaleEnUS {
+		t.Fatalf("locale 应透传 en-US")
 	}
 	if lastInput.IterationTaskView != nil {
 		t.Fatalf("未传入的字段应保持 nil，实际 %v", *lastInput.IterationTaskView)

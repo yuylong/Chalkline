@@ -4,9 +4,10 @@ import { Tag, Tree, Typography } from 'antd'
 import type { DataNode } from 'antd/es/tree'
 import { useState } from 'react'
 import type { Key } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { apiGet } from '../../../shared/api'
-import { memberNameOf, priorityMeta, taskKindMeta, taskStatusMeta } from '../../../shared/status'
+import { memberNameOf, metaLabel, priorityMeta, taskKindMeta, taskStatusMeta } from '../../../shared/status'
 import type { TaskDetail, TaskView } from '../../../shared/types'
 
 interface TaskTreeProps {
@@ -17,37 +18,38 @@ interface TaskTreeProps {
 
 export default function TaskTree({ roots, memberNames }: TaskTreeProps) {
   const navigate = useNavigate()
+  const { t } = useTranslation('tasks')
   const [childMap, setChildMap] = useState<Record<string, TaskView[]>>({})
 
-  const titleOf = (t: TaskView) => (
-    <span onClick={() => navigate(`/tasks/${t.id}`)} style={{ cursor: 'pointer' }}>
+  const titleOf = (task: TaskView) => (
+    <span onClick={() => navigate(`/tasks/${task.id}`)} style={{ cursor: 'pointer' }}>
       <Typography.Text strong style={{ fontSize: 12, marginInlineEnd: 8 }}>
-        {t.draft ? '草稿' : t.number}
+        {task.draft ? t('common:status.task.draft') : task.number}
       </Typography.Text>
-      <span style={{ marginInlineEnd: 8 }}>{t.title}</span>
-      {t.status !== 'open' && (
-        <Tag color={taskStatusMeta[t.status]?.color} style={{ marginInlineEnd: 8 }}>
-          {taskStatusMeta[t.status]?.label ?? t.status}
+      <span style={{ marginInlineEnd: 8 }}>{task.title}</span>
+      {task.status !== 'open' && (
+        <Tag color={taskStatusMeta[task.status]?.color} style={{ marginInlineEnd: 8 }}>
+          {metaLabel(t, taskStatusMeta, task.status)}
         </Tag>
       )}
-      <Tag color={taskKindMeta[t.kind]?.color} style={{ marginInlineEnd: 8 }}>
-        {taskKindMeta[t.kind]?.label ?? t.kind}
+      <Tag color={taskKindMeta[task.kind]?.color} style={{ marginInlineEnd: 8 }}>
+        {metaLabel(t, taskKindMeta, task.kind)}
       </Tag>
-      <Tag color={priorityMeta[t.priority]?.color} style={{ marginInlineEnd: 8 }}>
-        {priorityMeta[t.priority]?.label ?? t.priority}
+      <Tag color={priorityMeta[task.priority]?.color} style={{ marginInlineEnd: 8 }}>
+        {metaLabel(t, priorityMeta, task.priority)}
       </Tag>
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        {t.assigneeId ? memberNameOf(memberNames, t.assigneeId) : '未指派'}
+        {task.assigneeId ? memberNameOf(memberNames, task.assigneeId) : t('tree.unassigned')}
       </Typography.Text>
     </span>
   )
 
   const build = (items: TaskView[]): DataNode[] =>
-    items.map((t) => {
-      const kids = childMap[t.id]
+    items.map((task) => {
+      const kids = childMap[task.id]
       return {
-        key: t.id,
-        title: titleOf(t),
+        key: task.id,
+        title: titleOf(task),
         isLeaf: kids ? kids.length === 0 : false,
         children: kids && kids.length > 0 ? build(kids) : undefined,
       }
@@ -62,7 +64,7 @@ export default function TaskTree({ roots, memberNames }: TaskTreeProps) {
         // 加载失败保持可再次展开；错误已在请求层提示或可忽略。
       })
 
-  if (roots.length === 0) return <Typography.Text type="secondary">暂无子任务。</Typography.Text>
+  if (roots.length === 0) return <Typography.Text type="secondary">{t('tree.empty')}</Typography.Text>
   // 不用 defaultExpandAll：与 loadData 懒加载组合会在挂载时对全部根节点预取。
   return <Tree treeData={build(roots)} loadData={onLoadData} blockNode />
 }

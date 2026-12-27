@@ -15,6 +15,8 @@ import {
   Upload,
 } from 'antd'
 import { useEffect, useRef, useState } from 'react'
+import type { TFunction } from 'i18next'
+import { useTranslation } from 'react-i18next'
 import { apiDelete, apiUpload } from '../../shared/api'
 import { fmtTime, memberNameOf } from '../../shared/status'
 import type { NodeFileView, NodeStateView } from '../../shared/types'
@@ -75,6 +77,7 @@ export function NodeFileUploadModal({
   uploadFile: NodeFileUploader
 }) {
   const { message } = App.useApp()
+  const { t } = useTranslation('gates')
   const [items, setItems] = useState<UploadItem[]>([])
   const nextUid = useRef(0)
 
@@ -94,8 +97,8 @@ export function NodeFileUploadModal({
   const startUpload = (file: File) => {
     const uid = ++nextUid.current
     if (file.size > NODE_FILE_MAX_BYTES) {
-      const error = '超过单文件上限 50 MB'
-      message.error(`「${file.name}」${error}`)
+      const error = t('files.tooLarge')
+      message.error(t('files.tooLargeError', { name: file.name, error }))
       setItems((prev) => [
         ...prev,
         { uid, name: file.name, size: file.size, percent: 0, status: 'error', error },
@@ -109,14 +112,14 @@ export function NodeFileUploadModal({
     uploadFile(file, (percent) => patch(uid, { percent }))
       .then(() => patch(uid, { percent: 100, status: 'done' }))
       .catch((err) =>
-        patch(uid, { status: 'error', error: err instanceof Error ? err.message : '上传失败' }),
+        patch(uid, { status: 'error', error: err instanceof Error ? err.message : t('files.uploadFailed') }),
       )
   }
 
   const hasFiles = items.length > 0
 
   return (
-    <Modal open={open} title="上传文件" footer={null} width={480} onCancel={onClose}>
+    <Modal open={open} title={t('files.uploadTitle')} footer={null} width={480} onCancel={onClose}>
       <Upload.Dragger
         name="file"
         showUploadList={false}
@@ -132,10 +135,10 @@ export function NodeFileUploadModal({
           <UploadDragIcon />
         </div>
         <p className="ant-upload-text" style={{ marginBottom: 12 }}>
-          {hasFiles ? '继续拖拽或选择文件' : '将文件拖到此处，或'}
+          {hasFiles ? t('files.dragMore') : t('files.dragHere')}
         </p>
-        <Button type="primary">选择文件</Button>
-        <p className="ant-upload-hint">任意类型文件，单文件不超过 50 MB</p>
+        <Button type="primary">{t('files.chooseFile')}</Button>
+        <p className="ant-upload-hint">{t('files.hint')}</p>
       </Upload.Dragger>
       {hasFiles && (
         <List
@@ -152,18 +155,18 @@ export function NodeFileUploadModal({
                   </Typography.Text>
                   {it.status === 'done' && (
                     <Tag color="success" style={{ marginInlineEnd: 0 }}>
-                      已上传
+                      {t('files.uploaded')}
                     </Tag>
                   )}
                   {it.status === 'error' && (
                     <Tag color="error" style={{ marginInlineEnd: 0 }}>
-                      失败
+                      {t('files.failed')}
                     </Tag>
                   )}
                 </div>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                   {fmtSize(it.size)}
-                  {it.status === 'uploading' ? ` · 上传中 ${it.percent}%` : ''}
+                  {it.status === 'uploading' ? t('files.uploading', { percent: it.percent }) : ''}
                 </Typography.Text>
                 {it.status === 'uploading' && (
                   <Progress
@@ -195,33 +198,35 @@ export function useNodeFileUpload(
   onChanged?: () => void,
 ) {
   const { message } = App.useApp()
+  const { t } = useTranslation('gates')
   const uploadFile: NodeFileUploader = async (file, onProgress) => {
     const form = new FormData()
     form.append('nodeId', nodeId)
     form.append('file', file, file.name)
     try {
       await apiUpload(`/${scope}s/${workItemId}/files`, form, { onProgress })
-      message.success(`已上传「${file.name}」`)
+      message.success(t('files.uploadedToast', { name: file.name }))
       onChanged?.()
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '上传失败'
-      message.error(`「${file.name}」上传失败：${msg}`)
+      const msg = err instanceof Error ? err.message : t('files.uploadFailed')
+      message.error(t('files.uploadFailedToast', { name: file.name, message: msg }))
       throw err
     }
   }
   const remove = async (f: NodeFileView) => {
     try {
       await apiDelete(`/${scope}s/${workItemId}/files/${f.id}`)
-      message.success('已删除文件')
+      message.success(t('files.deleted'))
       onChanged?.()
     } catch (err) {
-      message.error(err instanceof Error ? err.message : '删除失败')
+      message.error(err instanceof Error ? err.message : t('files.deleteFailed'))
     }
   }
   return { uploadFile, remove }
 }
 
 function nodeFileRow(
+  t: TFunction,
   f: NodeFileView,
   canUpload: boolean,
   memberNames: Record<string, string>,
@@ -233,13 +238,13 @@ function nodeFileRow(
       actions={[
         f.downloadUrl ? (
           <a key="dl" href={f.downloadUrl}>
-            下载
+            {t('files.download')}
           </a>
         ) : null,
         canUpload ? (
-          <Popconfirm key="del" title={`删除「${f.filename}」？`} onConfirm={() => remove(f)}>
+          <Popconfirm key="del" title={t('files.deleteConfirm', { name: f.filename })} onConfirm={() => remove(f)}>
             <Button size="small" type="link" danger>
-              删除
+              {t('common:action.delete')}
             </Button>
           </Popconfirm>
         ) : null,
@@ -282,6 +287,7 @@ export function NodeFilesPanel({
   memberNames,
   onChanged,
 }: NodeFilesPanelProps) {
+  const { t } = useTranslation('gates')
   const { uploadFile, remove } = useNodeFileUpload(scope, workItemId, nodeId, onChanged)
   const [uploadOpen, setUploadOpen] = useState(false)
   const mine = (files ?? [])
@@ -291,18 +297,18 @@ export function NodeFilesPanel({
   return (
     <>
       <Card
-        title="文件附件"
+        title={t('files.cardTitle')}
         extra={
           canUpload ? (
             <Button size="small" type="primary" onClick={() => setUploadOpen(true)}>
-              上传文件
+              {t('files.uploadTitle')}
             </Button>
           ) : undefined
         }
       >
         {mine.length === 0 ? (
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            该节点暂无附件。
+            {t('files.emptyNode')}
           </Typography.Text>
         ) : (
           <List
@@ -310,7 +316,7 @@ export function NodeFilesPanel({
             bordered
             dataSource={mine}
             renderItem={(f) =>
-              nodeFileRow(f, canUpload, memberNames ?? {}, (x) => void remove(x))
+              nodeFileRow(t, f, canUpload, memberNames ?? {}, (x) => void remove(x))
             }
           />
         )}
@@ -350,6 +356,7 @@ export function TaskNodeFilesCard({
   memberNames,
   onChanged,
 }: TaskNodeFilesCardProps) {
+  const { t } = useTranslation('gates')
   const uploadEnabled = canUpload && !!uploadNodeId
   const { uploadFile, remove } = useNodeFileUpload('task', workItemId, uploadNodeId ?? '', onChanged)
   const [uploadOpen, setUploadOpen] = useState(false)
@@ -361,18 +368,18 @@ export function TaskNodeFilesCard({
   return (
     <>
       <Card
-        title="文件附件"
+        title={t('files.cardTitle')}
         extra={
           uploadEnabled ? (
             <Button size="small" type="primary" onClick={() => setUploadOpen(true)}>
-              上传文件
+              {t('files.uploadTitle')}
             </Button>
           ) : undefined
         }
       >
         {all.length === 0 ? (
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            暂无附件。
+            {t('files.empty')}
           </Typography.Text>
         ) : (
           <List
@@ -380,7 +387,7 @@ export function TaskNodeFilesCard({
             bordered
             dataSource={all}
             renderItem={(f) =>
-              nodeFileRow(f, canUpload, memberNames ?? {}, (x) => void remove(x), nodeName(f.nodeId))
+              nodeFileRow(t, f, canUpload, memberNames ?? {}, (x) => void remove(x), nodeName(f.nodeId))
             }
           />
         )}

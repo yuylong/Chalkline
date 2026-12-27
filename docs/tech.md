@@ -37,6 +37,7 @@ Rust 的表达力最贴合状态机，但此项目的瓶颈不在 CPU，付出�
 | 图表 | Recharts | 燃尽图、状态分布 |
 | Markdown 渲染 | react-markdown + remark-gfm + mermaid | 成果物 / 任务描述等只读展示，GFM 表格与 mermaid 图 |
 | Markdown 编辑 | Milkdown（kit 核心 + CommonMark/GFM）+ CodeMirror 6（源码模式） | 独立文档编辑窗口的所见即所得编辑与源码模式语法高亮（Issue #40）；源码编辑器按需懒加载，存储仍是 Markdown，不进入控制台首屏包 |
+| 国际化（i18n） | react-i18next + i18next | 控制台中英双语（Issue #35），按命名空间分文件管理词条，antd / dayjs / `<html lang>` 随语言联动；语言作为用户偏好存入 `user_preferences.locale` |
 | 部署 | docker compose + nginx | nginx 终止 TLS，反代 API/MCP，直接托管前端静态产物 |
 | 集成 | provider 适配器（net/http、net/smtp） | Git/SVN、Outline、Redmine、邮件、Webhook，只存引用 |
 | 测试 | go test + testcontainers-go | 集成测试跑真实 PG |
@@ -53,6 +54,17 @@ Rust 的表达力最贴合状态机，但此项目的瓶颈不在 CPU，付出�
 - **实时推送用 SSE，不用 WebSocket**（M3）：控制台只需要服务端→客户端单向推送；SSE 走普通 HTTP 长连接，nginx 反代仅需关缓冲，鉴权复用 JWT 头。事件源是 outbox 的只读投影（进程内 hub 分发），轮询保留兜底。双向交互（如协作光标）不在产品目标内，需要时再评估。
 - **前端静态产物由 nginx 托管**：Go 进程不承担静态文件服务，SPA 路由回退在 nginx 用 `try_files` 处理。
 - **独立文档编辑窗口用 Milkdown 核心（Issue #40）**：Markdown 正文的编辑统一放进独立窗口（`/editor/...`，与文档全屏展示同一套路），存储格式仍是 Markdown，因此需要 Markdown 原生的所见即所得编辑器（加载 Markdown → 编辑 → 序列化回 Markdown）。采用 `@milkdown/kit` 的核心 + CommonMark / GFM 预置 + listener / history / indent / trailing 插件，自带基础格式工具栏，按路由懒加载，不进入控制台首屏包。**不使用重量级的 `@milkdown/crepe`**（会额外引入 Vue、CodeMirror、KaTeX、YAML、浮动工具栏等）：项目目标部署环境可能只有 1 核 2GB 内存，Crepe + Mermaid 会让 Vite 构建模块数膨胀到 4500+、在默认约 1GB Node 堆下 OOM 或长时间换页。构建优化：`mermaid` 使用包内预构建 UMD（`mermaid/dist/mermaid.min.js?url`）作为静态资源按需注入脚本，不进入 Rollup 打包图（只渲染含 mermaid 代码块的文档时加载），模块数降到约 2900；窗口「源码模式」使用按需懒加载的 CodeMirror 6 源码编辑器，提供 Markdown 语法高亮与 fenced code 中的 C/C++、JavaScript/TypeScript、JSON、Python、Go、Bash/Shell 高亮（只引入显式语言包，不引入 `@codemirror/language-data` 全量语言列表；JS/TS 语言包已由 `@codemirror/lang-markdown` 经 `lang-html` 间接引入，保留几乎无增量；Bash/Shell 使用 legacy-modes 的 shell 模式 + StreamLanguage）；WYSIWYG 正文里的代码块按纯文本编辑，不在编辑器内渲染为图。WYSIWYG 保存会重新序列化 Markdown（列表符号、表格对齐等可能被规范化）；`mermaid` 代码块在编辑器里按代码块编辑。
+
+## 国际化（i18n）
+
+控制台界面支持 **简体中文（`zh-CN`）/ English（`en-US`）** 两种语言（Issue #35，首批两种；用户语言的唯一事实来源是用户偏好）。
+
+- **方案与选型**：前端使用 `i18next` + `react-i18next`（`web/src/i18n/index.ts` 初始化实例，`web/src/i18n/I18nProvider.tsx` 提供语言上下文并渲染 antd `ConfigProvider`）。首屏词条随包打入静态资源，不引入远程加载与语言包懒加载；不引入其他 i18n 框架或 UI 库自带国际化之外的方案。
+- **语言是用户属性**：登录用户的语言保存在 `user_preferences.locale`（迁移 `0044`，默认 `zh-CN`，白名单 `zh-CN` / `en-US` 由 app 层校验、CHECK 兜底），经 `GET/PATCH /api/v1/preferences` 读写，按用户独立保存、跨设备生效、用户之间互不影响；登出时清掉 localStorage 中的本机兜底语言。未登录时按 `localStorage['chalkline.locale']` → 浏览器语言（`en*` → `en-US`，其余 `zh-CN`）兜底。切换入口在顶栏右侧、个人属性页与登录页。
+- **全局联动**：`applyLocale(locale)` 是切换语言的唯一入口，同时更新 i18next、`dayjs.locale()`（`zh-cn` / `en`）、`document.documentElement.lang` 与页面标题；`I18nProvider` 根据当前语言选择 antd 语言包（`antd/locale/zh_CN` / `antd/locale/en_US`），因此 antd 分页、日期选择、空态等内置文案随语言一致变化。
+- **词条组织**：按页面 / 领域分命名空间，文件位于 `web/src/i18n/locales/<locale>/<namespace>.json`；当前命名空间：`common`（通用动作、状态 / 类型 / 优先级 / 材料类型 / 成员角色、错误）、`nav`、`auth`、`profile`、`products`、`iterations`、`tasks`、`gates`、`config`、`admin`、`editor`。**`zh-CN` 与 `en-US` 的嵌套 key 必须完全一致**；`common` 放跨页面复用的通用词条，页面私有词条放各自命名空间；key 使用 camelCase，插值使用 `{{var}}`，不在代码中用中文片段拼接句子。面向用户的内联中文字面量禁止出现在组件与共享模块中（注释与 `console.*` 开发日志除外）。
+- **缺词条回退与告警**：`fallbackLng: 'zh-CN'`、`returnEmptyString: false`，当前语言缺词条时回退简体中文而非显示 key；中英均缺时展示 key 末段。开发环境启动时 `warnLocaleParity()` 对比中英 key 集合并 `console.warn` 不对齐项；运行时通过 `saveMissing` + `missingKeyHandler` 对缺失 key 告警（生产不告警、不阻断）。
+- **服务端契约不随语言变化**：接口仍只返回稳定 code 与中文兜底 `message`（是否按 `Accept-Language` 本地化服务端 message 留作后续独立项）。前端状态 / 类型文案在 `web/src/shared/status.ts` 中维护 `labelKey` 与语义色，用 `metaLabel(t, meta, code)` 取当前语言文案，未知 code 原样展示；材料类型内置 key 走 `common:artifact.kind.*`，自定义类型回退服务端 label（`artifactKindLabel`）。非中文界面下接口错误优先按稳定 `code` 取 `common:error.code.*` 词条，未收录则回退服务端 `message`；简体中文界面直接展示服务端具体说明。
 
 ## 常用命令
 

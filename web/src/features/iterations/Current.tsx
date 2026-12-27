@@ -3,6 +3,7 @@
 // 未设置时给出引导（去产品列表挑一个迭代，点「设为当前迭代」）。
 import { useQuery } from '@tanstack/react-query'
 import { Button, Card, Empty, Space, Typography } from 'antd'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { apiGet } from '../../shared/api'
 import { ApiErrorBanner, PageLoading } from '../../shared/ui'
@@ -12,6 +13,7 @@ import { IterationPane } from '../iterations/Detail'
 /** 未设置当前迭代时的引导：列出可见产品里未收尾的迭代供一键选择跳转。 */
 function NoCurrentIteration() {
   const navigate = useNavigate()
+  const { t } = useTranslation('iterations')
   const productsQuery = useQuery({
     queryKey: ['products', '', '', 1, 'current-iter-guide'],
     queryFn: () => apiGet<ProductListResult>('/products?limit=50&offset=0'),
@@ -20,18 +22,18 @@ function NoCurrentIteration() {
 
   return (
     <Card>
-      <Empty description="还没有设置当前迭代">
+      <Empty description={t('current.emptyTitle')}>
         <Space direction="vertical" size={12} style={{ width: '100%', maxWidth: 520 }}>
           <Typography.Text type="secondary">
-            打开任意迭代详情，点右上角「设为当前迭代」，之后登录就会直接看到它。
+            {t('current.emptyHint')}
           </Typography.Text>
           <Button type="primary" onClick={() => navigate('/products')}>
-            去产品列表挑迭代
+            {t('current.goProducts')}
           </Button>
           {products.length > 0 && (
             <div style={{ textAlign: 'left' }}>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                或直接打开某个产品的迭代列表：
+                {t('current.orOpenProduct')}
               </Typography.Text>
               <Space wrap style={{ marginTop: 8 }}>
                 {products.map((p) => (

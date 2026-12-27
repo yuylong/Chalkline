@@ -1,0 +1,194 @@
+{
+  "app": {
+    "consoleTitle": "Chalkline Console"
+  },
+  "action": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "confirm": "OK",
+    "delete": "Delete",
+    "remove": "Remove",
+    "edit": "Edit",
+    "close": "Close",
+    "back": "Back",
+    "retry": "Retry",
+    "refresh": "Refresh",
+    "copy": "Copy",
+    "copied": "Copied",
+    "submit": "Submit",
+    "reset": "Reset",
+    "search": "Search",
+    "loading": "Loading…",
+    "more": "More...",
+    "update": "Update"
+  },
+  "locale": {
+    "switch": "Language",
+    "zhCN": "简体中文",
+    "enUS": "English"
+  },
+  "user": {
+    "label": "{{displayName}} ({{username}})",
+    "unknown": "Unknown user",
+    "none": "—"
+  },
+  "displayMode": {
+    "card": "Cards",
+    "list": "List"
+  },
+  "status": {
+    "node": {
+      "pending": "Not started",
+      "ready": "Ready",
+      "in_progress": "In progress",
+      "awaiting_review": "Awaiting review",
+      "passed": "Passed",
+      "rejected": "Rejected"
+    },
+    "task": {
+      "draft": "Draft",
+      "open": "Open",
+      "done": "Done",
+      "cancelled": "Cancelled"
+    },
+    "iteration": {
+      "planned": "Planned",
+      "active": "Active",
+      "closed": "Closed",
+      "cancelled": "Cancelled"
+    },
+    "priority": {
+      "low": "Low",
+      "normal": "Normal",
+      "high": "High",
+      "urgent": "Urgent"
+    },
+    "taskKind": {
+      "research": "Research",
+      "design": "Design",
+      "dev": "Development",
+      "test": "Testing",
+      "ops": "Operations",
+      "summary": "Summary",
+      "bug": "Bug"
+    },
+    "memberRole": {
+      "owner": "Owner",
+      "member": "Member",
+      "guest": "Guest"
+    },
+    "nextAction": {
+      "ready": "Ready",
+      "in_progress": "In progress",
+      "awaiting_review": "Awaiting review",
+      "blocked": "Blocked",
+      "done": "Done"
+    }
+  },
+  "artifact": {
+    "kind": {
+      "research_report": "Research report",
+      "tech_spike": "Technical spike",
+      "spec": "Requirement spec",
+      "requirement_clarification": "Requirement clarification",
+      "design": "Technical design",
+      "test_plan": "Test plan",
+      "test_cases": "Test cases",
+      "test_execution": "Test execution record",
+      "test_report": "Test report",
+      "pr": "Code changes",
+      "summary": "Summary",
+      "meeting_minutes": "Meeting minutes",
+      "intermediate_doc": "Intermediate document",
+      "pre_review": "AI self-review",
+      "file": "Attachment"
+    },
+    "multiSuffix": " (multiple)"
+  },
+  "members": {
+    "role": {
+      "pm": "PM",
+      "tm": "Test manager (TM)",
+      "dev": "Developer",
+      "test": "Tester",
+      "watcher": "Watcher (guest, read-only)",
+      "member": "Member",
+      "assignee": "Assignee"
+    },
+    "added": "Member added",
+    "roleUpdated": "Member role updated",
+    "removed": "Member removed",
+    "add": "Add member",
+    "readonlyHint": "Read-only (maintained by iteration PM / test manager / task assignee / product owner / admin)",
+    "empty": "No members",
+    "member": "Member",
+    "roleColumn": "Role",
+    "actions": "Actions",
+    "removeConfirm": "Remove this member?",
+    "remove": "Remove",
+    "selectMember": "Select member",
+    "selectMemberRequired": "Please select a member",
+    "noCandidates": "No members available",
+    "searchPlaceholder": "Search by name or username",
+    "noAddable": "No members to add"
+  },
+  "error": {
+    "unknown": "Unknown error",
+    "notFound": "Not found or not visible",
+    "loadFailed": "Failed to load",
+    "network": "Network error: cannot reach the server",
+    "aborted": "Upload cancelled",
+    "http503": "Backend is not ready, please try again later",
+    "http404": "Resource not found or not visible",
+    "http403": "You do not have permission to perform this action",
+    "http": "Request failed (HTTP {{status}})",
+    "code": {
+      "NETWORK_ERROR": "Network error: cannot reach the server",
+      "ABORTED": "Upload cancelled",
+      "UNKNOWN": "Unknown error",
+      "NOT_FOUND": "Resource not found or not visible",
+      "UNAUTHORIZED": "Session expired, please sign in again",
+      "ROLE_REQUIRED": "Permission denied",
+      "INVALID_PARAMETER": "Invalid request parameter",
+      "INTERNAL_ERROR": "Internal server error",
+      "SERVICE_UNAVAILABLE": "Service unavailable, please try again later",
+      "NOT_IMPLEMENTED": "Not implemented",
+      "INVALID_METHOD": "Method not allowed",
+      "STATE_CONFLICT": "Operation conflicts with the current state",
+      "NOT_READY": "The current state does not allow this operation",
+      "INVALID_TRANSITION": "This action is not allowed in the current state",
+      "GATE_BLOCKED": "Gate check not passed",
+      "ARTIFACT_MISSING": "Required artifact is missing",
+      "TASK_NOT_DELETABLE": "The task cannot be deleted",
+      "FILE_TOO_LARGE": "File is too large",
+      "LLM_NOT_CONFIGURED": "LLM is not configured",
+      "LLM_CALL_FAILED": "LLM request failed",
+      "STAGE_NOT_ALLOW_TASK": "This task type is not allowed in the current stage",
+      "CANCEL_REQUEST_PENDING": "A cancellation request is already pending for this task",
+      "PROVIDERS_LOCKED": "Provider bindings are locked",
+      "WORKFLOW_IN_USE": "The workflow template is still in use",
+      "TREE_DEPTH_EXCEEDED": "Maximum nesting depth exceeded",
+      "INVALID_ARTIFACT_REF": "Invalid artifact reference",
+      "ARTIFACT_KIND_EXISTS": "Artifact kind already exists",
+      "ARTIFACT_KIND_BUILTIN": "Built-in artifact kinds cannot be deleted",
+      "ARTIFACT_KIND_IN_USE": "The artifact kind is still in use",
+      "MODULE_HAS_TASKS": "The module still has tasks and cannot be deleted",
+      "MCP_APPROVE_FORBIDDEN": "Approval cannot be performed via MCP; please confirm in the console",
+      "LDAP_TEST_FAILED": "LDAP connection test failed",
+      "LLM_TEST_FAILED": "LLM connection test failed",
+      "SMTP_SEND_FAILED": "Failed to send the test email"
+    }
+  },
+  "errorBoundary": {
+    "title": "Page render failed",
+    "retry": "Retry",
+    "logPrefix": "Page render failed: "
+  },
+  "routes": {
+    "disconnected": "Cannot reach the server. Please refresh and try again."
+  },
+  "markdown": {
+    "empty": "(Empty)",
+    "mermaidLoadFailed": "Failed to load Mermaid"
+  }
+}

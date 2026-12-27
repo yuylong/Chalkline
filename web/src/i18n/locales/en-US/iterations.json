@@ -1,0 +1,233 @@
+{
+  "workflowOption": "{{name}} (v{{version}})",
+  "lanes": {
+    "draft": "Draft",
+    "cancelled": "Cancelled",
+    "done": "Done"
+  },
+  "tasks": {
+    "empty": "No tasks in this iteration",
+    "laneEmpty": "No tasks",
+    "draft": "Draft",
+    "unassigned": "Unassigned",
+    "unsynced": "Task instances are not synced yet, please refresh later"
+  },
+  "current": {
+    "emptyTitle": "No current iteration set",
+    "emptyHint": "Open any iteration detail and click \"Set as current\" in the top right; you'll land there directly after signing in.",
+    "goProducts": "Pick an iteration from products",
+    "orOpenProduct": "Or open an iteration list from a product:"
+  },
+  "currentNode": {
+    "started": "Stage \"{{name}}\" started",
+    "notFoundTitle": "Node not found or not visible",
+    "notFoundSubTitle": "This node is not in the iteration lifecycle instance.",
+    "backToIteration": "Back to iteration",
+    "iterationInfo": "Iteration: {{number}} {{name}}",
+    "enteredAt": "Entered {{time}}",
+    "completedAt": "Completed {{time}}"
+  },
+  "charts": {
+    "burndown": "Burndown",
+    "noBurndownData": "No iteration data to chart",
+    "actual": "Actual",
+    "ideal": "Ideal",
+    "planned": "Planned",
+    "statusDistribution": "Task status distribution",
+    "memberLoad": "Member workload",
+    "noOpenTasks": "No open tasks",
+    "openTasks": "Open tasks"
+  },
+  "detail": {
+    "backToProduct": "Back to product",
+    "actions": {
+      "editBasic": "Edit details",
+      "currentTag": "Current iteration",
+      "clearCurrent": "Clear current iteration",
+      "setCurrent": "Set as current iteration"
+    },
+    "nextAction": "Next: {{label}}",
+    "noGoal": "(No goal)",
+    "period": "Period: {{start}} ~ {{end}}",
+    "openTasks": "Open tasks: {{count}}",
+    "workflowTemplate": "Lifecycle template: {{name}}",
+    "product": "Product: ",
+    "productWithKey": "{{name}} ({{key}})",
+    "lifecycleProgress": "Lifecycle progress",
+    "stageEntered": "Entered {{time}}",
+    "stageCompleted": "Completed {{time}}",
+    "stages": {
+      "listTitle": "Stage list",
+      "cardTitle": "Stage lanes",
+      "empty": "No lifecycle nodes loaded."
+    },
+    "currentNode": {
+      "title": "Current node summary",
+      "terminal": "Lifecycle is terminal ({{status}}); cannot roll back.",
+      "terminalDone": "Closed",
+      "terminalCancelled": "Cancelled",
+      "none": "No stage can be advanced right now."
+    },
+    "tasks": {
+      "listTitle": "Task list",
+      "boardTitle": "Task board",
+      "terminalHint": "Lifecycle is terminal; cannot create tasks",
+      "createTask": "New Task"
+    },
+    "charts": {
+      "title": "Progress charts"
+    },
+    "members": {
+      "title": "Iteration Members ({{count}})"
+    },
+    "messages": {
+      "currentSet": "Set as current iteration. You'll land here after signing in.",
+      "currentCleared": "Current iteration cleared",
+      "basicUpdated": "Iteration details updated",
+      "draftTaskCreated": "Draft task created (it gets a number and enters the workflow after promotion)",
+      "taskCreated": "Task created"
+    },
+    "editModal": {
+      "title": "Edit Iteration Details",
+      "nameLabel": "Iteration name",
+      "nameRequired": "Please enter a name",
+      "goalLabel": "Summary / goal",
+      "rangeLabel": "Start and end dates",
+      "rangeRequired": "Please select start and end dates",
+      "hint": "Number and lifecycle template cannot be changed after creation."
+    },
+    "taskForm": {
+      "titleLabel": "Title",
+      "titleRequired": "Please enter a title",
+      "titleExtra": "Formal tasks can only be created with types allowed at the current stage; bugs can only be top-level tasks",
+      "draftLabel": "Create as draft",
+      "draftExtra": "Drafts do not take a task number or enter the workflow until promoted",
+      "formal": "Formal",
+      "descriptionLabel": "Description (optional)",
+      "descriptionFieldTitle": "Task description",
+      "descriptionContext": "New task · Iteration {{iteration}}",
+      "descriptionPlaceholder": "No description",
+      "kindLabel": "Kind",
+      "priorityLabel": "Priority",
+      "assigneeLabel": "Assignee (optional)",
+      "assigneePlaceholder": "Unclaimed",
+      "rangeLabel": "Planned start and end dates (optional)",
+      "modulesLabel": "Related modules (optional)",
+      "modulesPlaceholder": "No modules",
+      "workflowLabel": "Task workflow template (leave empty to use product default)",
+      "workflowPlaceholder": "Product default"
+    }
+  },
+  "providers": {
+    "category": {
+      "artifact": "Artifacts",
+      "process": "Process records",
+      "code": "Repositories"
+    },
+    "hint": {
+      "required": " (Required)",
+      "optional": " (Optional)"
+    },
+    "options": {
+      "artifactInline": "inline (stored in Chalkline)",
+      "artifactOutline": "outline (knowledge base)",
+      "artifactGit": "git (repository)",
+      "artifactSvn": "svn (repository)",
+      "redmine": "redmine",
+      "git": "git",
+      "svn": "svn"
+    },
+    "auth": {
+      "tokenOption": "API Key / Token",
+      "basicOption": "Username + password",
+      "typeLabel": "Authentication",
+      "typeExtra": "Leave empty = do not store a public key for this iteration (members use their own credentials); if filled, used as this iteration's public key",
+      "typePlaceholder": "Use server environment variables",
+      "usernameLabel": "Username",
+      "usernameRequired": "Please enter a username",
+      "passwordLabel": "Password",
+      "tokenLabel": "API Key / Token",
+      "secretRequired": "Please enter a password",
+      "secretExtra": "Public key for this iteration: encrypted at rest, never shown; leave empty to keep the saved credential",
+      "typeRequired": "Please select an authentication method"
+    },
+    "errors": {
+      "mustBeHttp": "Must be an http/https URL",
+      "noCredentials": "Do not embed credentials (configure them separately under Authentication)",
+      "invalidUrl": "Not a valid URL"
+    },
+    "fields": {
+      "artifactHeading": "Artifact provider (required)",
+      "artifactProviderLabel": "Storage location",
+      "artifactProviderRequired": "Please select an artifact provider",
+      "baseUrlLabel": "Base URL",
+      "baseUrlRequired": "Please enter a connection URL",
+      "artifactBaseUrlExtra": "Pick from global servers or enter any URL; configure authentication below",
+      "artifactTargetOutline": "Collection collectionId",
+      "artifactTargetRepo": "Repository path",
+      "artifactTargetRequired": "Please enter a target",
+      "artifactTargetOutlineExtra": "Outline collection ID",
+      "artifactTargetRepoExtra": "e.g. group/repo",
+      "dirTemplateLabel": "Artifact directory template",
+      "dirTemplateExtra": "Default chalkline/{iteration}/{node}; supports {iteration} {node} {kind}",
+      "processHeading": "Process record provider (optional)",
+      "processProviderLabel": "Process record",
+      "processProviderPlaceholder": "Do not record",
+      "redmineUrlLabel": "Redmine URL",
+      "redmineUrlRequired": "Please enter the Redmine URL",
+      "endpointExtra": "Pick from global servers or enter any URL",
+      "redmineProjectLabel": "Project identifier",
+      "redmineProjectRequired": "Please enter a project identifier",
+      "redmineProjectPlaceholder": "e.g. chalkline",
+      "codeHeading": "Repository provider (optional, multiple allowed)",
+      "codeCardTitle": "Repository {{index}}",
+      "codeTypeLabel": "Type",
+      "codeTargetLabel": "Repository path",
+      "codeTargetRequired": "Please enter a repository path",
+      "codeTargetPlaceholder": "e.g. team/chalkline",
+      "branchLabel": "Branch (git)",
+      "addCode": "+ Add repository"
+    },
+    "binding": {
+      "inline": "Built-in (inline)",
+      "personalKey": "Submitting with my key",
+      "fallbackIterationKey": "No personal key · fallback to iteration key",
+      "fallbackPublicKey": "No personal key · fallback to public key",
+      "noKey": "No key configured",
+      "branch": "Branch {{branch}}",
+      "open": "Open"
+    },
+    "summary": {
+      "missingKeyTitle": "You have not configured personal keys for some providers",
+      "missingKeyDesc": "Missing: {{providers}}. Artifacts / process records will be submitted with fallback public credentials, so external systems won't show that you submitted them.",
+      "configureKey": "Configure Personal Key",
+      "notConfigured": "Not configured"
+    },
+    "messages": {
+      "credentialUpdated": "Credential updated",
+      "bindingSaved": "Provider binding saved"
+    },
+    "card": {
+      "title": "Iteration Providers (Artifacts / Process records / Repositories)",
+      "credentialButtonTitle": "Configure the public key for this iteration (used as fallback by members without a personal key)",
+      "updateCredential": "Update Public Credential",
+      "configure": "Configure",
+      "readOnly": "Read-only"
+    },
+    "modal": {
+      "title": "Configure Iteration Providers",
+      "intro": "Bindings can only be changed during iteration initialization; they freeze once artifacts are submitted and connection info is stored with the iteration."
+    },
+    "credentialModal": {
+      "title": "Update Iteration Public Credential",
+      "alertTitle": "This is the public key for this iteration",
+      "alertDesc": "Used as fallback for members in this iteration without a personal key. To submit as yourself, configure your own key on the \"My Credentials\" page (higher priority than this).",
+      "myCredentials": "My Credentials",
+      "intro": "Credentials are encrypted at rest and never shown; they can still be rotated after bindings freeze. Leave the password empty to keep the current value.",
+      "targetLabel": "Target provider",
+      "targetOption": "{{category}} · {{provider}} ({{address}})",
+      "secretLabel": "Key / Password",
+      "secretExtra": "Leave empty to keep the saved credential"
+    }
+  }
+}

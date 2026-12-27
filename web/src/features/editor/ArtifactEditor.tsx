@@ -5,6 +5,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Input, Result, Space, Tag, Typography } from 'antd'
 import { useEffect, useState, type CSSProperties } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import { apiGet, apiPost, apiPut } from '../../shared/api'
 import { emitEditorEvent } from '../../shared/editorChannel'
@@ -39,6 +40,7 @@ export default function ArtifactEditorPage() {
   const { scope: rawScope, workItemId = '', artifactId = '' } = useParams()
   const { message } = App.useApp()
   const queryClient = useQueryClient()
+  const { t } = useTranslation('editor')
   const validScope = rawScope === 'task' || rawScope === 'iteration'
   const scope: DocumentScope = rawScope === 'task' ? 'task' : 'iteration'
   const enabled = validScope && workItemId !== '' && artifactId !== ''
@@ -93,13 +95,13 @@ export default function ArtifactEditorPage() {
 
   let readonlyReason: string | undefined
   if (artifact && !editable) {
-    if (isArchived) readonlyReason = '历史轮次文档已封存，不可修改'
-    else if (cancelled) readonlyReason = '工作流已中止，材料不可修改'
-    else if (!canModifyByRole) readonlyReason = '只有材料作者、产品 owner 或管理员可以修改'
-    else if (!multiKind && node?.status === 'passed') readonlyReason = '该阶段已通过审批，材料不可修改'
+    if (isArchived) readonlyReason = t('artifact.readonly.archived')
+    else if (cancelled) readonlyReason = t('artifact.readonly.cancelled')
+    else if (!canModifyByRole) readonlyReason = t('artifact.readonly.role')
+    else if (!multiKind && node?.status === 'passed') readonlyReason = t('artifact.readonly.passed')
     else if (!multiKind && (approvals ?? []).some((ap) => ap.nodeId === artifact.nodeId)) {
-      readonlyReason = '该阶段已有审批记录，材料不可修改'
-    } else readonlyReason = '当前不可修改'
+      readonlyReason = t('artifact.readonly.approved')
+    } else readonlyReason = t('artifact.readonly.default')
   }
 
   const [content, setContent] = useState('')
@@ -131,8 +133,8 @@ export default function ArtifactEditorPage() {
       <div style={fullPageCenter}>
         <Result
           status="404"
-          title="文档不存在或不可见"
-          extra={<a href="/">返回控制台</a>}
+          title={t('documentNotFound')}
+          extra={<a href="/">{t('backToConsole')}</a>}
         />
       </div>
     )
@@ -168,7 +170,7 @@ export default function ArtifactEditorPage() {
   if (wfQuery.isPending || itemQuery.isPending || membersQuery.isPending || whoamiQuery.isPending) {
     return (
       <div style={fullPageCenter}>
-        <PageLoading tip="加载文档…" />
+        <PageLoading tip={t('artifact.loading')} />
       </div>
     )
   }
@@ -177,9 +179,9 @@ export default function ArtifactEditorPage() {
       <div style={fullPageCenter}>
         <Result
           status="404"
-          title="文档不存在或不可见"
-          subTitle="材料可能已被替换归档，或你没有该产品的访问权限。"
-          extra={<a href="/">返回控制台</a>}
+          title={t('documentNotFound')}
+          subTitle={t('artifact.notFoundSubtitle')}
+          extra={<a href="/">{t('backToConsole')}</a>}
         />
       </div>
     )
@@ -187,7 +189,7 @@ export default function ArtifactEditorPage() {
   if (initializedId !== artifact.id) {
     return (
       <div style={fullPageCenter}>
-        <PageLoading tip="加载文档…" />
+        <PageLoading tip={t('artifact.loading')} />
       </div>
     )
   }
@@ -212,7 +214,7 @@ export default function ArtifactEditorPage() {
   const save = async () => {
     if (!artifact.id || !editable || saving) return
     if (supportsBody && content.trim() === '') {
-      message.warning('正文不能为空')
+      message.warning(t('artifact.bodyRequired'))
       return
     }
     setSaving(true)
@@ -236,7 +238,7 @@ export default function ArtifactEditorPage() {
         workItemId,
         artifactId: artifact.id,
       })
-      message.success('已保存')
+      message.success(t('saved'))
       void queryClient.invalidateQueries({
         queryKey: [scope === 'task' ? 'task-workflow' : 'iteration-workflow', workItemId],
       })
@@ -250,7 +252,7 @@ export default function ArtifactEditorPage() {
   const generateSummary = async () => {
     if (generating || !editable) return
     if (content.trim() === '') {
-      message.warning('先填写材料内容，再生成摘要')
+      message.warning(t('ai.contentRequired'))
       return
     }
     setGenerating(true)
@@ -262,7 +264,7 @@ export default function ArtifactEditorPage() {
         content,
       })
       setSummary(res.summary)
-      message.success('摘要已生成，可继续修改后再保存')
+      message.success(t('ai.summaryGenerated'))
     } catch (err) {
       if (err instanceof Error) message.error(err.message)
     } finally {
@@ -270,17 +272,24 @@ export default function ArtifactEditorPage() {
     }
   }
 
+  const scopeLabel = scope === 'task' ? t('scope.task') : t('scope.iteration')
+  const context = itemLabel
+    ? t('context.artifactWithItem', { scope: scopeLabel, item: itemLabel, node: nodeName })
+    : t('context.artifactWithoutItem', { scope: scopeLabel, node: nodeName })
+
   return (
     <EditorShell
-      title={artifact.title || artifact.externalPath || labelOf(artifact.kind) || '材料'}
+      title={
+        artifact.title || artifact.externalPath || labelOf(artifact.kind) || t('artifact.fallbackTitle')
+      }
       tags={
         <>
           <Tag color="orange">{labelOf(artifact.kind)}</Tag>
           <Tag>{artifact.provider}</Tag>
-          {isArchived && <Tag>历史版本</Tag>}
+          {isArchived && <Tag>{t('artifact.archivedTag')}</Tag>}
         </>
       }
-      context={`${scope === 'task' ? '任务' : '迭代'}${itemLabel ? ` ${itemLabel}` : ''} · 阶段 ${nodeName}`}
+      context={context}
       readonlyReason={readonlyReason}
       dirty={dirty}
       saving={saving}
@@ -295,19 +304,19 @@ export default function ArtifactEditorPage() {
               type="secondary"
               style={{ fontSize: 12, display: 'block', marginBottom: 4 }}
             >
-              标题（可选）
+              {t('field.titleOptional')}
             </Typography.Text>
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               disabled={!editable}
-              placeholder="文档标题"
+              placeholder={t('field.titlePlaceholder')}
             />
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                摘要（可选）
+                {t('field.summaryOptional')}
               </Typography.Text>
               {supportsBody && (
                 <Button
@@ -317,7 +326,7 @@ export default function ArtifactEditorPage() {
                   disabled={!editable}
                   onClick={() => void generateSummary()}
                 >
-                  AI 生成
+                  {t('ai.generate')}
                 </Button>
               )}
             </div>
@@ -328,7 +337,7 @@ export default function ArtifactEditorPage() {
               rows={2}
               maxLength={300}
               showCount
-              placeholder="列表预览用的短摘要"
+              placeholder={t('field.summaryPlaceholder')}
             />
           </div>
         </Space>
@@ -346,7 +355,7 @@ export default function ArtifactEditorPage() {
         <Alert
           type="info"
           showIcon
-          message={`该材料的正文在外部系统（${artifact.provider}）维护，此处仅可修改标题与摘要。`}
+          message={t('artifact.externalBody', { provider: artifact.provider })}
         />
       )}
     </EditorShell>

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { App, Button, Form, Input, Modal, Select, Space, Statistic, Table, Tag, Tooltip, Typography } from 'antd'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { apiGet, apiPatch, apiPost } from '../../shared/api'
 import { fmtTime } from '../../shared/status'
@@ -23,6 +24,7 @@ export default function ProductList() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { message } = App.useApp()
+  const { t } = useTranslation('products')
   const [open, setOpen] = useState(false)
   const [form] = Form.useForm<CreateForm>()
   const [q, setQ] = useState('')
@@ -69,7 +71,7 @@ export default function ProductList() {
       return created
     },
     onSuccess: (created) => {
-      message.success(`产品 ${created.name} 已创建`)
+      message.success(t('list.created', { name: created.name }))
       setOpen(false)
       form.resetFields()
       queryClient.invalidateQueries({ queryKey: ['products'] })
@@ -84,21 +86,21 @@ export default function ProductList() {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
         <Typography.Title level={4} style={{ margin: 0 }}>
-          我的产品
+          {t('list.title')}
         </Typography.Title>
         <Button type="primary" onClick={() => setOpen(true)}>
-          创建产品
+          {t('list.create')}
         </Button>
       </div>
 
       {overview && (
         <Space wrap size={[32, 12]} style={{ marginBottom: 16, background: '#fff', padding: '12px 16px', borderRadius: 8 }}>
-          <Statistic title="可见产品" value={overview.products} />
-          <Statistic title="进行中迭代" value={overview.activeIterations} />
-          <Statistic title="未完结任务" value={overview.openTasks} />
-          <Statistic title="待审批门禁" value={overview.pendingGates} />
+          <Statistic title={t('list.overview.products')} value={overview.products} />
+          <Statistic title={t('list.overview.activeIterations')} value={overview.activeIterations} />
+          <Statistic title={t('list.overview.openTasks')} value={overview.openTasks} />
+          <Statistic title={t('list.overview.pendingGates')} value={overview.pendingGates} />
           <Statistic
-            title="超期待审"
+            title={t('list.overview.overdueGates')}
             value={overview.overdueGates}
             valueStyle={overview.overdueGates > 0 ? { color: '#cf1322' } : undefined}
           />
@@ -108,7 +110,7 @@ export default function ProductList() {
       <Space style={{ marginBottom: 12 }}>
         <Input.Search
           allowClear
-          placeholder="搜索名称 / 标识"
+          placeholder={t('list.searchPlaceholder')}
           style={{ width: 240 }}
           onSearch={(v) => {
             setQ(v)
@@ -117,7 +119,7 @@ export default function ProductList() {
         />
         <Select
           allowClear
-          placeholder="全部状态"
+          placeholder={t('list.statusPlaceholder')}
           style={{ width: 140 }}
           value={status}
           onChange={(v) => {
@@ -125,8 +127,8 @@ export default function ProductList() {
             setPage(1)
           }}
           options={[
-            { value: 'active', label: '活跃' },
-            { value: 'archived', label: '已归档' },
+            { value: 'active', label: t('productStatus.active') },
+            { value: 'archived', label: t('productStatus.archived') },
           ]}
         />
       </Space>
@@ -145,16 +147,17 @@ export default function ProductList() {
         }}
         onRow={(record) => ({ onClick: () => navigate(`/products/${record.id}`), style: { cursor: 'pointer' } })}
         columns={[
-          { title: '标识', dataIndex: 'key', width: '10%', render: (v: string) => <Tag>{v}</Tag> },
-          { title: '名称', dataIndex: 'name', width: '20%', ellipsis: true },
+          { title: t('list.columns.key'), dataIndex: 'key', width: '10%', render: (v: string) => <Tag>{v}</Tag> },
+          { title: t('list.columns.name'), dataIndex: 'name', width: '20%', ellipsis: true },
           {
-            title: '状态',
+            title: t('list.columns.status'),
             dataIndex: 'status',
             width: '10%',
-            render: (v: string) => (v === 'active' ? <Tag color="green">活跃</Tag> : <Tag>已归档</Tag>),
+            render: (v: string) =>
+              v === 'active' ? <Tag color="green">{t('productStatus.active')}</Tag> : <Tag>{t('productStatus.archived')}</Tag>,
           },
           {
-            title: '描述',
+            title: t('list.columns.description'),
             dataIndex: 'description',
             width: '42%',
             render: (v: string) =>
@@ -177,12 +180,12 @@ export default function ProductList() {
                 '—'
               ),
           },
-          { title: '创建时间', dataIndex: 'createdAt', width: '18%', render: (v: string) => fmtTime(v) },
+          { title: t('list.columns.createdAt'), dataIndex: 'createdAt', width: '18%', render: (v: string) => fmtTime(v) },
         ]}
       />
 
       <Modal
-        title="创建产品"
+        title={t('list.create')}
         open={open}
         onCancel={() => setOpen(false)}
         confirmLoading={createMut.isPending}
@@ -197,40 +200,40 @@ export default function ProductList() {
         >
           <Form.Item
             name="key"
-            label="产品标识（2-8 位大写字母，创建后不可改）"
+            label={t('list.form.keyLabel')}
             rules={[
-              { required: true, message: '请输入产品标识' },
-              { pattern: /^[A-Z]{2,8}$/, message: '需为 2-8 位大写字母' },
+              { required: true, message: t('list.form.keyRequired') },
+              { pattern: /^[A-Z]{2,8}$/, message: t('list.form.keyPattern') },
             ]}
           >
-            <Input placeholder="如 CHK" />
+            <Input placeholder={t('list.form.keyPlaceholder')} />
           </Form.Item>
-          <Form.Item name="name" label="产品名称" rules={[{ required: true, message: '请输入名称' }]}>
+          <Form.Item name="name" label={t('list.form.nameLabel')} rules={[{ required: true, message: t('list.form.nameRequired') }]}>
             <Input />
           </Form.Item>
-          <Form.Item name="description" label="描述">
+          <Form.Item name="description" label={t('list.form.descriptionLabel')}>
             <Input.TextArea rows={2} />
           </Form.Item>
           <Form.Item
             name="defaultIterationWorkflowId"
-            label="默认迭代工作流（不选则用内置全生命周期）"
+            label={t('list.form.iterationWorkflowLabel')}
           >
             <Select
               allowClear
-              placeholder="内置：全生命周期（默认）"
+              placeholder={t('list.form.iterationWorkflowPlaceholder')}
               options={activeByScope('iteration').map((w) => ({
                 value: w.id,
-                label: `${w.name}（v${w.version}）`,
+                label: t('workflowOption', { name: w.name, version: w.version }),
               }))}
             />
           </Form.Item>
-          <Form.Item name="defaultTaskWorkflowId" label="默认任务工作流（不选则用内置标准开发任务）">
+          <Form.Item name="defaultTaskWorkflowId" label={t('list.form.taskWorkflowLabel')}>
             <Select
               allowClear
-              placeholder="内置：标准开发任务"
+              placeholder={t('list.form.taskWorkflowPlaceholder')}
               options={activeByScope('task').map((w) => ({
                 value: w.id,
-                label: `${w.name}（v${w.version}）`,
+                label: t('workflowOption', { name: w.name, version: w.version }),
               }))}
             />
           </Form.Item>

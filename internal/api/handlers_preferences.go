@@ -24,6 +24,7 @@ func (h *handlers) getPreferences(w http.ResponseWriter, r *http.Request) {
 }
 
 type updatePreferencesReq struct {
+	Locale             *string   `json:"locale"`
 	IterationNodeView  *string   `json:"iterationNodeView"`
 	IterationTaskView  *string   `json:"iterationTaskView"`
 	TaskNodeView       *string   `json:"taskNodeView"`
@@ -44,6 +45,7 @@ func (h *handlers) patchPreferences(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view, err := h.svc().UpdateUserPreferences(r.Context(), actor, app.UserPreferencesInput{
+		Locale:             req.Locale,
 		IterationNodeView:  req.IterationNodeView,
 		IterationTaskView:  req.IterationTaskView,
 		TaskNodeView:       req.TaskNodeView,

@@ -5,6 +5,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import type { MenuProps } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 import { apiGet } from '../shared/api'
 import { useRecentViews } from '../shared/preferences'
@@ -68,8 +69,6 @@ function placeholder(key: string, label: string) {
   return { key, label, disabled: true }
 }
 
-const MORE_LABEL = <span style={{ color: '#8c8c8c' }}>更多...</span>
-
 export function useProductNavItems(
   navigateTo: (path: string) => void,
   viewingIterationId?: string,
@@ -78,6 +77,8 @@ export function useProductNavItems(
   openKeys: string[]
   onOpenChange: (keys: string[]) => void
 } {
+  const { t } = useTranslation('nav')
+  const moreLabel = <span style={{ color: '#8c8c8c' }}>{t('products.more')}</span>
   // 「产品」一级默认展开、每个产品的迭代分组默认收起；查看产品 / 迭代时自动展开对应层级（见下方 effect）。
   const [openKeys, setOpenKeys] = useState<string[]>(['/products'])
   const rootOpen = openKeys.includes('/products')
@@ -147,16 +148,16 @@ export function useProductNavItems(
   const productChildren = (p: ProductView): MenuProps['items'] => {
     const state = iterationState.get(p.id)
     if (!state) return [placeholder(`iterations-pending:${p.id}`, '…')]
-    if (state.pending) return [placeholder(`iterations-loading:${p.id}`, '加载中…')]
-    if (state.isError) return [placeholder(`iterations-error:${p.id}`, '加载失败')]
+    if (state.pending) return [placeholder(`iterations-loading:${p.id}`, t('products.loading'))]
+    if (state.isError) return [placeholder(`iterations-error:${p.id}`, t('products.loadFailed'))]
     const sorted = sortByRecent(state.items, recentIterationIds)
-    if (sorted.length === 0) return [placeholder(`iterations-empty:${p.id}`, '暂无迭代')]
+    if (sorted.length === 0) return [placeholder(`iterations-empty:${p.id}`, t('products.noIterations'))]
     const children: NonNullable<MenuProps['items']> = sorted.slice(0, MAX_VISIBLE).map((it) => ({
       key: `/iterations/${it.id}`,
       label: it.name,
     }))
     if (sorted.length > MAX_VISIBLE) {
-      children.push({ key: `${ITERATIONS_MORE_PREFIX}${p.id}`, label: MORE_LABEL })
+      children.push({ key: `${ITERATIONS_MORE_PREFIX}${p.id}`, label: moreLabel })
     }
     return children
   }
@@ -165,11 +166,11 @@ export function useProductNavItems(
   if (!rootOpen) {
     productItems = [placeholder('products-pending', '…')]
   } else if (productsPending) {
-    productItems = [placeholder('products-loading', '加载中…')]
+    productItems = [placeholder('products-loading', t('products.loading'))]
   } else if (productsError) {
-    productItems = [placeholder('products-error', '加载失败')]
+    productItems = [placeholder('products-error', t('products.loadFailed'))]
   } else if (sortedProducts.length === 0) {
-    productItems = [placeholder('products-empty', '暂无产品')]
+    productItems = [placeholder('products-empty', t('products.noProducts'))]
   } else {
     productItems = sortedProducts.slice(0, MAX_VISIBLE).map((p) => ({
       key: `/products/${p.id}`,
@@ -178,7 +179,7 @@ export function useProductNavItems(
       children: productChildren(p),
     }))
     if (sortedProducts.length > MAX_VISIBLE) {
-      productItems.push({ key: PRODUCTS_MORE_KEY, label: MORE_LABEL })
+      productItems.push({ key: PRODUCTS_MORE_KEY, label: moreLabel })
     }
   }
 
@@ -186,7 +187,7 @@ export function useProductNavItems(
     item: {
       key: '/products',
       className: rootSelected ? SELECTED_CLASS : undefined,
-      label: <NavLink name="产品" onClick={() => navigateTo('/products')} />,
+      label: <NavLink name={t('products.root')} onClick={() => navigateTo('/products')} />,
       children: productItems,
     },
     openKeys,

@@ -3,6 +3,7 @@
 // 刷新窗口可从本地会话恢复；来源弹窗的「创建」才会真正保存实体。
 import { Alert, App, Result } from 'antd'
 import { useEffect, useState, type CSSProperties } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import { emitEditorEvent } from '../../shared/editorChannel'
 import {
@@ -23,6 +24,7 @@ const fullPageCenter: CSSProperties = {
 export default function LocalEditorPage() {
   const { sessionId = '' } = useParams()
   const { message } = App.useApp()
+  const { t } = useTranslation('editor')
   const [session] = useState(() => readLocalEditorSession(sessionId))
   const [content, setContent] = useState(session?.content ?? '')
   const [baseline, setBaseline] = useState(session?.content ?? '')
@@ -43,9 +45,9 @@ export default function LocalEditorPage() {
       <div style={fullPageCenter}>
         <Result
           status="404"
-          title="编辑会话不存在或已过期"
-          subTitle="内容可能已被清理，请回到原页面重新打开编辑窗口。"
-          extra={<a href="/">返回控制台</a>}
+          title={t('local.notFoundTitle')}
+          subTitle={t('local.notFoundSubtitle')}
+          extra={<a href="/">{t('backToConsole')}</a>}
         />
       </div>
     )
@@ -59,12 +61,12 @@ export default function LocalEditorPage() {
     try {
       const next = updateLocalEditorSession(sessionId, { content })
       if (!next) {
-        message.error('编辑会话已失效，请回到原页面重新打开编辑窗口')
+        message.error(t('local.expired'))
         return
       }
       setBaseline(content)
       emitEditorEvent({ type: 'local-saved', sessionId, content })
-      message.success('已保存，已回填到原页面')
+      message.success(t('local.saved'))
     } catch (err) {
       if (err instanceof Error) message.error(err.message)
     } finally {
@@ -74,8 +76,8 @@ export default function LocalEditorPage() {
 
   return (
     <EditorShell
-      title={session.title || '编辑文档'}
-      tags={<span style={{ fontSize: 12, color: '#8c8c8c' }}>未提交</span>}
+      title={session.title || t('local.fallbackTitle')}
+      tags={<span style={{ fontSize: 12, color: '#8c8c8c' }}>{t('local.unsubmittedTag')}</span>}
       context={session.context}
       dirty={dirty}
       saving={saving}
@@ -87,7 +89,7 @@ export default function LocalEditorPage() {
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          message="该内容尚未提交到系统；保存后会回填到原表单，请在原页面继续提交。"
+          message={t('local.notice')}
         />
       }
     >
@@ -95,7 +97,7 @@ export default function LocalEditorPage() {
         value={content}
         onChange={setContent}
         sourceMode={sourceMode}
-        placeholder="开始输入…"
+        placeholder={t('startPlaceholder')}
       />
     </EditorShell>
   )

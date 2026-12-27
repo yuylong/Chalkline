@@ -6,9 +6,10 @@
 // URL 时回退到迭代详情页）。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { App, Button, Card, Result, Space, Tag, Typography } from 'antd'
+import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { apiGet, apiPost } from '../../shared/api'
-import { fmtTime, memberNameMap, nodeStatusMeta } from '../../shared/status'
+import { fmtTime, memberNameMap, metaLabel, nodeStatusMeta } from '../../shared/status'
 import { DetailError, PageLoading } from '../../shared/ui'
 import type {
   ArtifactRef,
@@ -28,6 +29,7 @@ export default function IterationCurrentNodePage() {
   const location = useLocation()
   const queryClient = useQueryClient()
   const { message } = App.useApp()
+  const { t } = useTranslation('iterations')
 
   const from = (location.state as { from?: string } | null)?.from
   const goBack = () => navigate(from ?? `/iterations/${id}`)
@@ -85,7 +87,7 @@ export default function IterationCurrentNodePage() {
     mutationFn: () =>
       apiPost<NodeOpResult>(`/iterations/${id}/steps/start`, { nodeId, expectedVersion: 0 }),
     onSuccess: (res) => {
-      message.success(`阶段「${res.node.name}」已开始`)
+      message.success(t('currentNode.started', { name: res.node.name }))
       invalidate()
     },
     onError: (err: Error) => message.error(err.message),
@@ -100,11 +102,11 @@ export default function IterationCurrentNodePage() {
     return (
       <Result
         status="404"
-        title="节点不存在或不可见"
-        subTitle="该节点不在迭代生命周期实例中。"
+        title={t('currentNode.notFoundTitle')}
+        subTitle={t('currentNode.notFoundSubTitle')}
         extra={
           <Button type="primary" onClick={goBack}>
-            返回迭代页
+            {t('currentNode.backToIteration')}
           </Button>
         }
       />
@@ -112,7 +114,7 @@ export default function IterationCurrentNodePage() {
   }
 
   const it = itQuery.data
-  const meta = nodeStatusMeta[node.status] ?? { label: node.status, color: 'default' }
+  const meta = nodeStatusMeta[node.status]
   const blockers = (nextQuery.data?.nextActions ?? []).find((a) => a.nodeId === nodeId)?.blockers
 
   return (
@@ -120,16 +122,16 @@ export default function IterationCurrentNodePage() {
       <Card>
         <Space direction="vertical" size={6} style={{ width: '100%' }}>
           <Space wrap>
-            <Button onClick={goBack}>← 返回迭代页</Button>
+            <Button onClick={goBack}>← {t('currentNode.backToIteration')}</Button>
             <Typography.Title level={4} style={{ margin: 0 }}>
               {node.name}
             </Typography.Title>
-            <Tag color={meta.color}>{meta.label}</Tag>
+            <Tag color={meta?.color ?? 'default'}>{metaLabel(t, nodeStatusMeta, node.status)}</Tag>
           </Space>
           <Typography.Text type="secondary">
-            所属迭代：{it.number} {it.name}
-            {node.enteredAt ? ` · 进入 ${fmtTime(node.enteredAt)}` : ''}
-            {node.completedAt ? ` · 完成 ${fmtTime(node.completedAt)}` : ''}
+            {t('currentNode.iterationInfo', { number: it.number, name: it.name })}
+            {node.enteredAt ? ` · ${t('currentNode.enteredAt', { time: fmtTime(node.enteredAt) })}` : ''}
+            {node.completedAt ? ` · ${t('currentNode.completedAt', { time: fmtTime(node.completedAt) })}` : ''}
           </Typography.Text>
         </Space>
       </Card>

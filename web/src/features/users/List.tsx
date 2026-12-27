@@ -3,18 +3,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { App, Button, Card, Form, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { apiGet, apiPatch, apiPost } from '../../shared/api'
 import type { CreateUserInput, ListEnvelope, UpdateUserInput, UserView } from '../../shared/types'
 import { ApiErrorBanner } from '../../shared/ui'
 
-const ROLE_OPTIONS = [
-  { value: 'admin', label: 'admin · 管理员' },
-  { value: 'pm', label: 'pm · 产品/项目' },
-  { value: 'reviewer', label: 'reviewer · 评审' },
-  { value: 'dev', label: 'dev · 开发' },
-  { value: 'tester', label: 'tester · 测试人员' },
-  { value: 'tm', label: 'tm · 测试经理' },
-]
+const ROLE_VALUES = ['admin', 'pm', 'reviewer', 'dev', 'tester', 'tm']
 
 const ROLE_COLORS: Record<string, string> = {
   admin: 'red',
@@ -25,16 +19,12 @@ const ROLE_COLORS: Record<string, string> = {
   tm: 'volcano',
 }
 
-const AUTH_SOURCE_OPTIONS = [
-  { value: 'local', label: '本地认证（仅平台密码）' },
-  { value: 'ldap', label: 'LDAP 认证（仅目录密码）' },
-  { value: 'both', label: '双认证（本地或 LDAP 任一通过）' },
-]
+const AUTH_SOURCE_VALUES = ['local', 'ldap', 'both']
 
-const AUTH_SOURCE_LABELS: Record<string, string> = {
-  local: '本地',
-  ldap: 'LDAP',
-  both: '双认证',
+const AUTH_SOURCE_LABEL_KEYS: Record<string, string> = {
+  local: 'users.authSource.local',
+  ldap: 'users.authSource.ldap',
+  both: 'users.authSource.both',
 }
 
 const AUTH_SOURCE_COLORS: Record<string, string> = {
@@ -44,6 +34,7 @@ const AUTH_SOURCE_COLORS: Record<string, string> = {
 }
 
 export default function UserList() {
+  const { t } = useTranslation('admin')
   const queryClient = useQueryClient()
   const { message } = App.useApp()
   const [createOpen, setCreateOpen] = useState(false)
@@ -64,7 +55,7 @@ export default function UserList() {
   const createMut = useMutation({
     mutationFn: (v: CreateUserInput) => apiPost<UserView>('/users', v),
     onSuccess: () => {
-      message.success('成员已创建')
+      message.success(t('users.created'))
       setCreateOpen(false)
       createForm.resetFields()
       void invalidate()
@@ -76,7 +67,7 @@ export default function UserList() {
     mutationFn: (v: { id: string; body: UpdateUserInput }) =>
       apiPatch<UserView>(`/users/${v.id}`, v.body),
     onSuccess: () => {
-      message.success('成员已更新')
+      message.success(t('users.updated'))
       setEditing(null)
       void invalidate()
     },
@@ -87,7 +78,7 @@ export default function UserList() {
     mutationFn: (v: { id: string; password: string }) =>
       apiPost<{ status: string }>(`/users/${v.id}/password`, { password: v.password }),
     onSuccess: () => {
-      message.success('密码已重置')
+      message.success(t('users.passwordReset'))
       setResetTarget(null)
       resetForm.resetFields()
     },
@@ -105,16 +96,20 @@ export default function UserList() {
     })
   }
 
+  const roleOptions = ROLE_VALUES.map((value) => ({ value, label: t(`users.roleOption.${value}`) }))
+  const authSourceOptions = AUTH_SOURCE_VALUES.map((value) => ({
+    value,
+    label: t(`users.authSource.${value}Option`),
+  }))
+
   return (
     <Card
-      title="用户管理"
+      title={t('users.title')}
       extra={
         <Space>
-          <Typography.Text type="secondary">
-            用户名为登录标识且不可修改；停用后 JWT 与 PAT 立即失效
-          </Typography.Text>
+          <Typography.Text type="secondary">{t('users.subtitle')}</Typography.Text>
           <Button type="primary" onClick={() => setCreateOpen(true)}>
-            新建成员
+            {t('users.create')}
           </Button>
         </Space>
       }
@@ -129,16 +124,16 @@ export default function UserList() {
           dataSource={data?.items ?? []}
           pagination={false}
           columns={[
-            { title: '用户名', dataIndex: 'username', width: 160 },
+            { title: t('users.col.username'), dataIndex: 'username', width: 160 },
             {
-              title: '姓名',
+              title: t('users.col.displayName'),
               dataIndex: 'displayName',
               width: 160,
               render: (v: string) => v || <Typography.Text type="secondary">—</Typography.Text>,
             },
-            { title: '邮箱', dataIndex: 'email', ellipsis: true },
+            { title: t('users.col.email'), dataIndex: 'email', ellipsis: true },
             {
-              title: '角色',
+              title: t('users.col.roles'),
               dataIndex: 'roles',
               width: 280,
               render: (v: string[]) => (
@@ -152,35 +147,40 @@ export default function UserList() {
               ),
             },
             {
-              title: '状态',
+              title: t('users.col.status'),
               dataIndex: 'status',
               width: 90,
               render: (v: string) =>
-                v === 'active' ? <Tag color="green">启用</Tag> : <Tag color="red">停用</Tag>,
+                v === 'active' ? (
+                  <Tag color="green">{t('users.status.active')}</Tag>
+                ) : (
+                  <Tag color="red">{t('users.status.disabled')}</Tag>
+                ),
             },
             {
-              title: '认证',
+              title: t('users.col.auth'),
               dataIndex: 'authSource',
               width: 100,
-              render: (v: string) => (
-                <Tag color={AUTH_SOURCE_COLORS[v ?? 'local'] ?? 'default'}>
-                  {AUTH_SOURCE_LABELS[v ?? 'local'] ?? v}
-                </Tag>
-              ),
+              render: (v: string) => {
+                const key = AUTH_SOURCE_LABEL_KEYS[v ?? 'local']
+                return (
+                  <Tag color={AUTH_SOURCE_COLORS[v ?? 'local'] ?? 'default'}>{key ? t(key) : v}</Tag>
+                )
+              },
             },
             {
-              title: '操作',
+              title: t('users.col.ops'),
               key: 'op',
               width: 200,
               render: (_, r) => (
                 <Space>
                   <Button size="small" onClick={() => openEdit(r)}>
-                    编辑
+                    {t('common:action.edit')}
                   </Button>
                   {/* ldap-only 成员本地密码为随机占位，重置无意义。 */}
                   {(r.authSource ?? 'local') !== 'ldap' && (
                     <Button size="small" onClick={() => setResetTarget(r)}>
-                      重置密码
+                      {t('users.resetPassword')}
                     </Button>
                   )}
                 </Space>
@@ -191,7 +191,7 @@ export default function UserList() {
       )}
 
       <Modal
-        title="新建成员"
+        title={t('users.create')}
         open={createOpen}
         onCancel={() => setCreateOpen(false)}
         confirmLoading={createMut.isPending}
@@ -207,51 +207,55 @@ export default function UserList() {
         >
           <Form.Item
             name="username"
-            label="用户名"
+            label={t('users.form.username')}
             rules={[
-              { required: true, message: '请输入用户名' },
-              { pattern: /^[a-z0-9][a-z0-9_.-]{1,31}$/, message: '2–32 位小写字母/数字/下划线/短横线/点' },
+              { required: true, message: t('users.form.usernameRequired') },
+              { pattern: /^[a-z0-9][a-z0-9_.-]{1,31}$/, message: t('users.form.usernamePattern') },
             ]}
           >
-            <Input placeholder="如 zhangsan" autoComplete="off" />
+            <Input placeholder={t('users.form.usernamePlaceholder')} autoComplete="off" />
           </Form.Item>
-          <Form.Item name="displayName" label="姓名" rules={[{ required: true, message: '请输入姓名' }]}>
-            <Input placeholder="如 张三" />
+          <Form.Item
+            name="displayName"
+            label={t('users.form.displayName')}
+            rules={[{ required: true, message: t('users.form.displayNameRequired') }]}
+          >
+            <Input placeholder={t('users.form.displayNamePlaceholder')} />
           </Form.Item>
           <Form.Item
             name="email"
-            label="邮箱"
+            label={t('users.form.email')}
             rules={[
-              { required: true, message: '请输入邮箱' },
-              { type: 'email', message: '需为合法邮箱' },
+              { required: true, message: t('users.form.emailRequired') },
+              { type: 'email', message: t('users.form.emailInvalid') },
             ]}
           >
             <Input placeholder="name@example.com" />
           </Form.Item>
-          <Form.Item
-            name="authSource"
-            label="认证方式"
-            extra="LDAP 需先在「LDAP 认证」页配置并启用；双认证成员本地或 LDAP 任一密码通过即可登录"
-          >
-            <Select options={AUTH_SOURCE_OPTIONS} />
+          <Form.Item name="authSource" label={t('users.form.authSource')} extra={t('users.form.authSourceExtra')}>
+            <Select options={authSourceOptions} />
           </Form.Item>
           {createAuthSource !== 'ldap' && (
             <Form.Item
               name="password"
-              label="初始密码"
-              rules={[{ required: true, min: 8, message: '至少 8 位' }]}
+              label={t('users.form.initialPassword')}
+              rules={[{ required: true, min: 8, message: t('users.form.passwordMin') }]}
             >
               <Input.Password autoComplete="new-password" />
             </Form.Item>
           )}
-          <Form.Item name="roles" label="角色" rules={[{ required: true, message: '至少选择一个角色' }]}>
-            <Select mode="multiple" options={ROLE_OPTIONS} placeholder="选择全局角色" />
+          <Form.Item
+            name="roles"
+            label={t('users.form.roles')}
+            rules={[{ required: true, message: t('users.form.rolesRequired') }]}
+          >
+            <Select mode="multiple" options={roleOptions} placeholder={t('users.form.rolesPlaceholder')} />
           </Form.Item>
         </Form>
       </Modal>
 
       <Modal
-        title={editing ? `编辑成员 · ${editing.username}` : '编辑成员'}
+        title={editing ? t('users.editTitleWithName', { username: editing.username }) : t('users.editTitle')}
         open={editing !== null}
         onCancel={() => setEditing(null)}
         confirmLoading={updateMut.isPending}
@@ -264,42 +268,54 @@ export default function UserList() {
           onFinish={(v) => editing && updateMut.mutate({ id: editing.id, body: v })}
           style={{ marginTop: 16 }}
         >
-          <Form.Item name="displayName" label="姓名" rules={[{ required: true, message: '请输入姓名' }]}>
-            <Input placeholder="如 张三" />
+          <Form.Item
+            name="displayName"
+            label={t('users.form.displayName')}
+            rules={[{ required: true, message: t('users.form.displayNameRequired') }]}
+          >
+            <Input placeholder={t('users.form.displayNamePlaceholder')} />
           </Form.Item>
           <Form.Item
             name="email"
-            label="邮箱"
+            label={t('users.form.email')}
             rules={[
-              { required: true, message: '请输入邮箱' },
-              { type: 'email', message: '需为合法邮箱' },
+              { required: true, message: t('users.form.emailRequired') },
+              { type: 'email', message: t('users.form.emailInvalid') },
             ]}
           >
             <Input placeholder="name@example.com" />
           </Form.Item>
-          <Form.Item name="roles" label="角色" rules={[{ required: true, message: '至少选择一个角色' }]}>
-            <Select mode="multiple" options={ROLE_OPTIONS} />
+          <Form.Item
+            name="roles"
+            label={t('users.form.roles')}
+            rules={[{ required: true, message: t('users.form.rolesRequired') }]}
+          >
+            <Select mode="multiple" options={roleOptions} />
           </Form.Item>
-          <Form.Item name="status" label="状态" rules={[{ required: true }]}>
+          <Form.Item name="status" label={t('users.form.status')} rules={[{ required: true }]}>
             <Select
               options={[
-                { value: 'active', label: '启用' },
-                { value: 'disabled', label: '停用' },
+                { value: 'active', label: t('users.status.active') },
+                { value: 'disabled', label: t('users.status.disabled') },
               ]}
             />
           </Form.Item>
           <Form.Item
             name="authSource"
-            label="认证方式"
-            extra="改为 LDAP/双认证后，该成员下次登录即按新来源校验"
+            label={t('users.form.authSource')}
+            extra={t('users.form.authSourceEditExtra')}
           >
-            <Select options={AUTH_SOURCE_OPTIONS} />
+            <Select options={authSourceOptions} />
           </Form.Item>
         </Form>
       </Modal>
 
       <Modal
-        title={resetTarget ? `重置密码 · ${resetTarget.username}` : '重置密码'}
+        title={
+          resetTarget
+            ? t('users.resetTitleWithName', { username: resetTarget.username })
+            : t('users.resetTitle')
+        }
         open={resetTarget !== null}
         onCancel={() => setResetTarget(null)}
         confirmLoading={resetMut.isPending}
@@ -314,8 +330,8 @@ export default function UserList() {
         >
           <Form.Item
             name="password"
-            label="新密码"
-            rules={[{ required: true, min: 8, message: '至少 8 位' }]}
+            label={t('users.form.newPassword')}
+            rules={[{ required: true, min: 8, message: t('users.form.passwordMin') }]}
           >
             <Input.Password autoComplete="new-password" />
           </Form.Item>

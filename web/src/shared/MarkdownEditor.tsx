@@ -29,6 +29,7 @@ import { callCommand, setMarkdown } from '@milkdown/kit/utils'
 import '@milkdown/kit/prose/view/style/prosemirror.css'
 import '@milkdown/kit/prose/tables/style/tables.css'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 
 const keepSelection = (e: MouseEvent) => e.preventDefault()
 
@@ -36,13 +37,15 @@ export function MarkdownEditor({
   value,
   onChange,
   readOnly = false,
-  placeholder = '开始输入…',
+  placeholder,
 }: {
   value: string
   onChange: (markdown: string) => void
   readOnly?: boolean
   placeholder?: string
 }) {
+  const { t } = useTranslation('editor')
+  const resolvedPlaceholder = placeholder ?? t('startPlaceholder')
   const containerRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<Editor | null>(null)
   const onChangeRef = useRef(onChange)
@@ -51,7 +54,6 @@ export function MarkdownEditor({
   readOnlyRef.current = readOnly
   const initialValueRef = useRef(value)
   const lastMarkdownRef = useRef(value)
-  const placeholderRef = useRef(placeholder)
   const [empty, setEmpty] = useState(() => value.trim() === '')
   const [focused, setFocused] = useState(false)
 
@@ -159,28 +161,44 @@ export function MarkdownEditor({
 
   return (
     <div>
-      <div className="chalkline-editor-toolbar" role="toolbar" aria-label="格式">
-        {tool('H1', '一级标题', (ed) => ed.action(callCommand(wrapInHeadingCommand.key, 1)))}
-        {tool('H2', '二级标题', (ed) => ed.action(callCommand(wrapInHeadingCommand.key, 2)))}
-        {tool('H3', '三级标题', (ed) => ed.action(callCommand(wrapInHeadingCommand.key, 3)))}
-        {tool('B', '加粗', (ed) => ed.action(callCommand(toggleStrongCommand.key)))}
-        {tool('I', '斜体', (ed) => ed.action(callCommand(toggleEmphasisCommand.key)))}
-        {tool('S', '删除线', (ed) => ed.action(callCommand(toggleStrikethroughCommand.key)))}
-        {tool('< >', '行内代码', (ed) => ed.action(callCommand(toggleInlineCodeCommand.key)))}
-        {tool('• 列表', '无序列表', (ed) => ed.action(callCommand(toggleBulletListCommand.key)))}
-        {tool('1. 列表', '有序列表', (ed) => ed.action(callCommand(toggleOrderedListCommand.key)))}
-        {tool('☑ 任务', '任务列表', (ed) => ed.action(callCommand(toggleTaskListCommand.key)))}
-        {tool('❝ 引用', '引用', (ed) => ed.action(callCommand(toggleBlockquoteCommand.key)))}
-        {tool('代码块', '代码块', (ed) => ed.action(callCommand(createCodeBlockCommand.key)))}
-        {tool('分割线', '分割线', (ed) => ed.action(callCommand(insertHrCommand.key)))}
-        {tool('↶', '撤销', (ed) => ed.action(callCommand(undoCommand.key)))}
-        {tool('↷', '重做', (ed) => ed.action(callCommand(redoCommand.key)))}
+      <div className="chalkline-editor-toolbar" role="toolbar" aria-label={t('toolbar.format')}>
+        {tool('H1', t('toolbar.h1'), (ed) => ed.action(callCommand(wrapInHeadingCommand.key, 1)))}
+        {tool('H2', t('toolbar.h2'), (ed) => ed.action(callCommand(wrapInHeadingCommand.key, 2)))}
+        {tool('H3', t('toolbar.h3'), (ed) => ed.action(callCommand(wrapInHeadingCommand.key, 3)))}
+        {tool('B', t('toolbar.bold'), (ed) => ed.action(callCommand(toggleStrongCommand.key)))}
+        {tool('I', t('toolbar.italic'), (ed) => ed.action(callCommand(toggleEmphasisCommand.key)))}
+        {tool('S', t('toolbar.strikethrough'), (ed) =>
+          ed.action(callCommand(toggleStrikethroughCommand.key)),
+        )}
+        {tool('< >', t('toolbar.inlineCode'), (ed) =>
+          ed.action(callCommand(toggleInlineCodeCommand.key)),
+        )}
+        {tool(t('toolbar.bulletLabel'), t('toolbar.bulletList'), (ed) =>
+          ed.action(callCommand(toggleBulletListCommand.key)),
+        )}
+        {tool(t('toolbar.orderedLabel'), t('toolbar.orderedList'), (ed) =>
+          ed.action(callCommand(toggleOrderedListCommand.key)),
+        )}
+        {tool(t('toolbar.taskLabel'), t('toolbar.taskList'), (ed) =>
+          ed.action(callCommand(toggleTaskListCommand.key)),
+        )}
+        {tool(t('toolbar.quoteLabel'), t('toolbar.blockquote'), (ed) =>
+          ed.action(callCommand(toggleBlockquoteCommand.key)),
+        )}
+        {tool(t('toolbar.codeBlock'), t('toolbar.codeBlock'), (ed) =>
+          ed.action(callCommand(createCodeBlockCommand.key)),
+        )}
+        {tool(t('toolbar.hr'), t('toolbar.hr'), (ed) =>
+          ed.action(callCommand(insertHrCommand.key)),
+        )}
+        {tool('↶', t('toolbar.undo'), (ed) => ed.action(callCommand(undoCommand.key)))}
+        {tool('↷', t('toolbar.redo'), (ed) => ed.action(callCommand(redoCommand.key)))}
       </div>
       <div className="chalkline-editor-surface">
         <div ref={containerRef} />
         {empty && !focused && (
           <div className="chalkline-editor-placeholder" aria-hidden="true">
-            {placeholderRef.current}
+            {resolvedPlaceholder}
           </div>
         )}
       </div>

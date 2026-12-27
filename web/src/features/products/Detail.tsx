@@ -23,9 +23,10 @@ import {
 } from 'antd'
 import dayjs from 'dayjs'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../../shared/api'
-import { fmtDate, fmtTime, iterationStatusMeta, memberRoleMeta, memberNameMap, memberNameOf, MEMBER_ROLES, taskKindMeta, userLabel } from '../../shared/status'
+import { fmtDate, fmtTime, iterationStatusMeta, memberRoleMeta, memberNameMap, memberNameOf, metaLabel, MEMBER_ROLES, taskKindMeta, userLabel } from '../../shared/status'
 import { ApiErrorBanner, DetailError, PageLoading } from '../../shared/ui'
 import { formToProviders, ProviderBindingFields, type ProviderFormValues } from '../iterations/Providers'
 import type {
@@ -113,6 +114,7 @@ export default function ProductDetail() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { message } = App.useApp()
+  const { t } = useTranslation('products')
 
   const [moduleOpen, setModuleOpen] = useState(false)
   const [memberOpen, setMemberOpen] = useState(false)
@@ -154,7 +156,7 @@ export default function ProductDetail() {
   const workflowOptions = (scope: string) =>
     (workflows?.items ?? [])
       .filter((w) => w.scope === scope && w.status === 'active')
-      .map((w) => ({ value: w.id, label: `${w.name}（v${w.version}）` }))
+      .map((w) => ({ value: w.id, label: t('workflowOption', { name: w.name, version: w.version }) }))
 
   const createModuleMut = useMutation({
     mutationFn: (v: ModuleInfoFormValues) =>
@@ -165,7 +167,7 @@ export default function ProductDetail() {
         info: toInfoPayload(v),
       }),
     onSuccess: () => {
-      message.success('模块已创建')
+      message.success(t('detail.messages.moduleCreated'))
       setModuleOpen(false)
       moduleForm.resetFields()
       // 回到默认全展开，让新建的子模块可见。
@@ -182,7 +184,7 @@ export default function ProductDetail() {
         info: toInfoPayload(v.values),
       }),
     onSuccess: () => {
-      message.success('模块已保存')
+      message.success(t('detail.messages.moduleSaved'))
       setModuleEditing(false)
       queryClient.invalidateQueries({ queryKey: ['product', id] })
     },
@@ -194,7 +196,7 @@ export default function ProductDetail() {
     mutationFn: (v: { moduleId: string; force: boolean }) =>
       apiDelete(`/products/${id}/modules/${v.moduleId}${v.force ? '?force=true' : ''}`),
     onSuccess: () => {
-      message.success('模块已删除')
+      message.success(t('detail.messages.moduleDeleted'))
       setSelectedModuleId(null)
       setModuleEditing(false)
       // 子树整体消失，回到默认全展开，避免残留失效 key。
@@ -206,11 +208,11 @@ export default function ProductDetail() {
       if (apiErr.code === 'MODULE_HAS_TASKS') {
         const tasks = apiErr.details?.tasks ?? 0
         Modal.confirm({
-          title: '该模块子树内有任务挂靠',
-          content: `共 ${tasks} 个任务挂靠此模块子树。强制删除会解除挂靠关系（任务本身保留），确认删除？`,
-          okText: '强制删除',
+          title: t('detail.moduleDeleteBlocked.title'),
+          content: t('detail.moduleDeleteBlocked.content', { count: tasks }),
+          okText: t('detail.moduleDeleteBlocked.confirm'),
           okButtonProps: { danger: true },
-          cancelText: '取消',
+          cancelText: t('common:action.cancel'),
           onOk: () => deleteModuleMut.mutate({ moduleId: selectedModuleId ?? '', force: true }),
         })
         return
@@ -223,7 +225,7 @@ export default function ProductDetail() {
     mutationFn: (v: { userId: string; role: string }) =>
       apiPost(`/products/${id}/members`, v),
     onSuccess: () => {
-      message.success('成员已保存')
+      message.success(t('detail.messages.memberSaved'))
       setMemberOpen(false)
       memberForm.resetFields()
       queryClient.invalidateQueries({ queryKey: ['product', id] })
@@ -236,7 +238,7 @@ export default function ProductDetail() {
   const removeMemberMut = useMutation({
     mutationFn: (uid: string) => apiDelete(`/products/${id}/members/${uid}`),
     onSuccess: () => {
-      message.success('成员已移除')
+      message.success(t('common:members.removed'))
       queryClient.invalidateQueries({ queryKey: ['product', id] })
       queryClient.invalidateQueries({ queryKey: ['members', id] })
       queryClient.invalidateQueries({ queryKey: ['member-candidates', id] })
@@ -258,7 +260,7 @@ export default function ProductDetail() {
         providers: formToProviders(v),
       }),
     onSuccess: () => {
-      message.success('迭代已创建')
+      message.success(t('detail.messages.iterationCreated'))
       setIterationOpen(false)
       iterationForm.resetFields()
       queryClient.invalidateQueries({ queryKey: ['iterations', id] })
@@ -275,7 +277,7 @@ export default function ProductDetail() {
     mutationFn: (iterationId: string) =>
       apiPut<IterationView>('/current-iteration', { iterationId }),
     onSuccess: () => {
-      message.success('已设为当前迭代，登录后首页直接进入')
+      message.success(t('detail.messages.currentSet'))
       queryClient.invalidateQueries({ queryKey: ['current-iteration'] })
     },
     onError: (err: Error) => message.error(err.message),
@@ -289,7 +291,7 @@ export default function ProductDetail() {
   const archiveMut = useMutation({
     mutationFn: () => apiPatch<ProductView>(`/products/${id}`, { archive: true }),
     onSuccess: () => {
-      message.success('产品已归档')
+      message.success(t('detail.messages.archived'))
       queryClient.invalidateQueries({ queryKey: ['product', id] })
       queryClient.invalidateQueries({ queryKey: ['products'] })
       queryClient.invalidateQueries({ queryKey: ['overview'] })
@@ -306,7 +308,7 @@ export default function ProductDetail() {
         defaultTaskWorkflowId: v.defaultTaskWorkflowId,
       }),
     onSuccess: () => {
-      message.success('产品已保存')
+      message.success(t('detail.messages.saved'))
       setProductEditOpen(false)
       queryClient.invalidateQueries({ queryKey: ['product', id] })
       queryClient.invalidateQueries({ queryKey: ['products'] })
@@ -351,7 +353,7 @@ export default function ProductDetail() {
             <Button
               size="small"
               disabled={!canManageMembers}
-              title={canManageMembers ? undefined : '仅产品负责人或管理员可编辑'}
+              title={canManageMembers ? undefined : t('detail.editDisabledHint')}
               onClick={() => {
                 productForm.setFieldsValue({
                   name: p.name,
@@ -362,16 +364,16 @@ export default function ProductDetail() {
                 setProductEditOpen(true)
               }}
             >
-              编辑
+              {t('common:action.edit')}
             </Button>
             {canArchive ? (
               <Popconfirm
-                title="确认归档该产品？"
-                description="归档后只读保留历史；仍有未收尾迭代时会拒绝"
+                title={t('detail.archiveConfirm.title')}
+                description={t('detail.archiveConfirm.description')}
                 onConfirm={() => archiveMut.mutate()}
               >
                 <Button size="small" danger loading={archiveMut.isPending}>
-                  归档产品
+                  {t('detail.archive')}
                 </Button>
               </Popconfirm>
             ) : null}
@@ -386,29 +388,31 @@ export default function ProductDetail() {
           size="small"
           column={{ xs: 1, sm: 1, md: 2 }}
           items={[
-            { key: 'status', label: '状态', children: p.status === 'active' ? '活跃' : '已归档' },
-            { key: 'createdBy', label: '创建人', children: memberNameOf(memberNames, p.createdBy) },
-            { key: 'itwf', label: '默认迭代工作流', children: wfName(p.defaultIterationWorkflowId) },
-            { key: 'tswf', label: '默认任务工作流', children: wfName(p.defaultTaskWorkflowId) },
+            { key: 'status', label: t('detail.fields.status'), children: p.status === 'active' ? t('productStatus.active') : t('productStatus.archived') },
+            { key: 'createdBy', label: t('detail.fields.createdBy'), children: memberNameOf(memberNames, p.createdBy) },
+            { key: 'itwf', label: t('detail.fields.defaultIterationWorkflow'), children: wfName(p.defaultIterationWorkflowId) },
+            { key: 'tswf', label: t('detail.fields.defaultTaskWorkflow'), children: wfName(p.defaultTaskWorkflowId) },
             {
               key: 'kindwf',
-              label: '按类型默认任务流',
+              label: t('detail.fields.taskWorkflowDefaults'),
               children:
                 Object.entries(p.taskWorkflowDefaults ?? {}).length > 0
                   ? Object.entries(p.taskWorkflowDefaults)
-                      .map(([k, wf]) => `${taskKindMeta[k]?.label ?? k}：${wfName(wf)}`)
-                      .join('；')
+                      .map(([k, wf]) =>
+                        t('detail.workflowPair', { kind: metaLabel(t, taskKindMeta, k), name: wfName(wf) }),
+                      )
+                      .join(t('detail.pairItemSeparator'))
                   : '—',
             },
-            { key: 'created', label: '创建时间', children: fmtTime(p.createdAt) },
-            { key: 'desc', label: '描述', span: 'filled', children: p.description || '—' },
+            { key: 'created', label: t('detail.fields.createdAt'), children: fmtTime(p.createdAt) },
+            { key: 'desc', label: t('detail.fields.description'), span: 'filled', children: p.description || '—' },
           ]}
         />
       </Card>
 
       <Card
-        title="迭代"
-        extra={<Button size="small" type="primary" onClick={() => setIterationOpen(true)}>新建迭代</Button>}
+        title={t('detail.iterations.title')}
+        extra={<Button size="small" type="primary" onClick={() => setIterationOpen(true)}>{t('detail.iterations.create')}</Button>}
       >
         {iterations.isError ? (
           <ApiErrorBanner error={iterations.error} />
@@ -422,10 +426,10 @@ export default function ProductDetail() {
             dataSource={iterations.data?.items ?? []}
             onRow={(record) => ({ onClick: () => navigate(`/iterations/${record.id}`), style: { cursor: 'pointer' } })}
             columns={[
-              { title: '编号', dataIndex: 'number', width: '11%' },
-              { title: '名称', dataIndex: 'name', width: '18%' },
+              { title: t('detail.iterations.columns.number'), dataIndex: 'number', width: '11%' },
+              { title: t('detail.iterations.columns.name'), dataIndex: 'name', width: '18%' },
               {
-                title: '目标',
+                title: t('detail.iterations.columns.goal'),
                 dataIndex: 'goal',
                 width: '28%',
                 render: (v: string) =>
@@ -449,27 +453,27 @@ export default function ProductDetail() {
                   ),
               },
               {
-                title: '状态',
+                title: t('detail.iterations.columns.status'),
                 dataIndex: 'status',
                 width: '9%',
                 render: (v: string) => {
                   const m = iterationStatusMeta[v]
-                  return m ? <Tag color={m.color}>{m.label}</Tag> : v
+                  return m ? <Tag color={m.color}>{metaLabel(t, iterationStatusMeta, v)}</Tag> : v
                 },
               },
               {
-                title: '起止',
+                title: t('detail.iterations.columns.range'),
                 key: 'range',
                 width: '19%',
                 render: (_, r) => `${fmtDate(r.startsOn)} ~ ${fmtDate(r.endsOn)}`,
               },
               {
-                title: '当前迭代',
+                title: t('detail.iterations.columns.current'),
                 key: 'current',
                 width: '15%',
                 render: (_, r) => {
                   if (r.status !== 'planned' && r.status !== 'active') return '—'
-                  if (current?.iteration?.id === r.id) return <Tag color="orange">当前迭代</Tag>
+                  if (current?.iteration?.id === r.id) return <Tag color="orange">{t('detail.iterations.currentTag')}</Tag>
                   return (
                     <Button
                       size="small"
@@ -481,7 +485,7 @@ export default function ProductDetail() {
                         setCurrentMut.mutate(r.id)
                       }}
                     >
-                      设为当前
+                      {t('detail.iterations.setCurrent')}
                     </Button>
                   )
                 },
@@ -492,15 +496,15 @@ export default function ProductDetail() {
       </Card>
 
       <Card
-        title={`成员（${p.members.length}）`}
+        title={t('detail.members.title', { count: p.members.length })}
         extra={
           <Button
             size="small"
             onClick={() => setMemberOpen(true)}
             disabled={!canManageMembers}
-            title={canManageMembers ? undefined : '仅产品负责人或管理员可添加成员'}
+            title={canManageMembers ? undefined : t('detail.members.addDisabledHint')}
           >
-            添加成员
+            {t('common:members.add')}
           </Button>
         }
       >
@@ -512,19 +516,19 @@ export default function ProductDetail() {
           dataSource={p.members}
           columns={[
             {
-              title: '成员',
+              title: t('detail.members.columns.member'),
               key: 'user',
               render: (_, r) => userLabel(r),
             },
             {
-              title: '产品角色',
+              title: t('detail.members.columns.role'),
               dataIndex: 'role',
               width: 150,
               render: (v: string, record) => {
                 // 有管理权时可直接改角色（复用 upsert 接口）；否则只读展示。
                 if (!canManageMembers) {
                   const m = memberRoleMeta[v]
-                  return m ? <Tag color={m.color}>{m.label}</Tag> : v
+                  return m ? <Tag color={m.color}>{metaLabel(t, memberRoleMeta, v)}</Tag> : v
                 }
                 return (
                   <Select
@@ -537,25 +541,25 @@ export default function ProductDetail() {
                     }
                     options={MEMBER_ROLES.map((r) => ({
                       value: r,
-                      label: memberRoleMeta[r]?.label ?? r,
+                      label: metaLabel(t, memberRoleMeta, r),
                     }))}
                   />
                 )
               },
             },
-            { title: '加入时间', dataIndex: 'createdAt', width: 160, render: (v: string) => fmtTime(v) },
+            { title: t('detail.members.columns.joinedAt'), dataIndex: 'createdAt', width: 160, render: (v: string) => fmtTime(v) },
             {
-              title: '操作',
+              title: t('detail.members.columns.actions'),
               key: 'op',
               width: 90,
               render: (_, record) => (
                 <Popconfirm
-                  title="确认移除该成员？"
-                  description="其未终结任务需先转派，移除失败会提示原因"
+                  title={t('common:members.removeConfirm')}
+                  description={t('detail.members.removeConfirmDescription')}
                   onConfirm={() => removeMemberMut.mutate(record.userId)}
                 >
                   <Button size="small" danger>
-                    移除
+                    {t('common:members.remove')}
                   </Button>
                 </Popconfirm>
               ),
@@ -565,15 +569,15 @@ export default function ProductDetail() {
       </Card>
 
       <Card
-        title={`模块（${moduleIndex.size}）`}
+        title={t('detail.modules.title', { count: moduleIndex.size })}
         extra={
           <Button
             size="small"
             disabled={!canCreateModule}
-            title={canCreateModule ? undefined : '需要产品成员身份并持 pm 角色，或管理员'}
+            title={canCreateModule ? undefined : t('detail.modules.createDisabledHint')}
             onClick={() => setModuleOpen(true)}
           >
-            新建模块
+            {t('detail.modules.create')}
           </Button>
         }
       >
@@ -598,32 +602,32 @@ export default function ProductDetail() {
             })}
             columns={[
               {
-                title: '模块名称',
+                title: t('detail.modules.columns.name'),
                 dataIndex: 'name',
                 width: 260,
                 render: (v: string) => <Typography.Text strong>{v}</Typography.Text>,
               },
               {
-                title: '主要责任人',
+                title: t('detail.modules.columns.owner'),
                 dataIndex: 'ownerId',
                 width: 140,
                 ellipsis: true,
                 render: (v: string) => memberNameOf(memberNames, v),
               },
               {
-                title: '技术栈',
+                title: t('detail.modules.columns.techStack'),
                 dataIndex: 'techStack',
                 width: 240,
                 render: (v: string[]) =>
                   v.length ? (
                     // 单行裁切，避免标签换行把行高撑开；悬停看全量。
                     <div
-                      title={v.join('、')}
+                      title={v.join(t('detail.listSeparator'))}
                       style={{ display: 'flex', gap: 4, overflow: 'hidden', whiteSpace: 'nowrap' }}
                     >
-                      {v.map((t) => (
-                        <Tag key={t} color="blue" style={{ marginInlineEnd: 0 }}>
-                          {t}
+                      {v.map((tech) => (
+                        <Tag key={tech} color="blue" style={{ marginInlineEnd: 0 }}>
+                          {tech}
                         </Tag>
                       ))}
                     </div>
@@ -633,13 +637,13 @@ export default function ProductDetail() {
               },
               {
                 // 说明单行展示，超长由 ellipsis 省略（悬停 title 看全文）。
-                title: '模块说明',
+                title: t('detail.modules.columns.description'),
                 dataIndex: 'description',
                 ellipsis: true,
                 render: (v: string) => v || '—',
               },
               {
-                title: '操作',
+                title: t('detail.modules.columns.actions'),
                 key: 'op',
                 width: 80,
                 render: (_, record) => (
@@ -661,19 +665,19 @@ export default function ProductDetail() {
                       })
                     }}
                   >
-                    编辑
+                    {t('common:action.edit')}
                   </Button>
                 ),
               },
             ]}
           />
         ) : (
-          <Typography.Text type="secondary">暂无模块</Typography.Text>
+          <Typography.Text type="secondary">{t('detail.modules.empty')}</Typography.Text>
         )}
       </Card>
 
       <Modal
-        title="新建模块"
+        title={t('detail.modules.create')}
         open={moduleOpen}
         onCancel={() => setModuleOpen(false)}
         confirmLoading={createModuleMut.isPending}
@@ -681,18 +685,18 @@ export default function ProductDetail() {
         destroyOnHidden
       >
         <Form form={moduleForm} layout="vertical" onFinish={(v) => createModuleMut.mutate(v)} style={{ marginTop: 16 }}>
-          <Form.Item name="parentId" label="父模块（不选则建在根级）" initialValue="">
+          <Form.Item name="parentId" label={t('detail.modules.parentLabel')} initialValue="">
             <TreeSelect
               allowClear
               treeDefaultExpandAll
-              placeholder="根级"
+              placeholder={t('detail.modules.parentPlaceholder')}
               treeData={toTreeNodes(p.modules)}
             />
           </Form.Item>
-          <Form.Item name="name" label="模块名" rules={[{ required: true, message: '请输入模块名' }]}>
+          <Form.Item name="name" label={t('detail.modules.nameLabel')} rules={[{ required: true, message: t('detail.modules.nameRequired') }]}>
             <Input />
           </Form.Item>
-          <Form.Item name="sortOrder" label="排序号" initialValue={0}>
+          <Form.Item name="sortOrder" label={t('detail.modules.sortOrderLabel')} initialValue={0}>
             <InputNumber min={0} />
           </Form.Item>
           <ModuleInfoFields memberOptions={memberOptions} />
@@ -729,7 +733,7 @@ export default function ProductDetail() {
       />
 
       <Modal
-        title="添加成员"
+        title={t('common:members.add')}
         open={memberOpen}
         onCancel={() => setMemberOpen(false)}
         confirmLoading={upsertMemberMut.isPending}
@@ -739,24 +743,24 @@ export default function ProductDetail() {
         <Form form={memberForm} layout="vertical" onFinish={(v) => upsertMemberMut.mutate(v)} style={{ marginTop: 16 }}>
           <Form.Item
             name="userId"
-            label="选择成员"
-            rules={[{ required: true, message: '请选择成员' }]}
-            extra={candidates.isError ? '候选列表加载失败，请重试' : undefined}
+            label={t('common:members.selectMember')}
+            rules={[{ required: true, message: t('common:members.selectMemberRequired') }]}
+            extra={candidates.isError ? t('detail.members.candidatesLoadFailed') : undefined}
           >
             <Select
               showSearch
               optionFilterProp="label"
-              placeholder="输入姓名或用户名搜索"
+              placeholder={t('common:members.searchPlaceholder')}
               loading={candidates.isPending}
               options={candidateOptions}
-              notFoundContent={candidates.isPending ? '加载中…' : '没有可加入的成员'}
+              notFoundContent={candidates.isPending ? t('common:action.loading') : t('detail.members.noAddable')}
             />
           </Form.Item>
-          <Form.Item name="role" label="产品角色" initialValue="member" rules={[{ required: true }]}>
+          <Form.Item name="role" label={t('detail.members.columns.role')} initialValue="member" rules={[{ required: true }]}>
             <Select
               options={MEMBER_ROLES.map((r) => ({
                 value: r,
-                label: memberRoleMeta[r]?.label ?? r,
+                label: metaLabel(t, memberRoleMeta, r),
               }))}
             />
           </Form.Item>
@@ -764,7 +768,7 @@ export default function ProductDetail() {
       </Modal>
 
       <Modal
-        title="编辑产品"
+        title={t('detail.productEdit.title')}
         open={productEditOpen}
         onCancel={() => setProductEditOpen(false)}
         confirmLoading={updateProductMut.isPending}
@@ -777,31 +781,31 @@ export default function ProductDetail() {
           onFinish={(v: ProductEditForm) => updateProductMut.mutate(v)}
           style={{ marginTop: 16 }}
         >
-          <Form.Item name="name" label="产品名称" rules={[{ required: true, message: '请输入名称' }]}>
+          <Form.Item name="name" label={t('detail.productEdit.nameLabel')} rules={[{ required: true, message: t('detail.productEdit.nameRequired') }]}>
             <Input />
           </Form.Item>
-          <Form.Item name="description" label="描述">
+          <Form.Item name="description" label={t('detail.productEdit.descriptionLabel')}>
             <Input.TextArea rows={3} />
           </Form.Item>
           <Form.Item
             name="defaultIterationWorkflowId"
-            label="默认迭代工作流"
-            rules={[{ required: true, message: '请选择默认迭代工作流' }]}
+            label={t('detail.productEdit.iterationWorkflowLabel')}
+            rules={[{ required: true, message: t('detail.productEdit.iterationWorkflowRequired') }]}
           >
-            <Select placeholder="选择迭代工作流" options={workflowOptions('iteration')} />
+            <Select placeholder={t('detail.productEdit.iterationWorkflowPlaceholder')} options={workflowOptions('iteration')} />
           </Form.Item>
           <Form.Item
             name="defaultTaskWorkflowId"
-            label="默认任务工作流"
-            rules={[{ required: true, message: '请选择默认任务工作流' }]}
+            label={t('detail.productEdit.taskWorkflowLabel')}
+            rules={[{ required: true, message: t('detail.productEdit.taskWorkflowRequired') }]}
           >
-            <Select placeholder="选择任务工作流" options={workflowOptions('task')} />
+            <Select placeholder={t('detail.productEdit.taskWorkflowPlaceholder')} options={workflowOptions('task')} />
           </Form.Item>
         </Form>
       </Modal>
 
       <Modal
-        title="新建迭代"
+        title={t('detail.iterations.create')}
         open={iterationOpen}
         onCancel={() => setIterationOpen(false)}
         confirmLoading={createIterationMut.isPending}
@@ -809,26 +813,26 @@ export default function ProductDetail() {
         destroyOnHidden
       >
         <Form form={iterationForm} layout="vertical" onFinish={(v) => createIterationMut.mutate(v)} style={{ marginTop: 16 }}>
-          <Form.Item name="name" label="迭代名称" rules={[{ required: true, message: '请输入名称' }]}>
+          <Form.Item name="name" label={t('detail.iterations.nameLabel')} rules={[{ required: true, message: t('detail.iterations.nameRequired') }]}>
             <Input />
           </Form.Item>
-          <Form.Item name="goal" label="目标">
+          <Form.Item name="goal" label={t('detail.iterations.goalLabel')}>
             <Input.TextArea rows={2} />
           </Form.Item>
           <Form.Item
             name="range"
-            label="起止日期"
-            rules={[{ required: true, message: '请选择起止日期' }]}
+            label={t('detail.iterations.rangeLabel')}
+            rules={[{ required: true, message: t('detail.iterations.rangeRequired') }]}
           >
             <DatePicker.RangePicker style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item name="workflowId" label="生命周期工作流（不选则用产品默认）">
+          <Form.Item name="workflowId" label={t('detail.iterations.workflowLabel')}>
             <Select
               allowClear
-              placeholder="产品默认"
+              placeholder={t('detail.iterations.workflowPlaceholder')}
               options={(workflows?.items ?? [])
                 .filter((w) => w.scope === 'iteration' && w.status === 'active')
-                .map((w) => ({ value: w.id, label: `${w.name}（v${w.version}）` }))}
+                .map((w) => ({ value: w.id, label: t('workflowOption', { name: w.name, version: w.version }) }))}
             />
           </Form.Item>
           <ProviderBindingFields />
@@ -840,32 +844,33 @@ export default function ProductDetail() {
 
 /** 模块基本信息表单字段（新建/编辑共用）。人员候选为产品成员。 */
 function ModuleInfoFields({ memberOptions }: { memberOptions: { value: string; label: string }[] }) {
+  const { t } = useTranslation('products')
   return (
     <>
-      <Form.Item name="description" label="功能简介">
-        <Input.TextArea rows={3} maxLength={2000} showCount placeholder="该模块负责什么、边界在哪" />
+      <Form.Item name="description" label={t('detail.modules.info.descriptionLabel')}>
+        <Input.TextArea rows={3} maxLength={2000} showCount placeholder={t('detail.modules.info.descriptionPlaceholder')} />
       </Form.Item>
-      <Form.Item name="techStack" label="技术栈（标签，可多选/自由输入）">
+      <Form.Item name="techStack" label={t('detail.modules.info.techStackLabel')}>
         <Select
           mode="tags"
           allowClear
-          placeholder="如 go、react、postgresql"
+          placeholder={t('detail.modules.info.techStackPlaceholder')}
           tokenSeparators={[',', ' ']}
         />
       </Form.Item>
-      <Form.Item name="ownerId" label="主要责任人">
+      <Form.Item name="ownerId" label={t('detail.modules.info.ownerLabel')}>
         <Select
           allowClear
           showSearch
           optionFilterProp="label"
-          placeholder="未指定"
+          placeholder={t('detail.modules.info.ownerPlaceholder')}
           options={memberOptions}
         />
       </Form.Item>
-      <Form.Item name="developers" label="开发者（可多选）">
+      <Form.Item name="developers" label={t('detail.modules.info.developersLabel')}>
         <Select mode="multiple" allowClear showSearch optionFilterProp="label" options={memberOptions} />
       </Form.Item>
-      <Form.Item name="testers" label="测试者（可多选）">
+      <Form.Item name="testers" label={t('detail.modules.info.testersLabel')}>
         <Select mode="multiple" allowClear showSearch optionFilterProp="label" options={memberOptions} />
       </Form.Item>
     </>
@@ -902,9 +907,10 @@ function ModuleInfoDrawer({
   onClose: () => void
   form: FormInstance
 }) {
+  const { t } = useTranslation('products')
   if (!module) return null
   const names = (ids: string[]) =>
-    ids.length ? ids.map((uid) => memberNameOf(memberNames, uid)).join('、') : '—'
+    ids.length ? ids.map((uid) => memberNameOf(memberNames, uid)).join(t('detail.listSeparator')) : '—'
   return (
     <Drawer
       open={Boolean(module)}
@@ -922,17 +928,17 @@ function ModuleInfoDrawer({
         editing || !canEdit ? undefined : (
           <Space>
             <Button size="small" onClick={onStartEdit}>
-              编辑
+              {t('common:action.edit')}
             </Button>
             <Popconfirm
-              title="确认删除该模块？"
-              description="将删除整棵子模块树；有任务挂靠时会再次确认"
-              okText="删除"
+              title={t('detail.modules.deleteConfirm.title')}
+              description={t('detail.modules.deleteConfirm.description')}
+              okText={t('common:action.delete')}
               okButtonProps={{ danger: true }}
               onConfirm={onDelete}
             >
               <Button size="small" danger loading={deleting}>
-                删除
+                {t('common:action.delete')}
               </Button>
             </Popconfirm>
           </Space>
@@ -941,15 +947,15 @@ function ModuleInfoDrawer({
     >
       {editing ? (
         <Form form={form} layout="vertical" onFinish={(v) => onSave(v as { name: string } & Record<string, unknown>)}>
-          <Form.Item name="name" label="模块名" rules={[{ required: true, message: '请输入模块名' }]}>
+          <Form.Item name="name" label={t('detail.modules.nameLabel')} rules={[{ required: true, message: t('detail.modules.nameRequired') }]}>
             <Input />
           </Form.Item>
           <ModuleInfoFields memberOptions={memberOptions} />
           <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
             <Space>
-              <Button onClick={onCancelEdit}>取消</Button>
+              <Button onClick={onCancelEdit}>{t('common:action.cancel')}</Button>
               <Button type="primary" htmlType="submit" loading={saving}>
-                保存
+                {t('common:action.save')}
               </Button>
             </Space>
           </Form.Item>
@@ -959,21 +965,21 @@ function ModuleInfoDrawer({
           column={1}
           size="small"
           items={[
-            { key: 'desc', label: '功能简介', children: module.description || '—' },
+            { key: 'desc', label: t('detail.modules.info.descriptionLabel'), children: module.description || '—' },
             {
               key: 'tech',
-              label: '技术栈',
+              label: t('detail.modules.columns.techStack'),
               children: module.techStack.length
-                ? module.techStack.map((t) => (
-                    <Tag key={t} color="blue">
-                      {t}
+                ? module.techStack.map((tech) => (
+                    <Tag key={tech} color="blue">
+                      {tech}
                     </Tag>
                   ))
                 : '—',
             },
-            { key: 'owner', label: '主要责任人', children: memberNameOf(memberNames, module.ownerId) },
-            { key: 'devs', label: '开发者', children: names(module.developers) },
-            { key: 'testers', label: '测试者', children: names(module.testers) },
+            { key: 'owner', label: t('detail.modules.info.ownerLabel'), children: memberNameOf(memberNames, module.ownerId) },
+            { key: 'devs', label: t('detail.modules.info.developers'), children: names(module.developers) },
+            { key: 'testers', label: t('detail.modules.info.testers'), children: names(module.testers) },
           ]}
         />
       )}

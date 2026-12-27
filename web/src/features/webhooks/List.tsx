@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { App, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from 'antd'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../../shared/api'
 import { fmtTime } from '../../shared/status'
 import { ApiErrorBanner } from '../../shared/ui'
@@ -27,6 +28,7 @@ interface WebhookForm {
 }
 
 export default function WebhookList() {
+  const { t } = useTranslation('config')
   const queryClient = useQueryClient()
   const { message } = App.useApp()
   const [open, setOpen] = useState(false)
@@ -45,7 +47,7 @@ export default function WebhookList() {
         eventTypes: v.eventTypes ?? [],
       }),
     onSuccess: () => {
-      message.success('订阅已创建')
+      message.success(t('webhooks.created'))
       setOpen(false)
       form.resetFields()
       queryClient.invalidateQueries({ queryKey: ['webhooks'] })
@@ -63,7 +65,7 @@ export default function WebhookList() {
   const deleteMut = useMutation({
     mutationFn: (id: string) => apiDelete(`/webhooks/${id}`),
     onSuccess: () => {
-      message.success('订阅已删除')
+      message.success(t('webhooks.deleted'))
       queryClient.invalidateQueries({ queryKey: ['webhooks'] })
     },
     onError: (err: Error) => message.error(err.message),
@@ -71,14 +73,12 @@ export default function WebhookList() {
 
   return (
     <Card
-      title="Webhook 订阅"
+      title={t('webhooks.title')}
       extra={
         <Space>
-          <Typography.Text type="secondary">
-            签名头 X-Chalkline-Signature（sha256=HMAC），密钥为全局 CHALKLINE_WEBHOOK_SECRET
-          </Typography.Text>
+          <Typography.Text type="secondary">{t('webhooks.signature')}</Typography.Text>
           <Button type="primary" onClick={() => setOpen(true)}>
-            新建订阅
+            {t('webhooks.create')}
           </Button>
         </Space>
       }
@@ -93,9 +93,9 @@ export default function WebhookList() {
           dataSource={data?.items ?? []}
           pagination={false}
           columns={[
-            { title: '名称', dataIndex: 'name', width: 160 },
+            { title: t('webhooks.col.name'), dataIndex: 'name', width: 160 },
             {
-              title: 'URL',
+              title: t('webhooks.col.url'),
               dataIndex: 'url',
               ellipsis: true,
               render: (v: string) => (
@@ -105,46 +105,51 @@ export default function WebhookList() {
               ),
             },
             {
-              title: '事件类型',
+              title: t('webhooks.col.eventTypes'),
               dataIndex: 'eventTypes',
               width: 220,
               render: (v: string[]) =>
                 v.length ? (
                   <Space size={4} wrap>
-                    {v.map((t) => (
-                      <Tag key={t}>{t}</Tag>
+                    {v.map((ev) => (
+                      <Tag key={ev}>{ev}</Tag>
                     ))}
                   </Space>
                 ) : (
-                  <Tag color="blue">全部</Tag>
+                  <Tag color="blue">{t('webhooks.all')}</Tag>
                 ),
             },
             {
-              title: '状态',
+              title: t('webhooks.col.status'),
               dataIndex: 'status',
               width: 90,
-              render: (v: string) => (v === 'active' ? <Tag color="green">启用</Tag> : <Tag>暂停</Tag>),
+              render: (v: string) =>
+                v === 'active' ? (
+                  <Tag color="green">{t('webhooks.status.active')}</Tag>
+                ) : (
+                  <Tag>{t('webhooks.status.paused')}</Tag>
+                ),
             },
             {
-              title: '最近投递',
+              title: t('webhooks.col.lastDelivery'),
               key: 'delivery',
               width: 200,
               render: (_, r) =>
                 r.lastDeliveryAt ? (
                   <Space size={4}>
                     <Tag color={r.lastDeliveryOk ? 'green' : 'red'}>
-                      {r.lastDeliveryOk ? '成功' : '失败'}
+                      {r.lastDeliveryOk ? t('webhooks.deliveryOk') : t('webhooks.deliveryFail')}
                     </Tag>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                       {fmtTime(r.lastDeliveryAt)}
                     </Typography.Text>
                   </Space>
                 ) : (
-                  <Typography.Text type="secondary">未投递</Typography.Text>
+                  <Typography.Text type="secondary">{t('webhooks.notDelivered')}</Typography.Text>
                 ),
             },
             {
-              title: '操作',
+              title: t('webhooks.col.ops'),
               key: 'op',
               width: 150,
               render: (_, r) => (
@@ -156,9 +161,9 @@ export default function WebhookList() {
                       toggleMut.mutate({ id: r.id, status: checked ? 'active' : 'paused' })
                     }
                   />
-                  <Popconfirm title="确认删除该订阅？" onConfirm={() => deleteMut.mutate(r.id)}>
+                  <Popconfirm title={t('webhooks.deleteConfirm')} onConfirm={() => deleteMut.mutate(r.id)}>
                     <Button size="small" danger>
-                      删除
+                      {t('common:action.delete')}
                     </Button>
                   </Popconfirm>
                 </Space>
@@ -169,7 +174,7 @@ export default function WebhookList() {
       )}
 
       <Modal
-        title="新建 Webhook 订阅"
+        title={t('webhooks.modalTitle')}
         open={open}
         onCancel={() => setOpen(false)}
         confirmLoading={createMut.isPending}
@@ -182,21 +187,30 @@ export default function WebhookList() {
           onFinish={(v) => createMut.mutate(v)}
           style={{ marginTop: 16 }}
         >
-          <Form.Item name="name" label="订阅名称" rules={[{ required: true, message: '请输入名称' }]}>
-            <Input placeholder="如 CI 触发器" />
+          <Form.Item
+            name="name"
+            label={t('webhooks.form.name')}
+            rules={[{ required: true, message: t('webhooks.form.nameRequired') }]}
+          >
+            <Input placeholder={t('webhooks.form.namePlaceholder')} />
           </Form.Item>
           <Form.Item
             name="url"
-            label="接收地址（http/https）"
+            label={t('webhooks.form.url')}
             rules={[
-              { required: true, message: '请输入 URL' },
-              { type: 'url', message: '需为合法 URL' },
+              { required: true, message: t('webhooks.form.urlRequired') },
+              { type: 'url', message: t('webhooks.form.urlInvalid') },
             ]}
           >
             <Input placeholder="https://ci.example.com/hooks/chalkline" />
           </Form.Item>
-          <Form.Item name="eventTypes" label="订阅事件（不选 = 全部事件）">
-            <Select mode="multiple" allowClear placeholder="全部事件" options={EVENT_TYPES.map((t) => ({ value: t, label: t }))} />
+          <Form.Item name="eventTypes" label={t('webhooks.form.eventTypes')}>
+            <Select
+              mode="multiple"
+              allowClear
+              placeholder={t('webhooks.form.eventTypesPlaceholder')}
+              options={EVENT_TYPES.map((ev) => ({ value: ev, label: ev }))}
+            />
           </Form.Item>
         </Form>
       </Modal>

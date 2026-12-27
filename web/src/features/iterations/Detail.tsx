@@ -23,16 +23,18 @@ import {
 } from 'antd'
 import dayjs from 'dayjs'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../../shared/api'
 import { LocalDocumentField } from '../../shared/DocumentField'
-import { DISPLAY_MODE_OPTIONS, useUserPreferences } from '../../shared/preferences'
+import { displayModeOptions, useUserPreferences } from '../../shared/preferences'
 import {
   ACTIONABLE_STATUSES,
   fmtDate,
   fmtTime,
   iterationStatusMeta,
   memberNameMap,
+  metaLabel,
   nextActionStatusMeta,
   nodeStatusMeta,
   PRIORITIES,
@@ -78,6 +80,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
   const location = useLocation()
   const queryClient = useQueryClient()
   const { message } = App.useApp()
+  const { t } = useTranslation('iterations')
   const { prefs, loading: prefsLoading, update } = useUserPreferences()
 
   const openNode = (nodeId: string) =>
@@ -95,7 +98,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
   const setCurrentMut = useMutation({
     mutationFn: () => apiPut<IterationDetail>('/current-iteration', { iterationId: id }),
     onSuccess: () => {
-      message.success('已设为当前迭代，登录后首页直接进入')
+      message.success(t('detail.messages.currentSet'))
       queryClient.invalidateQueries({ queryKey: ['current-iteration'] })
     },
     onError: (err: Error) => message.error(err.message),
@@ -103,7 +106,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
   const clearCurrentMut = useMutation({
     mutationFn: () => apiDelete('/current-iteration'),
     onSuccess: () => {
-      message.success('已取消当前迭代')
+      message.success(t('detail.messages.currentCleared'))
       queryClient.invalidateQueries({ queryKey: ['current-iteration'] })
     },
     onError: (err: Error) => message.error(err.message),
@@ -121,7 +124,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         endsOn: v.range[1].format('YYYY-MM-DD'),
       }),
     onSuccess: () => {
-      message.success('迭代基本信息已更新')
+      message.success(t('detail.messages.basicUpdated'))
       setEditOpen(false)
       queryClient.invalidateQueries({ queryKey: ['iteration', id] })
       queryClient.invalidateQueries({ queryKey: ['iterations'] })
@@ -210,7 +213,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         draft: v.draft ?? false,
       }),
     onSuccess: (res) => {
-      message.success(res.draft ? '草稿任务已创建（转正后才取号并进入流程）' : '任务已创建')
+      message.success(res.draft ? t('detail.messages.draftTaskCreated') : t('detail.messages.taskCreated'))
       setTaskOpen(false)
       taskForm.resetFields()
       queryClient.invalidateQueries({ queryKey: ['tasks', id] })
@@ -254,27 +257,27 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
       <Card
         title={
           <Button size="small" onClick={() => navigate(`/products/${it.productId}`)}>
-            ← 返回产品
+            ← {t('detail.backToProduct')}
           </Button>
         }
         extra={
           <Space>
             {perms.canEditWorkItem && (
               <Button size="small" onClick={() => setEditOpen(true)}>
-                编辑基本信息
+                {t('detail.actions.editBasic')}
               </Button>
             )}
             {(it.status === 'planned' || it.status === 'active') && (
               isCurrent ? (
                 <Space>
-                  <Tag color="orange">当前迭代</Tag>
+                  <Tag color="orange">{t('detail.actions.currentTag')}</Tag>
                   <Button size="small" loading={clearCurrentMut.isPending} onClick={() => clearCurrentMut.mutate()}>
-                    取消当前迭代
+                    {t('detail.actions.clearCurrent')}
                   </Button>
                 </Space>
               ) : (
                 <Button size="small" type="primary" loading={setCurrentMut.isPending} onClick={() => setCurrentMut.mutate()}>
-                  设为当前迭代
+                  {t('detail.actions.setCurrent')}
                 </Button>
               )
             )}
@@ -288,32 +291,32 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
               {it.name}
             </Typography.Title>
             <Tag color={iterationStatusMeta[it.status]?.color}>
-              {iterationStatusMeta[it.status]?.label ?? it.status}
+              {metaLabel(t, iterationStatusMeta, it.status)}
             </Tag>
             {nextQuery.data && (
               <Tag color={nextActionStatusMeta[nextQuery.data.status]?.color}>
-                下一步：{nextActionStatusMeta[nextQuery.data.status]?.label ?? nextQuery.data.status}
+                {t('detail.nextAction', { label: metaLabel(t, nextActionStatusMeta, nextQuery.data.status) })}
               </Tag>
             )}
           </Space>
-          <Typography.Text type="secondary">{it.goal || '（未填写目标）'}</Typography.Text>
+          <Typography.Text type="secondary">{it.goal || t('detail.noGoal')}</Typography.Text>
           <Space wrap size={24}>
             <span>
-              周期：{fmtDate(it.startsOn)} ~ {fmtDate(it.endsOn)}
+              {t('detail.period', { start: fmtDate(it.startsOn), end: fmtDate(it.endsOn) })}
             </span>
-            <span>未终结任务：{it.openTasks}</span>
-            <span>生命周期模板：{it.workflowName}</span>
+            <span>{t('detail.openTasks', { count: it.openTasks })}</span>
+            <span>{t('detail.workflowTemplate', { name: it.workflowName })}</span>
             <span>
-              所属产品：
+              {t('detail.product')}
               <Typography.Link onClick={() => navigate(`/products/${it.productId}`)}>
                 {productQuery.data
-                  ? `${productQuery.data.name}（${productQuery.data.key}）`
+                  ? t('detail.productWithKey', { name: productQuery.data.name, key: productQuery.data.key })
                   : '…'}
               </Typography.Link>
             </span>
           </Space>
           <Space size={8}>
-            <span>生命周期进度</span>
+            <span>{t('detail.lifecycleProgress')}</span>
             <Progress percent={it.progressPct} size="small" style={{ width: 200, margin: 0 }} />
           </Space>
         </Space>
@@ -322,8 +325,8 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
       <Card
         title={
           prefs.iterationNodeView === 'list'
-            ? '阶段列表'
-            : '阶段泳道'
+            ? t('detail.stages.listTitle')
+            : t('detail.stages.cardTitle')
         }
         extra={
           <Segmented
@@ -331,21 +334,21 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
             disabled={prefsLoading}
             value={prefs.iterationNodeView}
             onChange={(v) => update({ iterationNodeView: v as DisplayMode })}
-            options={DISPLAY_MODE_OPTIONS}
+            options={displayModeOptions(t)}
           />
         }
       >
         {prefsLoading ? (
           <Skeleton active paragraph={{ rows: 2 }} />
         ) : stages.length === 0 ? (
-          <Typography.Text type="secondary">未加载到生命周期节点。</Typography.Text>
+          <Typography.Text type="secondary">{t('detail.stages.empty')}</Typography.Text>
         ) : prefs.iterationNodeView === 'list' ? (
           <List
             size="small"
             bordered
             dataSource={stages}
             renderItem={(n) => {
-              const meta = nodeStatusMeta[n.status] ?? { label: n.status, color: 'default' }
+              const meta = nodeStatusMeta[n.status]
               const active = ACTIONABLE_STATUSES.has(n.status)
               return (
                 <List.Item onClick={() => openNode(n.id)} style={{ cursor: 'pointer' }}>
@@ -353,12 +356,12 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
                     <span style={{ flex: '1 1 auto', minWidth: 0, fontSize: 13, fontWeight: active ? 600 : 400 }}>
                       {n.name}
                     </span>
-                    <Tag color={meta.color} style={{ marginInlineEnd: 0 }}>
-                      {meta.label}
+                    <Tag color={meta?.color ?? 'default'} style={{ marginInlineEnd: 0 }}>
+                      {metaLabel(t, nodeStatusMeta, n.status)}
                     </Tag>
                     <Space size={16} style={{ flex: '0 0 auto', fontSize: 12, color: '#999' }}>
-                      {n.enteredAt && <span>进入 {fmtTime(n.enteredAt)}</span>}
-                      {n.completedAt && <span>完成 {fmtTime(n.completedAt)}</span>}
+                      {n.enteredAt && <span>{t('detail.stageEntered', { time: fmtTime(n.enteredAt) })}</span>}
+                      {n.completedAt && <span>{t('detail.stageCompleted', { time: fmtTime(n.completedAt) })}</span>}
                     </Space>
                   </div>
                 </List.Item>
@@ -368,7 +371,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         ) : (
           <div style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>
             {stages.map((n) => {
-              const meta = nodeStatusMeta[n.status] ?? { label: n.status, color: 'default' }
+              const meta = nodeStatusMeta[n.status]
               const active = ACTIONABLE_STATUSES.has(n.status)
               return (
                 <Card
@@ -384,12 +387,12 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
                   }}
                 >
                   <div style={{ fontWeight: active ? 600 : 400, fontSize: 13 }}>{n.name}</div>
-                  <Tag color={meta.color} style={{ marginTop: 6 }}>
-                    {meta.label}
+                  <Tag color={meta?.color ?? 'default'} style={{ marginTop: 6 }}>
+                    {metaLabel(t, nodeStatusMeta, n.status)}
                   </Tag>
                   <div style={{ fontSize: 11, color: '#999', marginTop: 4 }}>
-                    {n.enteredAt && <div>进入 {fmtTime(n.enteredAt)}</div>}
-                    {n.completedAt && <div>完成 {fmtTime(n.completedAt)}</div>}
+                    {n.enteredAt && <div>{t('detail.stageEntered', { time: fmtTime(n.enteredAt) })}</div>}
+                    {n.completedAt && <div>{t('detail.stageCompleted', { time: fmtTime(n.completedAt) })}</div>}
                   </div>
                 </Card>
               )
@@ -398,13 +401,18 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         )}
       </Card>
 
-      <Card title="当前节点摘要">
+      <Card title={t('detail.currentNode.title')}>
         {wfQuery.data?.terminal ? (
           <Typography.Text type="secondary">
-            生命周期已达终态（{wfQuery.data.terminal === 'done' ? '已收尾' : '已取消'}），不可回退。
+            {t('detail.currentNode.terminal', {
+              status:
+                wfQuery.data.terminal === 'done'
+                  ? t('detail.currentNode.terminalDone')
+                  : t('detail.currentNode.terminalCancelled'),
+            })}
           </Typography.Text>
         ) : actionable.length === 0 ? (
-          <Typography.Text type="secondary">当前无可推进阶段。</Typography.Text>
+          <Typography.Text type="secondary">{t('detail.currentNode.none')}</Typography.Text>
         ) : (
           <Space direction="vertical" size={10} style={{ width: '100%' }}>
             {actionable.map((n) => (
@@ -428,8 +436,8 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
       <Card
         title={
           prefs.iterationTaskView === 'list'
-            ? '任务列表'
-            : '任务看板'
+            ? t('detail.tasks.listTitle')
+            : t('detail.tasks.boardTitle')
         }
         extra={
           <Space>
@@ -438,7 +446,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
               disabled={prefsLoading}
               value={prefs.iterationTaskView}
               onChange={(v) => update({ iterationTaskView: v as DisplayMode })}
-              options={DISPLAY_MODE_OPTIONS}
+              options={displayModeOptions(t)}
             />
             {perms.canEditWorkItem && (
               <Button
@@ -446,9 +454,9 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
                 type="primary"
                 onClick={() => setTaskOpen(true)}
                 disabled={wfQuery.data?.terminal != null}
-                title={wfQuery.data?.terminal ? '生命周期已达终态，不可建任务' : undefined}
+                title={wfQuery.data?.terminal ? t('detail.tasks.terminalHint') : undefined}
               >
-                新建任务
+                {t('detail.tasks.createTask')}
               </Button>
             )}
           </Space>
@@ -473,7 +481,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         )}
       </Card>
 
-      <Card title="进度图表">
+      <Card title={t('detail.charts.title')}>
         <IterationCharts
           tasks={tasks}
           workflows={wfMap}
@@ -485,7 +493,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
 
       {/* Provider 配置放在页面最下方：属于初始化配置，不需要日常关注。 */}
       <MembersCard
-        title={`迭代成员（${(it.members ?? []).length}）`}
+        title={t('detail.members.title', { count: (it.members ?? []).length })}
         endpoint={`/iterations/${id}/members`}
         members={it.members ?? []}
         candidateMembers={productMembers}
@@ -500,7 +508,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
       />
 
       <Modal
-        title="编辑迭代基本信息"
+        title={t('detail.editModal.title')}
         open={editOpen}
         onCancel={() => setEditOpen(false)}
         confirmLoading={updateIterationMut.isPending}
@@ -518,23 +526,23 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
           onFinish={(v) => updateIterationMut.mutate(v)}
           style={{ marginTop: 16 }}
         >
-          <Form.Item name="name" label="迭代名称" rules={[{ required: true, message: '请输入名称' }]}>
+          <Form.Item name="name" label={t('detail.editModal.nameLabel')} rules={[{ required: true, message: t('detail.editModal.nameRequired') }]}>
             <Input />
           </Form.Item>
-          <Form.Item name="goal" label="简介 / 目标">
+          <Form.Item name="goal" label={t('detail.editModal.goalLabel')}>
             <Input.TextArea rows={2} />
           </Form.Item>
-          <Form.Item name="range" label="起止日期" rules={[{ required: true, message: '请选择起止日期' }]}>
+          <Form.Item name="range" label={t('detail.editModal.rangeLabel')} rules={[{ required: true, message: t('detail.editModal.rangeRequired') }]}>
             <DatePicker.RangePicker style={{ width: '100%' }} />
           </Form.Item>
           <Typography.Text type="secondary">
-            编号与生命周期模板创建后不可修改。
+            {t('detail.editModal.hint')}
           </Typography.Text>
         </Form>
       </Modal>
 
       <Modal
-        title="新建任务"
+        title={t('detail.tasks.createTask')}
         open={taskOpen}
         onCancel={() => setTaskOpen(false)}
         confirmLoading={createTaskMut.isPending}
@@ -549,68 +557,68 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         >
           <Form.Item
             name="title"
-            label="标题"
-            rules={[{ required: true, message: '请输入标题' }]}
-            extra="正式任务仅可在当前阶段允许的类型中创建；缺陷只能作为一级任务"
+            label={t('detail.taskForm.titleLabel')}
+            rules={[{ required: true, message: t('detail.taskForm.titleRequired') }]}
+            extra={t('detail.taskForm.titleExtra')}
           >
             <Input />
           </Form.Item>
-          <Form.Item name="draft" label="创建为草稿" valuePropName="checked" initialValue={false}
-            extra="草稿不占任务编号，不进入流程，转正后才开始执行">
-            <Switch checkedChildren="草稿" unCheckedChildren="正式" />
+          <Form.Item name="draft" label={t('detail.taskForm.draftLabel')} valuePropName="checked" initialValue={false}
+            extra={t('detail.taskForm.draftExtra')}>
+            <Switch checkedChildren={t('tasks.draft')} unCheckedChildren={t('detail.taskForm.formal')} />
           </Form.Item>
-          <Form.Item name="description" label="描述（可选）">
+          <Form.Item name="description" label={t('detail.taskForm.descriptionLabel')}>
             <LocalDocumentField
-              title="任务描述"
-              context={`新建任务 · 迭代 ${it.name}`}
-              placeholder="暂无描述"
+              title={t('detail.taskForm.descriptionFieldTitle')}
+              context={t('detail.taskForm.descriptionContext', { iteration: it.name })}
+              placeholder={t('detail.taskForm.descriptionPlaceholder')}
             />
           </Form.Item>
           <Space size={12} wrap>
-            <Form.Item name="kind" label="类型" initialValue="dev">
+            <Form.Item name="kind" label={t('detail.taskForm.kindLabel')} initialValue="dev">
               <Select
                 style={{ width: 120 }}
-                options={TASK_KINDS.map((k) => ({ value: k, label: taskKindMeta[k]?.label ?? k }))}
+                options={TASK_KINDS.map((k) => ({ value: k, label: metaLabel(t, taskKindMeta, k) }))}
               />
             </Form.Item>
-            <Form.Item name="priority" label="优先级" initialValue="normal">
+            <Form.Item name="priority" label={t('detail.taskForm.priorityLabel')} initialValue="normal">
               <Select
                 style={{ width: 120 }}
-                options={PRIORITIES.map((p) => ({ value: p, label: priorityMeta[p]?.label ?? p }))}
+                options={PRIORITIES.map((p) => ({ value: p, label: metaLabel(t, priorityMeta, p) }))}
               />
             </Form.Item>
-            <Form.Item name="assigneeId" label="负责人（可选）">
+            <Form.Item name="assigneeId" label={t('detail.taskForm.assigneeLabel')}>
               <Select
                 style={{ width: 160 }}
                 allowClear
                 showSearch
                 optionFilterProp="label"
-                placeholder="待认领"
+                placeholder={t('detail.taskForm.assigneePlaceholder')}
                 options={memberOptions}
               />
             </Form.Item>
           </Space>
-          <Form.Item name="range" label="计划开始与结束日期（可选）">
+          <Form.Item name="range" label={t('detail.taskForm.rangeLabel')}>
             <DatePicker.RangePicker style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item name="moduleIds" label="关联模块（可选）">
+          <Form.Item name="moduleIds" label={t('detail.taskForm.modulesLabel')}>
             <TreeSelect
               multiple
               allowClear
               treeDefaultExpandAll
-              placeholder="不关联模块"
+              placeholder={t('detail.taskForm.modulesPlaceholder')}
               style={{ width: '100%' }}
               treeData={moduleTreeData(modulesQuery.data?.items ?? [])}
             />
           </Form.Item>
-          <Form.Item name="workflowId" label="任务流模板（不选则用产品默认）">
+          <Form.Item name="workflowId" label={t('detail.taskForm.workflowLabel')}>
             <Select
               allowClear
-              placeholder="产品默认"
+              placeholder={t('detail.taskForm.workflowPlaceholder')}
               loading={workflowsQuery.isPending}
               options={(workflowsQuery.data?.items ?? [])
                 .filter((w) => w.scope === 'task' && w.status === 'active')
-                .map((w) => ({ value: w.id, label: `${w.name}（v${w.version}）` }))}
+                .map((w) => ({ value: w.id, label: t('workflowOption', { name: w.name, version: w.version }) }))}
             />
           </Form.Item>
         </Form>

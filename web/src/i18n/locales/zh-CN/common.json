@@ -1,0 +1,194 @@
+{
+  "app": {
+    "consoleTitle": "Chalkline 控制台"
+  },
+  "action": {
+    "save": "保存",
+    "cancel": "取消",
+    "confirm": "确定",
+    "delete": "删除",
+    "remove": "移除",
+    "edit": "编辑",
+    "close": "关闭",
+    "back": "返回",
+    "retry": "重试",
+    "refresh": "刷新",
+    "copy": "复制",
+    "copied": "已复制",
+    "submit": "提交",
+    "reset": "重置",
+    "search": "检索",
+    "loading": "加载中…",
+    "more": "更多...",
+    "update": "更新"
+  },
+  "locale": {
+    "switch": "界面语言",
+    "zhCN": "简体中文",
+    "enUS": "English"
+  },
+  "user": {
+    "label": "{{displayName}}（{{username}}）",
+    "unknown": "未知用户",
+    "none": "—"
+  },
+  "displayMode": {
+    "card": "卡片",
+    "list": "列表"
+  },
+  "status": {
+    "node": {
+      "pending": "未开始",
+      "ready": "可开始",
+      "in_progress": "进行中",
+      "awaiting_review": "待评审",
+      "passed": "已通过",
+      "rejected": "已驳回"
+    },
+    "task": {
+      "draft": "草稿",
+      "open": "未终结",
+      "done": "已完成",
+      "cancelled": "已取消"
+    },
+    "iteration": {
+      "planned": "已规划",
+      "active": "进行中",
+      "closed": "已收尾",
+      "cancelled": "已取消"
+    },
+    "priority": {
+      "low": "低",
+      "normal": "普通",
+      "high": "高",
+      "urgent": "紧急"
+    },
+    "taskKind": {
+      "research": "调研",
+      "design": "设计",
+      "dev": "开发",
+      "test": "测试",
+      "ops": "运维",
+      "summary": "总结",
+      "bug": "缺陷"
+    },
+    "memberRole": {
+      "owner": "负责人",
+      "member": "成员",
+      "guest": "访客"
+    },
+    "nextAction": {
+      "ready": "可推进",
+      "in_progress": "进行中",
+      "awaiting_review": "待评审",
+      "blocked": "受阻",
+      "done": "已完成"
+    }
+  },
+  "artifact": {
+    "kind": {
+      "research_report": "调研报告",
+      "tech_spike": "技术验证",
+      "spec": "需求规格",
+      "requirement_clarification": "需求澄清",
+      "design": "技术设计",
+      "test_plan": "测试设计",
+      "test_cases": "用例集",
+      "test_execution": "测试执行记录",
+      "test_report": "测试报告",
+      "pr": "代码改动",
+      "summary": "总结",
+      "meeting_minutes": "会议纪要",
+      "intermediate_doc": "中间文档",
+      "pre_review": "AI 自查报告",
+      "file": "附件"
+    },
+    "multiSuffix": "（可多份）"
+  },
+  "members": {
+    "role": {
+      "pm": "PM",
+      "tm": "测试经理（TM）",
+      "dev": "开发",
+      "test": "测试",
+      "watcher": "跟踪者（访客只读）",
+      "member": "成员",
+      "assignee": "负责人"
+    },
+    "added": "成员已添加",
+    "roleUpdated": "成员角色已更新",
+    "removed": "成员已移除",
+    "add": "添加成员",
+    "readonlyHint": "只读（由迭代 PM / 测试经理 / 任务负责人 / 产品 owner / admin 维护）",
+    "empty": "暂无成员",
+    "member": "成员",
+    "roleColumn": "角色",
+    "actions": "操作",
+    "removeConfirm": "确认移除该成员？",
+    "remove": "移除",
+    "selectMember": "选择成员",
+    "selectMemberRequired": "请选择成员",
+    "noCandidates": "暂无可选择的成员",
+    "searchPlaceholder": "输入姓名或用户名搜索",
+    "noAddable": "没有可添加的成员"
+  },
+  "error": {
+    "unknown": "未知错误",
+    "notFound": "不存在或不可见",
+    "loadFailed": "加载失败",
+    "network": "网络错误：无法连接服务器",
+    "aborted": "上传已取消",
+    "http503": "后端未就绪，请稍后重试",
+    "http404": "资源不存在或不可见",
+    "http403": "没有执行该操作的权限",
+    "http": "请求失败（HTTP {{status}}）",
+    "code": {
+      "NETWORK_ERROR": "网络错误：无法连接服务器",
+      "ABORTED": "上传已取消",
+      "UNKNOWN": "未知错误",
+      "NOT_FOUND": "资源不存在或不可见",
+      "UNAUTHORIZED": "登录状态已失效，请重新登录",
+      "ROLE_REQUIRED": "权限不足，无法执行该操作",
+      "INVALID_PARAMETER": "参数不合法",
+      "INTERNAL_ERROR": "服务内部错误",
+      "SERVICE_UNAVAILABLE": "服务暂不可用，请稍后重试",
+      "NOT_IMPLEMENTED": "功能暂未实现",
+      "INVALID_METHOD": "不支持的请求方式",
+      "STATE_CONFLICT": "操作与当前状态冲突",
+      "NOT_READY": "当前状态尚不可执行该操作",
+      "INVALID_TRANSITION": "当前状态不允许该操作",
+      "GATE_BLOCKED": "门禁校验未通过",
+      "ARTIFACT_MISSING": "缺少必需材料",
+      "TASK_NOT_DELETABLE": "任务不可删除",
+      "FILE_TOO_LARGE": "文件过大",
+      "LLM_NOT_CONFIGURED": "大模型未配置",
+      "LLM_CALL_FAILED": "大模型调用失败",
+      "STAGE_NOT_ALLOW_TASK": "当前阶段不允许创建该类型任务",
+      "CANCEL_REQUEST_PENDING": "该任务已有待审批的中止请求",
+      "PROVIDERS_LOCKED": "Provider 绑定已冻结，不可修改",
+      "WORKFLOW_IN_USE": "工作流模板仍被引用，无法归档",
+      "TREE_DEPTH_EXCEEDED": "层级深度超过上限",
+      "INVALID_ARTIFACT_REF": "材料引用不合法",
+      "ARTIFACT_KIND_EXISTS": "材料类型已存在",
+      "ARTIFACT_KIND_BUILTIN": "内置材料类型不可删除",
+      "ARTIFACT_KIND_IN_USE": "材料类型仍在使用中",
+      "MODULE_HAS_TASKS": "模块下存在关联任务，无法删除",
+      "MCP_APPROVE_FORBIDDEN": "MCP 不支持评审通过，请到控制台确认",
+      "LDAP_TEST_FAILED": "LDAP 连接测试失败",
+      "LLM_TEST_FAILED": "大模型连接测试失败",
+      "SMTP_SEND_FAILED": "测试邮件发送失败"
+    }
+  },
+  "errorBoundary": {
+    "title": "页面渲染出错",
+    "retry": "重试",
+    "logPrefix": "页面渲染失败："
+  },
+  "routes": {
+    "disconnected": "无法连接服务器，请刷新页面重试"
+  },
+  "markdown": {
+    "empty": "（空内容）",
+    "mermaidLoadFailed": "Mermaid 加载失败"
+  }
+}

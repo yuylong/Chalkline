@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { App, Button, Form, Input, Modal, Popconfirm, Space } from 'antd'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { apiPost } from '../../shared/api'
 import type { NodeOpResult } from '../../shared/types'
 
@@ -17,6 +18,7 @@ interface ReviewActionsProps {
 export function ReviewActions({ scope, workItemId, nodeId, onDone }: ReviewActionsProps) {
   const queryClient = useQueryClient()
   const { message } = App.useApp()
+  const { t } = useTranslation('gates')
   const [rejectOpen, setRejectOpen] = useState(false)
   const [form] = Form.useForm<{ comment: string }>()
 
@@ -41,11 +43,17 @@ export function ReviewActions({ scope, workItemId, nodeId, onDone }: ReviewActio
       }),
     onSuccess: (res) => {
       if (res.gate?.passed) {
-        message.success('门禁已通过')
+        message.success(t('review.gatePassed'))
       } else if (res.node.status === 'rejected') {
-        message.warning('已驳回，等待提交人修改后重提')
+        message.warning(t('review.rejected'))
       } else {
-        message.info(`评审已记录（${res.gate ? `${res.gate.approvals}/${res.gate.approvalsNeeded}` : '等待会签'}）`)
+        message.info(
+          t('review.recorded', {
+            progress: res.gate
+              ? `${res.gate.approvals}/${res.gate.approvalsNeeded}`
+              : t('review.awaitingCountersign'),
+          }),
+        )
       }
       setRejectOpen(false)
       form.resetFields()
@@ -57,18 +65,18 @@ export function ReviewActions({ scope, workItemId, nodeId, onDone }: ReviewActio
   return (
     <Space>
       <Popconfirm
-        title="确认通过该门禁？"
+        title={t('review.confirmApprove')}
         onConfirm={() => reviewMut.mutate({ decision: 'approve', comment: '' })}
       >
         <Button type="primary" size="small" loading={reviewMut.isPending && !rejectOpen}>
-          通过
+          {t('approval.approve')}
         </Button>
       </Popconfirm>
       <Button danger size="small" onClick={() => setRejectOpen(true)}>
-        驳回
+        {t('approval.reject')}
       </Button>
       <Modal
-        title="驳回门禁"
+        title={t('review.rejectTitle')}
         open={rejectOpen}
         confirmLoading={reviewMut.isPending}
         onCancel={() => setRejectOpen(false)}
@@ -83,8 +91,8 @@ export function ReviewActions({ scope, workItemId, nodeId, onDone }: ReviewActio
         >
           <Form.Item
             name="comment"
-            label="驳回理由（必填）"
-            rules={[{ required: true, message: '驳回必须填写理由' }]}
+            label={t('review.rejectReasonLabel')}
+            rules={[{ required: true, message: t('review.rejectReasonRequired') }]}
           >
             <Input.TextArea rows={3} />
           </Form.Item>

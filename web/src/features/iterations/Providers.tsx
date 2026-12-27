@@ -4,7 +4,9 @@
 // 也可手填任意地址；未配置个人凭据时提示回退公共 Key 出站。
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Alert, App, AutoComplete, Button, Card, Form, Input, Modal, Select, Space, Tag, Typography } from 'antd'
+import type { TFunction } from 'i18next'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { apiGet, apiPut } from '../../shared/api'
 import type {
@@ -16,31 +18,31 @@ import type {
 } from '../../shared/types'
 
 /** 分类展示元数据。 */
-export const PROVIDER_CATEGORY_META: Record<string, { label: string; color: string; hint: string }> = {
-  artifact: { label: '成果物', color: 'orange', hint: '（必选）' },
-  process: { label: '流程记录', color: 'blue', hint: '（可选）' },
-  code: { label: '代码库', color: 'geekblue', hint: '（可选）' },
+export const PROVIDER_CATEGORY_META: Record<string, { labelKey: string; color: string; hintKey: string }> = {
+  artifact: { labelKey: 'providers.category.artifact', color: 'orange', hintKey: 'providers.hint.required' },
+  process: { labelKey: 'providers.category.process', color: 'blue', hintKey: 'providers.hint.optional' },
+  code: { labelKey: 'providers.category.code', color: 'geekblue', hintKey: 'providers.hint.optional' },
 }
 
 /** 每类可选的 provider（与后端 workitem.categoryProviders 对齐）。 */
-export const CATEGORY_PROVIDER_OPTIONS: Record<string, { value: string; label: string }[]> = {
+export const CATEGORY_PROVIDER_OPTIONS: Record<string, { value: string; labelKey: string }[]> = {
   artifact: [
-    { value: 'inline', label: 'inline（直接存 Chalkline）' },
-    { value: 'outline', label: 'outline（知识库）' },
-    { value: 'git', label: 'git（代码库）' },
-    { value: 'svn', label: 'svn（代码库）' },
+    { value: 'inline', labelKey: 'providers.options.artifactInline' },
+    { value: 'outline', labelKey: 'providers.options.artifactOutline' },
+    { value: 'git', labelKey: 'providers.options.artifactGit' },
+    { value: 'svn', labelKey: 'providers.options.artifactSvn' },
   ],
-  process: [{ value: 'redmine', label: 'redmine' }],
+  process: [{ value: 'redmine', labelKey: 'providers.options.redmine' }],
   code: [
-    { value: 'git', label: 'git' },
-    { value: 'svn', label: 'svn' },
+    { value: 'git', labelKey: 'providers.options.git' },
+    { value: 'svn', labelKey: 'providers.options.svn' },
   ],
 }
 
 /** 认证方式（与后端 workitem.ProviderAuthType 对齐）。 */
-export const AUTH_TYPE_OPTIONS: { value: string; label: string }[] = [
-  { value: 'token', label: 'API Key / Token' },
-  { value: 'basic', label: '用户名 + 密码' },
+export const AUTH_TYPE_OPTIONS: { value: string; labelKey: string }[] = [
+  { value: 'token', labelKey: 'providers.auth.tokenOption' },
+  { value: 'basic', labelKey: 'providers.auth.basicOption' },
 ]
 
 /** 表单值形状（迭代创建与迭代详情配置页共用）。 */
@@ -70,23 +72,25 @@ export interface ProviderFormValues {
   }[]
 }
 
-const httpUrlRule = {
-  validator: (_: unknown, v?: string) => {
-    const s = (v ?? '').trim()
-    if (!s) return Promise.resolve()
-    try {
-      const u = new URL(s)
-      if (u.protocol !== 'http:' && u.protocol !== 'https:') {
-        return Promise.reject(new Error('必须是 http/https 地址'))
+function httpUrlRule(t: TFunction) {
+  return {
+    validator: (_: unknown, v?: string) => {
+      const s = (v ?? '').trim()
+      if (!s) return Promise.resolve()
+      try {
+        const u = new URL(s)
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+          return Promise.reject(new Error(t('providers.errors.mustBeHttp')))
+        }
+        if (u.username || u.password) {
+          return Promise.reject(new Error(t('providers.errors.noCredentials')))
+        }
+        return Promise.resolve()
+      } catch {
+        return Promise.reject(new Error(t('providers.errors.invalidUrl')))
       }
-      if (u.username || u.password) {
-        return Promise.reject(new Error('不得内嵌凭据（请在「认证方式」中单独配置）'))
-      }
-      return Promise.resolve()
-    } catch {
-      return Promise.reject(new Error('不是合法 URL'))
-    }
-  },
+    },
+  }
 }
 
 /** 绑定 → 表单值（配置弹窗打开时预填）。 */
@@ -175,35 +179,40 @@ function AuthFields({
   usernameField: string | (string | number)[]
   secretField: string | (string | number)[]
 }) {
+  const { t } = useTranslation('iterations')
   return (
     <>
       <Form.Item
         name={typeField}
-        label="认证方式"
-        extra="留空 = 不写入本迭代公共 Key（成员用各自「我的凭据」）；填写后作为本迭代的公共 Key"
+        label={t('providers.auth.typeLabel')}
+        extra={t('providers.auth.typeExtra')}
       >
-        <Select allowClear placeholder="沿用服务端环境变量" options={AUTH_TYPE_OPTIONS} />
+        <Select
+          allowClear
+          placeholder={t('providers.auth.typePlaceholder')}
+          options={AUTH_TYPE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+        />
       </Form.Item>
       <Form.Item noStyle shouldUpdate>
         {({ getFieldValue }) => {
-          const t: string | undefined = getFieldValue(typeField)
-          if (!t) return null
+          const authType: string | undefined = getFieldValue(typeField)
+          if (!authType) return null
           return (
             <>
-              {t === 'basic' ? (
+              {authType === 'basic' ? (
                 <Form.Item
                   name={usernameField}
-                  label="用户名"
-                  rules={[{ required: true, message: '请填写用户名' }]}
+                  label={t('providers.auth.usernameLabel')}
+                  rules={[{ required: true, message: t('providers.auth.usernameRequired') }]}
                 >
                   <Input autoComplete="off" />
                 </Form.Item>
               ) : null}
               <Form.Item
                 name={secretField}
-                label={t === 'basic' ? '密码' : 'API Key / Token'}
-                rules={[{ required: t === 'basic', message: '请填写密码' }]}
-                extra="本迭代的公共 Key：加密保存、永不回显；留空表示保持已保存的凭据"
+                label={authType === 'basic' ? t('providers.auth.passwordLabel') : t('providers.auth.tokenLabel')}
+                rules={[{ required: authType === 'basic', message: t('providers.auth.secretRequired') }]}
+                extra={t('providers.auth.secretExtra')}
               >
                 <Input.Password placeholder="••••••" autoComplete="new-password" />
               </Form.Item>
@@ -217,6 +226,7 @@ function AuthFields({
 
 /** 配置表单字段：迭代创建弹窗与迭代详情配置弹窗共用。 */
 export function ProviderBindingFields() {
+  const { t } = useTranslation('iterations')
   // 全局服务器列表（成员可读已启用项）：迭代绑定的下拉建议来源，也可手填任意地址。
   const { data: endpoints } = useQuery({
     queryKey: ['provider-endpoints'],
@@ -238,14 +248,14 @@ export function ProviderBindingFields() {
 
   return (
     <Space direction="vertical" size={4} style={{ width: '100%' }}>
-      <Typography.Text strong>成果物 provider（必选）</Typography.Text>
+      <Typography.Text strong>{t('providers.fields.artifactHeading')}</Typography.Text>
       <Form.Item
         name="artifactProvider"
-        label="记录位置"
+        label={t('providers.fields.artifactProviderLabel')}
         initialValue="inline"
-        rules={[{ required: true, message: '请选择成果物 provider' }]}
+        rules={[{ required: true, message: t('providers.fields.artifactProviderRequired') }]}
       >
-        <Select options={CATEGORY_PROVIDER_OPTIONS.artifact} />
+        <Select options={CATEGORY_PROVIDER_OPTIONS.artifact.map((o) => ({ value: o.value, label: t(o.labelKey) }))} />
       </Form.Item>
       <Form.Item noStyle shouldUpdate={(a, b) => a.artifactProvider !== b.artifactProvider}>
         {({ getFieldValue }) => {
@@ -255,9 +265,9 @@ export function ProviderBindingFields() {
             <>
               <Form.Item
                 name="artifactBaseUrl"
-                label="连接地址 baseURL"
-                rules={[{ required: true, message: '请填写连接地址' }, httpUrlRule]}
-                extra="从全局服务器列表选择，或手填任意地址；认证信息在下方单独配置"
+                label={t('providers.fields.baseUrlLabel')}
+                rules={[{ required: true, message: t('providers.fields.baseUrlRequired') }, httpUrlRule(t)]}
+                extra={t('providers.fields.artifactBaseUrlExtra')}
               >
                 <AutoComplete options={suggestions(p)}>
                   <Input suffix={caretIcon} placeholder="https://…" />
@@ -265,17 +275,17 @@ export function ProviderBindingFields() {
               </Form.Item>
               <Form.Item
                 name="artifactTarget"
-                label={p === 'outline' ? '集合 collectionId' : '代码库路径'}
-                rules={[{ required: true, message: '请填写目标' }]}
-                extra={p === 'outline' ? 'Outline 集合标识' : '如 group/repo'}
+                label={p === 'outline' ? t('providers.fields.artifactTargetOutline') : t('providers.fields.artifactTargetRepo')}
+                rules={[{ required: true, message: t('providers.fields.artifactTargetRequired') }]}
+                extra={p === 'outline' ? t('providers.fields.artifactTargetOutlineExtra') : t('providers.fields.artifactTargetRepoExtra')}
               >
                 <Input />
               </Form.Item>
               {p === 'git' || p === 'svn' ? (
                 <Form.Item
                   name="artifactDirTemplate"
-                  label="成果物目录结构模板"
-                  extra="默认 chalkline/{iteration}/{node}；支持 {iteration} {node} {kind}"
+                  label={t('providers.fields.dirTemplateLabel')}
+                  extra={t('providers.fields.dirTemplateExtra')}
                 >
                   <Input placeholder="chalkline/{iteration}/{node}" />
                 </Form.Item>
@@ -291,10 +301,14 @@ export function ProviderBindingFields() {
       </Form.Item>
 
       <Typography.Text strong style={{ marginTop: 8 }}>
-        流程记录 provider（可选）
+        {t('providers.fields.processHeading')}
       </Typography.Text>
-      <Form.Item name="processProvider" label="流程记录">
-        <Select allowClear placeholder="不记录" options={CATEGORY_PROVIDER_OPTIONS.process} />
+      <Form.Item name="processProvider" label={t('providers.fields.processProviderLabel')}>
+        <Select
+          allowClear
+          placeholder={t('providers.fields.processProviderPlaceholder')}
+          options={CATEGORY_PROVIDER_OPTIONS.process.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+        />
       </Form.Item>
       <Form.Item noStyle shouldUpdate={(a, b) => a.processProvider !== b.processProvider}>
         {({ getFieldValue }) =>
@@ -302,9 +316,9 @@ export function ProviderBindingFields() {
             <>
               <Form.Item
                 name="processBaseUrl"
-                label="Redmine 地址"
-                rules={[{ required: true, message: '请填写 Redmine 地址' }, httpUrlRule]}
-                extra="从全局服务器列表选择，或手填任意地址"
+                label={t('providers.fields.redmineUrlLabel')}
+                rules={[{ required: true, message: t('providers.fields.redmineUrlRequired') }, httpUrlRule(t)]}
+                extra={t('providers.fields.endpointExtra')}
               >
                 <AutoComplete options={suggestions('redmine')}>
                   <Input suffix={caretIcon} placeholder="https://redmine.example.com" />
@@ -312,10 +326,10 @@ export function ProviderBindingFields() {
               </Form.Item>
               <Form.Item
                 name="processTarget"
-                label="project 标识"
-                rules={[{ required: true, message: '请填写 project 标识' }]}
+                label={t('providers.fields.redmineProjectLabel')}
+                rules={[{ required: true, message: t('providers.fields.redmineProjectRequired') }]}
               >
-                <Input placeholder="如 chalkline" />
+                <Input placeholder={t('providers.fields.redmineProjectPlaceholder')} />
               </Form.Item>
               <AuthFields
                 typeField="processAuthType"
@@ -328,7 +342,7 @@ export function ProviderBindingFields() {
       </Form.Item>
 
       <Typography.Text strong style={{ marginTop: 8 }}>
-        代码库 provider（可选，可多个）
+        {t('providers.fields.codeHeading')}
       </Typography.Text>
       <Form.List name="codeProviders">
         {(fields, { add, remove }) => (
@@ -337,27 +351,27 @@ export function ProviderBindingFields() {
               <Card
                 key={field.key}
                 size="small"
-                title={`代码库 ${field.name + 1}`}
+                title={t('providers.fields.codeCardTitle', { index: field.name + 1 })}
                 extra={
                   <Button size="small" type="text" danger onClick={() => remove(field.name)}>
-                    移除
+                    {t('common:action.remove')}
                   </Button>
                 }
                 style={{ marginBottom: 8 }}
               >
                 <Form.Item
                   name={[field.name, 'provider']}
-                  label="类型"
+                  label={t('providers.fields.codeTypeLabel')}
                   initialValue="git"
                   rules={[{ required: true }]}
                 >
-                  <Select options={CATEGORY_PROVIDER_OPTIONS.code} />
+                  <Select options={CATEGORY_PROVIDER_OPTIONS.code.map((o) => ({ value: o.value, label: t(o.labelKey) }))} />
                 </Form.Item>
                 <Form.Item
                   name={[field.name, 'baseUrl']}
-                  label="连接地址 baseURL"
-                  rules={[{ required: true, message: '请填写连接地址' }, httpUrlRule]}
-                  extra="从全局服务器列表选择，或手填任意地址"
+                  label={t('providers.fields.baseUrlLabel')}
+                  rules={[{ required: true, message: t('providers.fields.baseUrlRequired') }, httpUrlRule(t)]}
+                  extra={t('providers.fields.endpointExtra')}
                 >
                   <AutoComplete options={suggestions('git', 'svn')}>
                     <Input suffix={caretIcon} placeholder="https://git.example.com" />
@@ -365,12 +379,12 @@ export function ProviderBindingFields() {
                 </Form.Item>
                 <Form.Item
                   name={[field.name, 'target']}
-                  label="仓库路径"
-                  rules={[{ required: true, message: '请填写仓库路径' }]}
+                  label={t('providers.fields.codeTargetLabel')}
+                  rules={[{ required: true, message: t('providers.fields.codeTargetRequired') }]}
                 >
-                  <Input placeholder="如 team/chalkline" />
+                  <Input placeholder={t('providers.fields.codeTargetPlaceholder')} />
                 </Form.Item>
-                <Form.Item name={[field.name, 'branch']} label="分支（git）">
+                <Form.Item name={[field.name, 'branch']} label={t('providers.fields.branchLabel')}>
                   <Input placeholder="main" />
                 </Form.Item>
                 <AuthFields
@@ -381,7 +395,7 @@ export function ProviderBindingFields() {
               </Card>
             ))}
             <Button type="dashed" block onClick={() => add({ provider: 'git' })}>
-              + 添加代码库
+              {t('providers.fields.addCode')}
             </Button>
           </>
         )}
@@ -401,30 +415,31 @@ function bindingAddress(baseUrl?: string, target?: string): string {
 
 /** 单条绑定展示（provider + 连接地址 + 跳转 + 凭据状态）。 */
 export function ProviderBindingLine({ item }: { item: IterationProviderView }) {
+  const { t } = useTranslation('iterations')
   const meta = PROVIDER_CATEGORY_META[item.category]
-  const label = item.provider === 'inline' ? '平台内置（inline）' : bindingAddress(item.baseUrl, item.target)
+  const label = item.provider === 'inline' ? t('providers.binding.inline') : bindingAddress(item.baseUrl, item.target)
   const auth = (() => {
     if (item.provider === 'inline') return null
     if (item.personalSecretConfigured) {
-      return <Tag color="green">以我的 Key 提交</Tag>
+      return <Tag color="green">{t('providers.binding.personalKey')}</Tag>
     }
     if (item.secretConfigured) {
-      return <Tag color="orange">未配个人 Key · 回退迭代 Key</Tag>
+      return <Tag color="orange">{t('providers.binding.fallbackIterationKey')}</Tag>
     }
     if (item.envSecretConfigured) {
-      return <Tag color="orange">未配个人 Key · 回退公共 Key</Tag>
+      return <Tag color="orange">{t('providers.binding.fallbackPublicKey')}</Tag>
     }
-    return <Tag color="red">未配置 Key</Tag>
+    return <Tag color="red">{t('providers.binding.noKey')}</Tag>
   })()
   return (
     <Space wrap size={[8, 4]}>
       <Tag color={meta?.color ?? 'default'}>{item.provider}</Tag>
       <Typography.Text code>{label}</Typography.Text>
-      {item.branch ? <Typography.Text type="secondary">分支 {item.branch}</Typography.Text> : null}
+      {item.branch ? <Typography.Text type="secondary">{t('providers.binding.branch', { branch: item.branch })}</Typography.Text> : null}
       {auth}
       {item.linkUrl ? (
         <a href={item.linkUrl} target="_blank" rel="noreferrer">
-          打开
+          {t('providers.binding.open')}
         </a>
       ) : null}
     </Space>
@@ -434,6 +449,7 @@ export function ProviderBindingLine({ item }: { item: IterationProviderView }) {
 /** 三类绑定概览：节点详情页与迭代详情页共用。 */
 export function ProviderBindingSummary({ providers }: { providers?: IterationProvidersView }) {
   const navigate = useNavigate()
+  const { t } = useTranslation('iterations')
   const items = providers?.items ?? []
   const external = items.filter((i) => i.provider !== 'inline')
   const missingPersonal = external.filter((i) => !i.personalSecretConfigured)
@@ -443,16 +459,13 @@ export function ProviderBindingSummary({ providers }: { providers?: IterationPro
         <Alert
           type="warning"
           showIcon
-          message="你尚未配置部分 provider 的个人 Key"
-          description={
-            <>
-              缺少：{[...new Set(missingPersonal.map((i) => i.provider))].join(' / ')}。
-              提交成果物 / 流程记录时会回退公共凭据出站，外部系统里看不到是你提交的。
-            </>
-          }
+          message={t('providers.summary.missingKeyTitle')}
+          description={t('providers.summary.missingKeyDesc', {
+            providers: [...new Set(missingPersonal.map((i) => i.provider))].join(' / '),
+          })}
           action={
             <Button size="small" type="link" onClick={() => navigate('/credentials')}>
-              配置个人 Key
+              {t('providers.summary.configureKey')}
             </Button>
           }
           style={{ marginBottom: 4 }}
@@ -464,10 +477,10 @@ export function ProviderBindingSummary({ providers }: { providers?: IterationPro
         return (
           <div key={cat}>
             <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
-              {meta.label}{meta.hint}
+              {t(meta.labelKey)}{t(meta.hintKey)}
             </Typography.Text>
             {group.length === 0 ? (
-              <Typography.Text type="secondary">未配置</Typography.Text>
+              <Typography.Text type="secondary">{t('providers.summary.notConfigured')}</Typography.Text>
             ) : (
               <Space direction="vertical" size={2}>
                 {group.map((i, idx) => (
@@ -492,6 +505,7 @@ export function IterationProvidersCard({
 }) {
   const { message } = App.useApp()
   const navigate = useNavigate()
+  const { t } = useTranslation('iterations')
   const [open, setOpen] = useState(false)
   const [form] = Form.useForm<ProviderFormValues>()
 
@@ -512,7 +526,7 @@ export function IterationProvidersCard({
         },
       ),
     onSuccess: () => {
-      message.success('凭据已更新')
+      message.success(t('providers.messages.credentialUpdated'))
       setCredOpen(false)
       onChanged?.()
     },
@@ -547,7 +561,7 @@ export function IterationProvidersCard({
         items: formToProviders(v),
       }),
     onSuccess: () => {
-      message.success('Provider 绑定已保存')
+      message.success(t('providers.messages.bindingSaved'))
       setOpen(false)
       onChanged?.()
     },
@@ -561,31 +575,31 @@ export function IterationProvidersCard({
 
   return (
     <Card
-      title="迭代 Provider（成果物 / 流程记录 / 代码库）"
+      title={t('providers.card.title')}
       extra={
         <Space>
           {externalItems.length > 0 && providers.canManageCredential ? (
             <Button
               size="small"
               onClick={openCredential}
-              title="配置本迭代的公共 Key（供未提供个人 Key 的成员回退使用）"
+              title={t('providers.card.credentialButtonTitle')}
             >
-              更新公共凭据
+              {t('providers.card.updateCredential')}
             </Button>
           ) : null}
           {providers.canManageBinding ? (
             <Button size="small" type="primary" onClick={openEdit}>
-              配置
+              {t('providers.card.configure')}
             </Button>
           ) : (
-            <Tag>{providers.lockedReason ?? '只读'}</Tag>
+            <Tag>{providers.lockedReason ?? t('providers.card.readOnly')}</Tag>
           )}
         </Space>
       }
     >
       <ProviderBindingSummary providers={providers} />
       <Modal
-        title="配置迭代 Provider"
+        title={t('providers.modal.title')}
         open={open}
         onCancel={() => setOpen(false)}
         confirmLoading={saveMut.isPending}
@@ -594,7 +608,7 @@ export function IterationProvidersCard({
         destroyOnHidden
       >
         <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
-          绑定仅在迭代初始化阶段可改；一旦提交成果物即冻结，连接信息随迭代固化。
+          {t('providers.modal.intro')}
         </Typography.Paragraph>
         <Form<ProviderFormValues> form={form} layout="vertical" onFinish={(v) => saveMut.mutate(v)}>
           <ProviderBindingFields />
@@ -602,7 +616,7 @@ export function IterationProvidersCard({
       </Modal>
 
       <Modal
-        title="更新迭代公共凭据"
+        title={t('providers.credentialModal.title')}
         open={credOpen}
         onCancel={() => setCredOpen(false)}
         confirmLoading={credMut.isPending}
@@ -612,54 +626,58 @@ export function IterationProvidersCard({
         <Alert
           type="info"
           showIcon
-          message="这里是本迭代的公共 Key"
-          description="供本迭代内未配置个人 Key 的成员回退使用。每位成员若想以本人身份提交，请到「我的凭据」页配置自己的 Key（优先级高于这里）。"
+          message={t('providers.credentialModal.alertTitle')}
+          description={t('providers.credentialModal.alertDesc')}
           action={
             <Button size="small" type="link" onClick={() => navigate('/credentials')}>
-              我的凭据
+              {t('providers.credentialModal.myCredentials')}
             </Button>
           }
           style={{ marginTop: 8, marginBottom: 12 }}
         />
         <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
-          凭据加密保存、永不回显；绑定冻结后仍可更换。密码留空表示保持原值。
+          {t('providers.credentialModal.intro')}
         </Typography.Paragraph>
         <Form
           form={credForm}
           layout="vertical"
           onFinish={(v) => credMut.mutate(v)}
         >
-          <Form.Item label="目标 provider">
+          <Form.Item label={t('providers.credentialModal.targetLabel')}>
             <Select
               value={credID}
               onChange={pickCredentialTarget}
               options={externalItems.map((i) => ({
                 value: i.id,
-                label: `${i.categoryLabel} · ${i.provider}（${bindingAddress(i.baseUrl, i.target)}）`,
+                label: t('providers.credentialModal.targetOption', {
+                  category: i.categoryLabel,
+                  provider: i.provider,
+                  address: bindingAddress(i.baseUrl, i.target),
+                }),
               }))}
             />
           </Form.Item>
           <Form.Item
             name="authType"
-            label="认证方式"
-            rules={[{ required: true, message: '请选择认证方式' }]}
+            label={t('providers.auth.typeLabel')}
+            rules={[{ required: true, message: t('providers.auth.typeRequired') }]}
           >
-            <Select options={AUTH_TYPE_OPTIONS} />
+            <Select options={AUTH_TYPE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))} />
           </Form.Item>
           <Form.Item noStyle shouldUpdate>
             {({ getFieldValue }) =>
               getFieldValue('authType') === 'basic' ? (
                 <Form.Item
                   name="authUsername"
-                  label="用户名"
-                  rules={[{ required: true, message: '请填写用户名' }]}
+                  label={t('providers.auth.usernameLabel')}
+                  rules={[{ required: true, message: t('providers.auth.usernameRequired') }]}
                 >
                   <Input autoComplete="off" />
                 </Form.Item>
               ) : null
             }
           </Form.Item>
-          <Form.Item name="authSecret" label="Key / 密码" extra="留空表示保持已保存的凭据">
+          <Form.Item name="authSecret" label={t('providers.credentialModal.secretLabel')} extra={t('providers.credentialModal.secretExtra')}>
             <Input.Password placeholder="••••••" autoComplete="new-password" />
           </Form.Item>
         </Form>

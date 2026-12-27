@@ -1,13 +1,16 @@
-// 个人界面偏好：迭代节点与任务列表的展示形式，服务端按用户保存（跨设备生效）。
+// 个人界面偏好：界面语言与迭代节点 / 任务列表的展示形式，服务端按用户保存（跨设备生效、用户之间互不影响）。
 // 写入采用乐观更新：点击即切换，失败回滚并提示。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { App } from 'antd'
-import { useCallback } from 'react'
+import type { TFunction } from 'i18next'
+import { useCallback, useEffect } from 'react'
+import { useI18nLocale } from '../i18n/I18nProvider'
 import { apiGet, apiPatch } from './api'
-import type { DisplayMode, UserPreferencesPatch, UserPreferencesView } from './types'
+import type { DisplayMode, Locale, UserPreferencesPatch, UserPreferencesView } from './types'
 
-/** 默认值须与 store.DefaultUserPreferences 一致：阶段卡片放行，任务纵向列表。 */
+/** 默认值须与 store.DefaultUserPreferences 一致：简体中文、阶段卡片放行、任务纵向列表。 */
 export const DEFAULT_PREFERENCES: UserPreferencesView = {
+  locale: 'zh-CN',
   iterationNodeView: 'card',
   iterationTaskView: 'list',
   taskNodeView: 'card',
@@ -19,13 +22,15 @@ export const DEFAULT_PREFERENCES: UserPreferencesView = {
 /** 最近查看列表上限，与服务端 app.MaxRecentViews 一致。 */
 export const MAX_RECENT_VIEWS = 20
 
-/** Segmented 选项：卡片 / 纵向列表。 */
-export const DISPLAY_MODE_OPTIONS: { value: DisplayMode; label: string }[] = [
-  { value: 'card', label: '卡片' },
-  { value: 'list', label: '列表' },
-]
+/** Segmented 选项：卡片 / 纵向列表（文案跟随界面语言）。 */
+export function displayModeOptions(t: TFunction): { value: DisplayMode; label: string }[] {
+  return [
+    { value: 'card', label: t('common:displayMode.card') },
+    { value: 'list', label: t('common:displayMode.list') },
+  ]
+}
 
-const PREF_KEY = ['preferences'] as const
+export const PREF_KEY = ['preferences'] as const
 
 /** 读取个人界面偏好并提供保存入口；未保存或读取失败时回退默认值。 */
 export function useUserPreferences() {
@@ -58,6 +63,53 @@ export function useUserPreferences() {
     loading: isPending,
     update: mutation.mutate,
   }
+}
+
+/**
+ * 界面语言偏好（语言是用户属性，按人保存、跨设备生效、用户之间互不影响）。
+ * - enabled 为 false 时不发起请求（未登录页面直接用本地兜底语言）；
+ * - 读到服务端偏好即应用其 locale，覆盖本地缓存的上一个用户或浏览器语言；
+ * - changeLocale 立即切换界面并乐观 PATCH；失败回滚并提示。
+ */
+export function useLocalePreference(enabled = true) {
+  const queryClient = useQueryClient()
+  const { message } = App.useApp()
+  const { locale, setLocale } = useI18nLocale()
+  const { data } = useQuery({
+    queryKey: PREF_KEY,
+    queryFn: () => apiGet<UserPreferencesView>('/preferences'),
+    staleTime: 5 * 60 * 1000,
+    enabled,
+  })
+
+  useEffect(() => {
+    const serverLocale = data?.locale
+    if (serverLocale && serverLocale !== locale) setLocale(serverLocale)
+  }, [data?.locale, locale, setLocale])
+
+  const changeLocale = useCallback(
+    (next: Locale) => {
+      if (next === locale) return
+      void queryClient.cancelQueries({ queryKey: PREF_KEY })
+      const previous = queryClient.getQueryData<UserPreferencesView>(PREF_KEY)
+      setLocale(next)
+      if (previous) queryClient.setQueryData<UserPreferencesView>(PREF_KEY, { ...previous, locale: next })
+      void apiPatch<UserPreferencesView>('/preferences', { locale: next })
+        .then((saved) => queryClient.setQueryData(PREF_KEY, saved))
+        .catch((err: Error) => {
+          if (previous) {
+            queryClient.setQueryData(PREF_KEY, previous)
+            setLocale(previous.locale)
+          } else {
+            setLocale(locale)
+          }
+          message.error(err.message)
+        })
+    },
+    [locale, message, queryClient, setLocale],
+  )
+
+  return { locale, changeLocale }
 }
 
 export type RecentKind = 'product' | 'iteration'

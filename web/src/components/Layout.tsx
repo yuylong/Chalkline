@@ -6,11 +6,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Avatar, Badge, Button, Drawer, Dropdown, Layout as AntLayout, Menu, Typography } from 'antd'
 import type { MenuProps } from 'antd'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Outlet, useLocation, useNavigate } from 'react-router'
+import { resetLocaleAfterLogout } from '../i18n'
 import { apiGet, apiLogout, refreshSession } from '../shared/api'
 import { useEditorEvents } from '../shared/editorChannel'
 import { openEventStream } from '../shared/events'
-import { type RecentView, useRecentViews } from '../shared/preferences'
+import { type RecentView, useLocalePreference, useRecentViews } from '../shared/preferences'
 import { useIsMobile } from '../shared/responsive'
 import { userLabel } from '../shared/status'
 import type {
@@ -23,6 +25,7 @@ import type {
 } from '../shared/types'
 import { ITERATIONS_MORE_PREFIX, PRODUCTS_MORE_KEY, useProductNavItems } from './ProductNav'
 import { ErrorBoundary } from './ErrorBoundary'
+import { LanguageSwitcher } from './LanguageSwitcher'
 
 const REVIEW_POLL_MS = 10_000
 // 用户文档入口：GitHub Wiki（Home 页），见 docs/modules/console.md「导航结构」。
@@ -32,6 +35,8 @@ export default function Layout() {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
+  const { t } = useTranslation('nav')
+  const { locale, changeLocale } = useLocalePreference()
   const isMobile = useIsMobile()
   const [navOpen, setNavOpen] = useState(false)
 
@@ -212,30 +217,30 @@ export default function Layout() {
   }
 
   const menuItems: NonNullable<MenuProps['items']> = [
-    { key: '/', label: '当前迭代' },
+    { key: '/', label: t('menu.currentIteration') },
     {
       key: '/reviews',
       label: (
         <Badge count={pendingCount} size="small" offset={[10, 0]}>
-          审批
+          {t('menu.reviews')}
         </Badge>
       ),
     },
     { type: 'divider' },
     productNav.item,
-    ...(isAdmin ? [{ key: '/audit', label: '审计' }] : []),
-    { key: '/mcpconfig', label: 'MCP 接入' },
-    { key: '/credentials', label: '我的凭据' },
+    ...(isAdmin ? [{ key: '/audit', label: t('menu.audit') }] : []),
+    { key: '/mcpconfig', label: t('menu.mcp') },
+    { key: '/credentials', label: t('menu.credentials') },
   ]
   if (isPmOrAdmin) {
     menuItems.push(
       { type: 'divider' },
       {
         type: 'group',
-        label: '流程配置',
+        label: t('menu.workflowConfig'),
         children: [
-          { key: '/workflows', label: '工作流模板' },
-          { key: '/artifact-kinds', label: '材料类型' },
+          { key: '/workflows', label: t('menu.workflows') },
+          { key: '/artifact-kinds', label: t('menu.artifactKinds') },
         ],
       },
     )
@@ -245,11 +250,11 @@ export default function Layout() {
       { type: 'divider' },
       {
         type: 'group',
-        label: '系统与集成',
+        label: t('menu.systemIntegration'),
         children: [
-          { key: '/users', label: '用户管理' },
-          { key: '/integrations', label: 'Provider 地址' },
-          { key: '/system', label: '系统配置' },
+          { key: '/users', label: t('menu.users') },
+          { key: '/integrations', label: t('menu.providers') },
+          { key: '/system', label: t('menu.system') },
         ],
       },
     )
@@ -257,10 +262,10 @@ export default function Layout() {
 
   const accountMenu: MenuProps = {
     items: [
-      { key: '/profile', label: '个人属性' },
-      { key: '/password', label: '修改密码' },
+      { key: '/profile', label: t('account.profile') },
+      { key: '/password', label: t('account.password') },
       { type: 'divider' },
-      { key: 'logout', label: '登出' },
+      { key: 'logout', label: t('account.logout') },
     ],
     onClick: ({ key }) => {
       if (key === 'logout') {
@@ -268,6 +273,8 @@ export default function Layout() {
           .catch(() => undefined)
           .finally(() => {
             queryClient.clear()
+            // 语言是用户属性：登出清掉本机兜底语言，避免影响下一个登录的用户。
+            resetLocaleAfterLogout()
             navigate('/login', { replace: true })
           })
         return
@@ -283,7 +290,7 @@ export default function Layout() {
 
   const wikiLink = (
     <Typography.Link href={WIKI_URL} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>
-      使用文档（GitHub Wiki）↗
+      {t('docsLink')}
     </Typography.Link>
   )
 
@@ -296,7 +303,7 @@ export default function Layout() {
         </Typography.Title>
       </div>
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        墨线 · 规格驱动协作
+        {t('brand.slogan')}
       </Typography.Text>
     </div>
   )
@@ -311,7 +318,7 @@ export default function Layout() {
         type="secondary"
         style={{ borderLeft: '1px solid #e7e5e4', marginLeft: 2, paddingLeft: 10, fontSize: 12 }}
       >
-        墨线 · 规格驱动协作
+        {t('brand.slogan')}
       </Typography.Text>
     </div>
   )
@@ -349,7 +356,10 @@ export default function Layout() {
         >
           {desktopBrand}
           <div style={{ flex: 1 }} />
-          <div style={{ paddingInline: 24 }}>{accountArea}</div>
+          <div style={{ paddingInline: 24, display: 'flex', alignItems: 'center', gap: 12 }}>
+            <LanguageSwitcher locale={locale} onChange={changeLocale} compact />
+            {accountArea}
+          </div>
         </AntLayout.Header>
       )}
       <AntLayout style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
@@ -396,7 +406,7 @@ export default function Layout() {
             >
               <Button
                 type="text"
-                aria-label="打开导航菜单"
+                aria-label={t('openNav')}
                 onClick={() => setNavOpen(true)}
                 style={{ fontSize: 18, paddingInline: 6 }}
               >
@@ -435,7 +445,7 @@ export default function Layout() {
             <div style={{ flex: 1, minWidth: 0 }}>{brand}</div>
             <Button
               type="text"
-              aria-label="关闭导航菜单"
+              aria-label={t('closeNav')}
               onClick={() => setNavOpen(false)}
               style={{ margin: '12px 8px 0 0' }}
             >
@@ -452,6 +462,9 @@ export default function Layout() {
             style={{ borderInlineEnd: 'none' }}
           />
           <div style={{ padding: '12px 16px' }}>{wikiLink}</div>
+          <div style={{ padding: '0 16px 12px' }}>
+            <LanguageSwitcher locale={locale} onChange={changeLocale} />
+          </div>
         </Drawer>
       )}
     </AntLayout>

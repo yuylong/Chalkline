@@ -1,0 +1,111 @@
+{
+  "documentNotFound": "Document not found or not visible",
+  "backToConsole": "Back to console",
+  "saved": "Saved",
+  "startPlaceholder": "Start typing…",
+  "sourceLoading": "Loading source editor…",
+  "scope": {
+    "task": "Task",
+    "iteration": "Iteration"
+  },
+  "context": {
+    "nodeOnly": "Node {{node}}",
+    "nodeWithItem": "Node {{node}} · {{scope}} {{item}}",
+    "artifactWithItem": "{{scope}} {{item}} · Stage {{node}}",
+    "artifactWithoutItem": "{{scope}} · Stage {{node}}"
+  },
+  "field": {
+    "titleOptional": "Title (optional)",
+    "titlePlaceholder": "Document title",
+    "summaryOptional": "Summary (optional)",
+    "summaryPlaceholder": "Short summary shown in list previews"
+  },
+  "ai": {
+    "generate": "Generate with AI",
+    "contentRequired": "Enter content before generating a summary",
+    "summaryGenerated": "Summary generated. You can edit it before saving"
+  },
+  "shell": {
+    "confirmClose": "You have unsaved changes. Close the editor anyway?",
+    "close": "← Close",
+    "readonly": "Read-only",
+    "saving": "Saving…",
+    "unsaved": "Unsaved",
+    "saved": "Saved",
+    "backToWysiwyg": "Back to WYSIWYG",
+    "sourceMode": "Source mode"
+  },
+  "draft": {
+    "loading": "Loading draft…",
+    "title": "Draft · {{kind}}",
+    "onlyYouTag": "Draft (visible only to you)",
+    "restoredTag": "Restored local unsaved content",
+    "emptyWarning": "Enter content, a title, or a summary before saving",
+    "saved": "Draft saved. Only you can see it",
+    "contentPlaceholder": "Start writing…",
+    "readonly": {
+      "cancelled": "Workflow stopped; draft cannot be saved",
+      "noPermission": "You have view-only access to this item and cannot save drafts"
+    }
+  },
+  "artifact": {
+    "loading": "Loading document…",
+    "notFoundSubtitle": "The material may have been replaced or archived, or you do not have access to this product.",
+    "fallbackTitle": "Material",
+    "archivedTag": "Historical version",
+    "bodyRequired": "Content cannot be empty",
+    "externalBody": "This material's content is maintained in the external system ({{provider}}); only its title and summary can be edited here.",
+    "readonly": {
+      "archived": "Historical round documents are archived and cannot be modified",
+      "cancelled": "Workflow stopped; material cannot be modified",
+      "role": "Only the material author, product owner, or admin can modify it",
+      "passed": "Approval passed for this stage; material cannot be modified",
+      "approved": "Approval records exist for this stage; material cannot be modified",
+      "default": "Currently not editable"
+    }
+  },
+  "local": {
+    "notFoundTitle": "Edit session not found or expired",
+    "notFoundSubtitle": "The content may have been cleaned up. Return to the original page and reopen the editor.",
+    "expired": "Edit session expired. Return to the original page and reopen the editor",
+    "saved": "Saved and copied back to the original page",
+    "fallbackTitle": "Edit document",
+    "unsubmittedTag": "Unsubmitted",
+    "notice": "This content has not been submitted to the system yet. Saving copies it back to the original form; continue submitting there."
+  },
+  "taskDesc": {
+    "title": "Task description",
+    "notFoundTitle": "Task not found or not visible",
+    "loading": "Loading task description…",
+    "noPermission": "You do not have permission to edit this task",
+    "context": "Task {{title}}",
+    "placeholder": "Start writing the task description…"
+  },
+  "docField": {
+    "empty": "No content",
+    "editInWindow": "Edit in separate window",
+    "writeInWindow": "Write in separate window"
+  },
+  "toolbar": {
+    "format": "Formatting",
+    "h1": "Heading 1",
+    "h2": "Heading 2",
+    "h3": "Heading 3",
+    "bold": "Bold",
+    "italic": "Italic",
+    "strikethrough": "Strikethrough",
+    "inlineCode": "Inline code",
+    "bulletLabel": "• List",
+    "bulletList": "Bullet list",
+    "orderedLabel": "1. List",
+    "orderedList": "Numbered list",
+    "taskLabel": "☑ Task",
+    "taskList": "Task list",
+    "quoteLabel": "❝ Quote",
+    "blockquote": "Quote",
+    "codeBlock": "Code block",
+    "hr": "Horizontal rule",
+    "undo": "Undo",
+    "redo": "Redo"
+  }
+}

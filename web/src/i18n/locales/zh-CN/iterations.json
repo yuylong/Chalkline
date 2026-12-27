@@ -1,0 +1,233 @@
+{
+  "workflowOption": "{{name}}（v{{version}}）",
+  "lanes": {
+    "draft": "草稿",
+    "cancelled": "已取消",
+    "done": "已完成"
+  },
+  "tasks": {
+    "empty": "迭代下暂无任务",
+    "laneEmpty": "暂无任务",
+    "draft": "草稿",
+    "unassigned": "未指派",
+    "unsynced": "任务实例尚未同步，请稍后刷新"
+  },
+  "current": {
+    "emptyTitle": "还没有设置当前迭代",
+    "emptyHint": "打开任意迭代详情，点右上角「设为当前迭代」，之后登录就会直接看到它。",
+    "goProducts": "去产品列表挑迭代",
+    "orOpenProduct": "或直接打开某个产品的迭代列表："
+  },
+  "currentNode": {
+    "started": "阶段「{{name}}」已开始",
+    "notFoundTitle": "节点不存在或不可见",
+    "notFoundSubTitle": "该节点不在迭代生命周期实例中。",
+    "backToIteration": "返回迭代页",
+    "iterationInfo": "所属迭代：{{number}} {{name}}",
+    "enteredAt": "进入 {{time}}",
+    "completedAt": "完成 {{time}}"
+  },
+  "charts": {
+    "burndown": "燃尽图",
+    "noBurndownData": "暂无可绘制的迭代数据",
+    "actual": "实际",
+    "ideal": "理想",
+    "planned": "规划",
+    "statusDistribution": "任务状态分布",
+    "memberLoad": "成员负载",
+    "noOpenTasks": "暂无未终结任务",
+    "openTasks": "未终结任务"
+  },
+  "detail": {
+    "backToProduct": "返回产品",
+    "actions": {
+      "editBasic": "编辑基本信息",
+      "currentTag": "当前迭代",
+      "clearCurrent": "取消当前迭代",
+      "setCurrent": "设为当前迭代"
+    },
+    "nextAction": "下一步：{{label}}",
+    "noGoal": "（未填写目标）",
+    "period": "周期：{{start}} ~ {{end}}",
+    "openTasks": "未终结任务：{{count}}",
+    "workflowTemplate": "生命周期模板：{{name}}",
+    "product": "所属产品：",
+    "productWithKey": "{{name}}（{{key}}）",
+    "lifecycleProgress": "生命周期进度",
+    "stageEntered": "进入 {{time}}",
+    "stageCompleted": "完成 {{time}}",
+    "stages": {
+      "listTitle": "阶段列表",
+      "cardTitle": "阶段泳道",
+      "empty": "未加载到生命周期节点。"
+    },
+    "currentNode": {
+      "title": "当前节点摘要",
+      "terminal": "生命周期已达终态（{{status}}），不可回退。",
+      "terminalDone": "已收尾",
+      "terminalCancelled": "已取消",
+      "none": "当前无可推进阶段。"
+    },
+    "tasks": {
+      "listTitle": "任务列表",
+      "boardTitle": "任务看板",
+      "terminalHint": "生命周期已达终态，不可建任务",
+      "createTask": "新建任务"
+    },
+    "charts": {
+      "title": "进度图表"
+    },
+    "members": {
+      "title": "迭代成员（{{count}}）"
+    },
+    "messages": {
+      "currentSet": "已设为当前迭代，登录后首页直接进入",
+      "currentCleared": "已取消当前迭代",
+      "basicUpdated": "迭代基本信息已更新",
+      "draftTaskCreated": "草稿任务已创建（转正后才取号并进入流程）",
+      "taskCreated": "任务已创建"
+    },
+    "editModal": {
+      "title": "编辑迭代基本信息",
+      "nameLabel": "迭代名称",
+      "nameRequired": "请输入名称",
+      "goalLabel": "简介 / 目标",
+      "rangeLabel": "起止日期",
+      "rangeRequired": "请选择起止日期",
+      "hint": "编号与生命周期模板创建后不可修改。"
+    },
+    "taskForm": {
+      "titleLabel": "标题",
+      "titleRequired": "请输入标题",
+      "titleExtra": "正式任务仅可在当前阶段允许的类型中创建；缺陷只能作为一级任务",
+      "draftLabel": "创建为草稿",
+      "draftExtra": "草稿不占任务编号，不进入流程，转正后才开始执行",
+      "formal": "正式",
+      "descriptionLabel": "描述（可选）",
+      "descriptionFieldTitle": "任务描述",
+      "descriptionContext": "新建任务 · 迭代 {{iteration}}",
+      "descriptionPlaceholder": "暂无描述",
+      "kindLabel": "类型",
+      "priorityLabel": "优先级",
+      "assigneeLabel": "负责人（可选）",
+      "assigneePlaceholder": "待认领",
+      "rangeLabel": "计划开始与结束日期（可选）",
+      "modulesLabel": "关联模块（可选）",
+      "modulesPlaceholder": "不关联模块",
+      "workflowLabel": "任务流模板（不选则用产品默认）",
+      "workflowPlaceholder": "产品默认"
+    }
+  },
+  "providers": {
+    "category": {
+      "artifact": "成果物",
+      "process": "流程记录",
+      "code": "代码库"
+    },
+    "hint": {
+      "required": "（必选）",
+      "optional": "（可选）"
+    },
+    "options": {
+      "artifactInline": "inline（直接存 Chalkline）",
+      "artifactOutline": "outline（知识库）",
+      "artifactGit": "git（代码库）",
+      "artifactSvn": "svn（代码库）",
+      "redmine": "redmine",
+      "git": "git",
+      "svn": "svn"
+    },
+    "auth": {
+      "tokenOption": "API Key / Token",
+      "basicOption": "用户名 + 密码",
+      "typeLabel": "认证方式",
+      "typeExtra": "留空 = 不写入本迭代公共 Key（成员用各自「我的凭据」）；填写后作为本迭代的公共 Key",
+      "typePlaceholder": "沿用服务端环境变量",
+      "usernameLabel": "用户名",
+      "usernameRequired": "请填写用户名",
+      "passwordLabel": "密码",
+      "tokenLabel": "API Key / Token",
+      "secretRequired": "请填写密码",
+      "secretExtra": "本迭代的公共 Key：加密保存、永不回显；留空表示保持已保存的凭据",
+      "typeRequired": "请选择认证方式"
+    },
+    "errors": {
+      "mustBeHttp": "必须是 http/https 地址",
+      "noCredentials": "不得内嵌凭据（请在「认证方式」中单独配置）",
+      "invalidUrl": "不是合法 URL"
+    },
+    "fields": {
+      "artifactHeading": "成果物 provider（必选）",
+      "artifactProviderLabel": "记录位置",
+      "artifactProviderRequired": "请选择成果物 provider",
+      "baseUrlLabel": "连接地址 baseURL",
+      "baseUrlRequired": "请填写连接地址",
+      "artifactBaseUrlExtra": "从全局服务器列表选择，或手填任意地址；认证信息在下方单独配置",
+      "artifactTargetOutline": "集合 collectionId",
+      "artifactTargetRepo": "代码库路径",
+      "artifactTargetRequired": "请填写目标",
+      "artifactTargetOutlineExtra": "Outline 集合标识",
+      "artifactTargetRepoExtra": "如 group/repo",
+      "dirTemplateLabel": "成果物目录结构模板",
+      "dirTemplateExtra": "默认 chalkline/{iteration}/{node}；支持 {iteration} {node} {kind}",
+      "processHeading": "流程记录 provider（可选）",
+      "processProviderLabel": "流程记录",
+      "processProviderPlaceholder": "不记录",
+      "redmineUrlLabel": "Redmine 地址",
+      "redmineUrlRequired": "请填写 Redmine 地址",
+      "endpointExtra": "从全局服务器列表选择，或手填任意地址",
+      "redmineProjectLabel": "project 标识",
+      "redmineProjectRequired": "请填写 project 标识",
+      "redmineProjectPlaceholder": "如 chalkline",
+      "codeHeading": "代码库 provider（可选，可多个）",
+      "codeCardTitle": "代码库 {{index}}",
+      "codeTypeLabel": "类型",
+      "codeTargetLabel": "仓库路径",
+      "codeTargetRequired": "请填写仓库路径",
+      "codeTargetPlaceholder": "如 team/chalkline",
+      "branchLabel": "分支（git）",
+      "addCode": "+ 添加代码库"
+    },
+    "binding": {
+      "inline": "平台内置（inline）",
+      "personalKey": "以我的 Key 提交",
+      "fallbackIterationKey": "未配个人 Key · 回退迭代 Key",
+      "fallbackPublicKey": "未配个人 Key · 回退公共 Key",
+      "noKey": "未配置 Key",
+      "branch": "分支 {{branch}}",
+      "open": "打开"
+    },
+    "summary": {
+      "missingKeyTitle": "你尚未配置部分 provider 的个人 Key",
+      "missingKeyDesc": "缺少：{{providers}}。提交成果物 / 流程记录时会回退公共凭据出站，外部系统里看不到是你提交的。",
+      "configureKey": "配置个人 Key",
+      "notConfigured": "未配置"
+    },
+    "messages": {
+      "credentialUpdated": "凭据已更新",
+      "bindingSaved": "Provider 绑定已保存"
+    },
+    "card": {
+      "title": "迭代 Provider（成果物 / 流程记录 / 代码库）",
+      "credentialButtonTitle": "配置本迭代的公共 Key（供未提供个人 Key 的成员回退使用）",
+      "updateCredential": "更新公共凭据",
+      "configure": "配置",
+      "readOnly": "只读"
+    },
+    "modal": {
+      "title": "配置迭代 Provider",
+      "intro": "绑定仅在迭代初始化阶段可改；一旦提交成果物即冻结，连接信息随迭代固化。"
+    },
+    "credentialModal": {
+      "title": "更新迭代公共凭据",
+      "alertTitle": "这里是本迭代的公共 Key",
+      "alertDesc": "供本迭代内未配置个人 Key 的成员回退使用。每位成员若想以本人身份提交，请到「我的凭据」页配置自己的 Key（优先级高于这里）。",
+      "myCredentials": "我的凭据",
+      "intro": "凭据加密保存、永不回显；绑定冻结后仍可更换。密码留空表示保持原值。",
+      "targetLabel": "目标 provider",
+      "targetOption": "{{category}} · {{provider}}（{{address}}）",
+      "secretLabel": "Key / 密码",
+      "secretExtra": "留空表示保持已保存的凭据"
+    }
+  }
+}

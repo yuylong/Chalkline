@@ -5,6 +5,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { App, Button, Input, Result, Space, Tag, Typography } from 'antd'
 import { useEffect, useState, type CSSProperties } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import { apiGet, apiPost, apiPut } from '../../shared/api'
 import { emitEditorEvent } from '../../shared/editorChannel'
@@ -40,6 +41,7 @@ export default function ArtifactDraftEditorPage() {
   const { scope: rawScope, workItemId = '', nodeId = '', kind = '' } = useParams()
   const { message } = App.useApp()
   const queryClient = useQueryClient()
+  const { t } = useTranslation('editor')
   const validScope = rawScope === 'task' || rawScope === 'iteration'
   const scope: DocumentScope = rawScope === 'task' ? 'task' : 'iteration'
   const valid = validScope && workItemId !== '' && nodeId !== '' && kind !== ''
@@ -131,7 +133,11 @@ export default function ArtifactDraftEditorPage() {
   if (!validScope) {
     return (
       <div style={fullPageCenter}>
-        <Result status="404" title="文档不存在或不可见" extra={<a href="/">返回控制台</a>} />
+        <Result
+          status="404"
+          title={t('documentNotFound')}
+          extra={<a href="/">{t('backToConsole')}</a>}
+        />
       </div>
     )
   }
@@ -159,7 +165,7 @@ export default function ArtifactDraftEditorPage() {
   if (draftsQuery.isPending || wfQuery.isPending || itemQuery.isPending || !initialized) {
     return (
       <div style={fullPageCenter}>
-        <PageLoading tip="加载草稿…" />
+        <PageLoading tip={t('draft.loading')} />
       </div>
     )
   }
@@ -175,9 +181,9 @@ export default function ArtifactDraftEditorPage() {
   const cancelled = wfQuery.data?.terminal === 'cancelled'
   const noPermission = item ? !item.permissions.canEditWorkItem : false
   const readonlyReason = cancelled
-    ? '工作流已中止，不可保存材料草稿'
+    ? t('draft.readonly.cancelled')
     : noPermission
-      ? '你对该工作项只有查看权限，无法保存草稿'
+      ? t('draft.readonly.noPermission')
       : undefined
   const backPath =
     scope === 'task'
@@ -193,7 +199,7 @@ export default function ArtifactDraftEditorPage() {
     const nextTitle = title.trim()
     const nextSummary = summary.trim()
     if (content.trim() === '' && nextTitle === '' && nextSummary === '') {
-      message.warning('先填写正文、标题或摘要再保存')
+      message.warning(t('draft.emptyWarning'))
       return
     }
     setSaving(true)
@@ -219,7 +225,7 @@ export default function ArtifactDraftEditorPage() {
         kind,
         draft: res,
       })
-      message.success('草稿已保存，仅你可见')
+      message.success(t('draft.saved'))
       void queryClient.invalidateQueries({ queryKey: ['artifact-drafts', scope, workItemId] })
     } catch (err) {
       if (err instanceof Error) message.error(err.message)
@@ -231,7 +237,7 @@ export default function ArtifactDraftEditorPage() {
   const generateSummary = async () => {
     if (generating || readonlyReason) return
     if (content.trim() === '') {
-      message.warning('先填写材料内容，再生成摘要')
+      message.warning(t('ai.contentRequired'))
       return
     }
     setGenerating(true)
@@ -243,7 +249,7 @@ export default function ArtifactDraftEditorPage() {
         content,
       })
       setSummary(res.summary)
-      message.success('摘要已生成，可继续修改后再保存')
+      message.success(t('ai.summaryGenerated'))
     } catch (err) {
       if (err instanceof Error) message.error(err.message)
     } finally {
@@ -251,17 +257,22 @@ export default function ArtifactDraftEditorPage() {
     }
   }
 
+  const scopeLabel = scope === 'task' ? t('scope.task') : t('scope.iteration')
+  const context = itemLabel
+    ? t('context.nodeWithItem', { node: nodeName, scope: scopeLabel, item: itemLabel })
+    : t('context.nodeOnly', { node: nodeName })
+
   return (
     <EditorShell
-      title={`草稿 · ${labelOf(kind)}`}
+      title={t('draft.title', { kind: labelOf(kind) })}
       tags={
         <>
-          <Tag color="blue">草稿（仅你可见）</Tag>
+          <Tag color="blue">{t('draft.onlyYouTag')}</Tag>
           <Tag color="orange">{labelOf(kind)}</Tag>
-          {restored && <Tag color="warning">已恢复本地未保存内容</Tag>}
+          {restored && <Tag color="warning">{t('draft.restoredTag')}</Tag>}
         </>
       }
-      context={`节点 ${nodeName}${itemLabel ? ` · ${scope === 'task' ? '任务' : '迭代'} ${itemLabel}` : ''}`}
+      context={context}
       readonlyReason={readonlyReason}
       dirty={dirty}
       saving={saving}
@@ -276,19 +287,19 @@ export default function ArtifactDraftEditorPage() {
               type="secondary"
               style={{ fontSize: 12, display: 'block', marginBottom: 4 }}
             >
-              标题（可选）
+              {t('field.titleOptional')}
             </Typography.Text>
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               disabled={!!readonlyReason}
-              placeholder="文档标题"
+              placeholder={t('field.titlePlaceholder')}
             />
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                摘要（可选）
+                {t('field.summaryOptional')}
               </Typography.Text>
               {provider === 'inline' && (
                 <Button
@@ -298,7 +309,7 @@ export default function ArtifactDraftEditorPage() {
                   disabled={!!readonlyReason}
                   onClick={() => void generateSummary()}
                 >
-                  AI 生成
+                  {t('ai.generate')}
                 </Button>
               )}
             </div>
@@ -309,7 +320,7 @@ export default function ArtifactDraftEditorPage() {
               rows={2}
               maxLength={300}
               showCount
-              placeholder="列表预览用的短摘要"
+              placeholder={t('field.summaryPlaceholder')}
             />
           </div>
         </Space>
@@ -320,7 +331,7 @@ export default function ArtifactDraftEditorPage() {
         onChange={setContent}
         readOnly={!!readonlyReason}
         sourceMode={sourceMode}
-        placeholder="开始编写文档…"
+        placeholder={t('draft.contentPlaceholder')}
       />
     </EditorShell>
   )
