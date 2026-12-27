@@ -26,14 +26,16 @@ import { ITERATIONS_MORE_PREFIX, PRODUCTS_MORE_KEY, useProductNavItems } from '.
 import { ErrorBoundary } from './ErrorBoundary'
 
 const REVIEW_POLL_MS = 10_000
-// 用户文档入口：GitHub Wiki（Home 页），见 docs/modules/console.md「导航结构」。
-const WIKI_URL = 'https://github.com/yuylong/Chalkline/wiki'
+// 用户文档入口：GitHub Wiki 对应语言主页（English → Home，简体中文 → Home-zh），
+// 见 docs/modules/console.md「导航结构」。
+const WIKI_HOME_EN_URL = 'https://github.com/yuylong/Chalkline/wiki'
+const WIKI_HOME_ZH_URL = 'https://github.com/yuylong/Chalkline/wiki/Home-zh'
 
 export default function Layout() {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
-  const { t } = useTranslation('nav')
+  const { t, i18n } = useTranslation('nav')
   const isMobile = useIsMobile()
   const [navOpen, setNavOpen] = useState(false)
 
@@ -284,8 +286,9 @@ export default function Layout() {
     setNavOpen(false)
   }, [location.pathname])
 
+  const wikiUrl = i18n.language.startsWith('zh') ? WIKI_HOME_ZH_URL : WIKI_HOME_EN_URL
   const wikiLink = (
-    <Typography.Link href={WIKI_URL} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>
+    <Typography.Link href={wikiUrl} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>
       {t('docsLink')}
     </Typography.Link>
   )
