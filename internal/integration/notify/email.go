@@ -41,6 +41,8 @@ type EmailData struct {
 	// ReviewComment 是驳回意见原文：node.rejected 为评审意见，task.cancel_rejected 为驳回理由。
 	ReviewComment string
 	Artifacts     []EmailArtifactSummary
+	// AddedArtifacts 是本次事件新增 / 补挂 / 拷贝的材料（artifact.added 事实表展示用）。
+	AddedArtifacts []EmailArtifactSummary
 	// ConsoleURL 是控制台对外地址（CHALKLINE_CONSOLE_URL 或管理台保存值）；空 = 不生成链接。
 	ConsoleURL string
 }
@@ -282,6 +284,30 @@ type artifactSummaryView struct {
 	URL     string
 }
 
+// AddedArtifactRef 新增材料的表格展示串：单条时附文档全屏链接，多条以顿号连接；
+// 无新增材料信息时返回空（模板省略该行）。
+func (d EmailData) AddedArtifactRef() emailRef {
+	if len(d.AddedArtifacts) == 0 {
+		return emailRef{}
+	}
+	titles := make([]string, 0, len(d.AddedArtifacts))
+	for _, a := range d.AddedArtifacts {
+		title := strings.TrimSpace(a.Title)
+		if title == "" {
+			title = strings.TrimSpace(a.Kind)
+		}
+		if title == "" {
+			title = "未命名材料"
+		}
+		titles = append(titles, title)
+	}
+	ref := emailRef{Text: strings.Join(titles, "、")}
+	if len(d.AddedArtifacts) == 1 {
+		ref.URL = d.DocumentURL(strings.TrimSpace(d.AddedArtifacts[0].ID))
+	}
+	return ref
+}
+
 // ArtifactSummaries 返回节点材料摘要视图（正文渲染用；空摘要项省略）。
 func (d EmailData) ArtifactSummaries() []artifactSummaryView {
 	out := make([]artifactSummaryView, 0, len(d.Artifacts))
@@ -332,6 +358,7 @@ func eventRows(eventType string, d EmailData) []factRow {
 	case "node.passed", "node.rejected":
 		add("评审人", d.ActorRef())
 	case "artifact.added":
+		add("材料", d.AddedArtifactRef())
 		add("操作人", d.ActorRef())
 	case "gate.overdue", "gate.escalated":
 		add("超期时长", emailRef{Text: d.OverdueRef()})

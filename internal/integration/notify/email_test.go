@@ -203,6 +203,58 @@ func TestRenderEventEmailPerEvent(t *testing.T) {
 	}
 }
 
+// TestRenderArtifactAddedTableListsTitle artifact.added 事实表列出新增材料标题：
+// 单条材料附文档全屏链接；多条材料以顿号连接（不强行链到其中一条）。
+func TestRenderArtifactAddedTableListsTitle(t *testing.T) {
+	d := sampleData()
+	d.ConsoleURL = "https://chalkline.example.com"
+	d.AddedArtifacts = []EmailArtifactSummary{
+		{ID: "art_9", Title: "接口设计文档", Kind: "技术设计"},
+	}
+	_, body, err := renderEventEmail(sampleEv("artifact.added"), "材料已添加", d, true)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	html := string(body)
+	for _, want := range []string{
+		"新增了材料",
+		">材料</td>",
+		`href="https://chalkline.example.com/documents/task/tsk_11/art_9"`,
+		">接口设计文档</a>",
+		">操作人</td>",
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("正文应含 %q: %q", want, html)
+		}
+	}
+
+	d.AddedArtifacts = []EmailArtifactSummary{
+		{ID: "art_9", Title: "接口设计文档"},
+		{ID: "art_10", Title: "验收用例"},
+	}
+	_, body, err = renderEventEmail(sampleEv("artifact.added"), "材料已添加", d, true)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	html = string(body)
+	if !strings.Contains(html, "接口设计文档、验收用例") {
+		t.Fatalf("多条材料标题应以顿号连接: %q", html)
+	}
+	if strings.Contains(html, "/documents/task/tsk_11/art_9") {
+		t.Fatalf("多条材料不应只链接到其中一条: %q", html)
+	}
+
+	// 标题缺失时回退展示名 / 未命名材料，表格行仍可读。
+	d.AddedArtifacts = []EmailArtifactSummary{{ID: "art_11", Kind: "技术设计"}, {ID: "art_12"}}
+	_, body, err = renderEventEmail(sampleEv("artifact.added"), "材料已添加", d, true)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	if html = string(body); !strings.Contains(html, "技术设计、未命名材料") {
+		t.Fatalf("缺标题材料应回退类型名 / 未命名材料: %q", html)
+	}
+}
+
 // TestRenderIterationCreated 迭代创建：通知产品全体成员，正文含产品与迭代引用。
 func TestRenderIterationCreated(t *testing.T) {
 	ev := store.OutboxRow{ID: 4, EventType: "iteration.created", SubjectType: "iteration",

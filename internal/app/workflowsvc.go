@@ -522,7 +522,6 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 
 		// 材料集合合并：单份类型替换、台账型追加；只有单份类型被实质替换才作废审批。
 		existing := li.Inputs[nodeID].Artifacts
-		addedArtifacts := artifactsAdded(existing, inRefs, cat)
 		if stNow, serr := li.Inst.State(nodeID); serr == nil && stNow.Status.CanSubmit() {
 			if err := ensureIncomingArtifactsModifiable(mc, actor, stNow.Status,
 				li.Inputs[nodeID].Decisions, existing, inRefs, cat); err != nil {
@@ -580,6 +579,7 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 				return err
 			}
 		}
+		addedArtifacts := make([]map[string]any, 0, len(persist))
 		for _, i := range persist {
 			ref := inRefs[i]
 			row := store.ArtifactRow{ID: s.newID("art"), InstanceID: li.Row.ID, Ref: summarizeRef(ref),
@@ -599,6 +599,9 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 			}
 			if err := store.DeleteArtifactDraft(ctx, q, li.Row.ID, nodeID, string(ref.Kind), actor.UserID); err != nil {
 				return err
+			}
+			if artifactAdded(existing, ref, cat) {
+				addedArtifacts = append(addedArtifacts, artifactAddedPayload(row.ID, ref))
 			}
 			toDistribute = append(toDistribute, artifactToDistribute{ID: row.ID, InstanceID: row.InstanceID,
 				Ref: ref, NodeName: nodeName, EntryNo: row.EntryNo})
@@ -628,9 +631,9 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 			}
 		}
 		// 提交携带新材料（新增或实质修改）时另发材料事件，邮件通知节点相关人员。
-		if addedArtifacts {
+		if len(addedArtifacts) > 0 {
 			if err := store.InsertOutbox(ctx, q, "artifact.added", string(wtype), workItemID,
-				map[string]any{"node": nodeID, "actor": actor.UserID}); err != nil {
+				map[string]any{"node": nodeID, "actor": actor.UserID, "artifacts": addedArtifacts}); err != nil {
 				return err
 			}
 		}
@@ -780,7 +783,8 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 		}
 		// 补挂 / 追加材料同样发材料事件（幂等重复提交已在上面提前返回，不会重复发）。
 		if err := store.InsertOutbox(ctx, q, "artifact.added", string(wtype), workItemID,
-			map[string]any{"node": nodeID, "actor": actor.UserID}); err != nil {
+			map[string]any{"node": nodeID, "actor": actor.UserID,
+				"artifacts": []map[string]any{artifactAddedPayload(row.ID, ref)}}); err != nil {
 			return err
 		}
 		// 重新加载以反映新材料。
@@ -1091,7 +1095,8 @@ func (s *Service) CopyArtifact(ctx context.Context, actor Actor, wtype workitem.
 		}
 		// 拷贝文档生成当前轮次的新材料，同样发材料事件。
 		if err := store.InsertOutbox(ctx, q, "artifact.added", string(wtype), workItemID,
-			map[string]any{"node": nodeID, "actor": actor.UserID}); err != nil {
+			map[string]any{"node": nodeID, "actor": actor.UserID,
+				"artifacts": []map[string]any{artifactAddedPayload(row.ID, ref)}}); err != nil {
 			return err
 		}
 		li, err = s.loadInstance(ctx, q, wtype, workItemID)
@@ -1232,31 +1237,23 @@ func artifactListContains(refs []workitem.ArtifactRef, ref workitem.ArtifactRef)
 	return false
 }
 
-// artifactsAdded 判断本次入参相对既有材料是否有新增或实质修改（台账型重复条目、
-// 单份型完全相同的重复提交都不算），用于决定是否发 artifact.added 事件。
-func artifactsAdded(existing, incoming []workitem.ArtifactRef, cat workitem.KindCatalog) bool {
-	for _, ref := range incoming {
-		if cat.Multi(ref.Kind) {
-			if !artifactListContains(existing, ref) {
-				return true
-			}
-			continue
-		}
-		found := false
-		for _, e := range existing {
-			if e.Kind == ref.Kind {
-				found = true
-				if artifactDiffers(e, ref) {
-					return true
-				}
-				break
-			}
-		}
-		if !found {
-			return true
+// artifactAdded 判断单条入参相对既有材料是否新增或实质修改（台账型重复条目、
+// 单份型完全相同的重复提交都不算）。
+func artifactAdded(existing []workitem.ArtifactRef, ref workitem.ArtifactRef, cat workitem.KindCatalog) bool {
+	if cat.Multi(ref.Kind) {
+		return !artifactListContains(existing, ref)
+	}
+	for _, e := range existing {
+		if e.Kind == ref.Kind {
+			return artifactDiffers(e, ref)
 		}
 	}
-	return false
+	return true
+}
+
+// artifactAddedPayload 构造 artifact.added 事件载荷中的材料条目（只带 id / 类型 / 标题，不带正文）。
+func artifactAddedPayload(id string, ref workitem.ArtifactRef) map[string]any {
+	return map[string]any{"id": id, "kind": string(ref.Kind), "title": strings.TrimSpace(ref.Title)}
 }
 
 // shouldArchiveReviewedRound 判断评审结论是否需要封存当前轮次（归档并清空当前单份

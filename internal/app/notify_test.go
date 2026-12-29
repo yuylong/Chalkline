@@ -87,3 +87,35 @@ func TestPayloadFloat(t *testing.T) {
 		}
 	}
 }
+
+// TestPayloadAddedArtifacts 解析 artifact.added 载荷里的新增材料条目（id / kind / title）。
+func TestPayloadAddedArtifacts(t *testing.T) {
+	payload := map[string]any{"artifacts": []any{
+		map[string]any{"id": "art_1", "kind": "spec", "title": "  需求规格  "},
+		map[string]any{"id": "art_2", "kind": "spec"},
+		"not-an-object",
+	}}
+	got := payloadAddedArtifacts(payload)
+	if len(got) != 2 {
+		t.Fatalf("应解析出 2 条材料，实际 %+v", got)
+	}
+	if got[0].ID != "art_1" || got[0].Kind != "spec" || got[0].Title != "需求规格" {
+		t.Fatalf("首条材料字段不符: %+v", got[0])
+	}
+	if got[1].ID != "art_2" || got[1].Title != "" {
+		t.Fatalf("缺标题条目应保留空标题交由上层回退: %+v", got[1])
+	}
+	// 直接构造的 []map 形态（单测/内存事件）同样可读。
+	inline := payloadAddedArtifacts(map[string]any{"artifacts": []map[string]any{
+		{"id": "art_3", "kind": "meeting_minutes", "title": "评审纪要"},
+	}})
+	if len(inline) != 1 || inline[0].Title != "评审纪要" {
+		t.Fatalf("应支持 []map 载荷形态: %+v", inline)
+	}
+	if got := payloadAddedArtifacts(map[string]any{"artifacts": "bad"}); got != nil {
+		t.Fatalf("非法载荷应返回 nil，实际 %+v", got)
+	}
+	if got := payloadAddedArtifacts(nil); got != nil {
+		t.Fatalf("空载荷应返回 nil，实际 %+v", got)
+	}
+}

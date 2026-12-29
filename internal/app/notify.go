@@ -174,6 +174,8 @@ type EmailData struct {
 	// ReviewComment 是驳回意见原文：node.rejected 为评审意见，task.cancel_rejected 为驳回理由。
 	ReviewComment string
 	Artifacts     []EmailArtifactSummary
+	// AddedArtifacts 是本次事件新增 / 补挂 / 拷贝的材料（artifact.added 展示用）。
+	AddedArtifacts []EmailArtifactSummary
 }
 
 // EmailArtifactSummary 是节点当前材料的摘要信息（邮件正文展示用）。
@@ -231,9 +233,24 @@ func (s *Service) NotifyEmailData(ctx context.Context, ev store.OutboxRow) (Emai
 	if ev.EventType == "node.started" {
 		actorID = payloadString(ev.Payload, "starter")
 	}
-	// artifact.added：载荷 actor 为提交 / 补挂 / 拷贝文档的操作者。
+	// artifact.added：载荷 actor 为提交 / 补挂 / 拷贝文档的操作者，artifacts 为本次新增材料。
 	if ev.EventType == "artifact.added" {
 		actorID = payloadString(ev.Payload, "actor")
+		d.AddedArtifacts = payloadAddedArtifacts(ev.Payload)
+		if len(d.AddedArtifacts) > 0 {
+			cat := workitem.BuiltinKindCatalog()
+			if loaded, err := s.kindCatalog(ctx, q); err == nil {
+				cat = loaded
+			}
+			for i := range d.AddedArtifacts {
+				if spec, ok := cat.Spec(workitem.ArtifactKind(d.AddedArtifacts[i].Kind)); ok && spec.Label != "" {
+					d.AddedArtifacts[i].Kind = spec.Label
+				}
+				if strings.TrimSpace(d.AddedArtifacts[i].Title) == "" {
+					d.AddedArtifacts[i].Title = d.AddedArtifacts[i].Kind
+				}
+			}
+		}
 	}
 	if actorID != "" {
 		d.ActorID = actorID
@@ -472,6 +489,41 @@ func (s *Service) notifyMemberIDs(ctx context.Context, q store.Querier,
 		return ids, nil
 	}
 	return nil, nil
+}
+
+// payloadAddedArtifacts 读取 artifact.added 载荷里的新增材料条目（id / 类型 / 标题）。
+// 载荷由事件写入时生成，只带标识与标题，不携带正文。
+func payloadAddedArtifacts(payload map[string]any) []EmailArtifactSummary {
+	raw, ok := payload["artifacts"]
+	if !ok {
+		return nil
+	}
+	var items []map[string]any
+	switch list := raw.(type) {
+	case []any:
+		items = make([]map[string]any, 0, len(list))
+		for _, item := range list {
+			if m, ok := item.(map[string]any); ok {
+				items = append(items, m)
+			}
+		}
+	case []map[string]any:
+		items = list
+	default:
+		return nil
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]EmailArtifactSummary, 0, len(items))
+	for _, m := range items {
+		out = append(out, EmailArtifactSummary{
+			ID:    payloadString(m, "id"),
+			Kind:  payloadString(m, "kind"),
+			Title: strings.TrimSpace(payloadString(m, "title")),
+		})
+	}
+	return out
 }
 
 // payloadString 读 outbox 载荷里的字符串字段（JSON 解出为 string）。

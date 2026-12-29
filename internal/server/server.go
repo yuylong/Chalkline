@@ -391,6 +391,12 @@ func resolveNotifyEmailData(getSvc func() app.API) func(context.Context, store.O
 				ID: a.ID, Title: a.Title, Kind: a.Kind, Summary: a.Summary,
 			})
 		}
+		addedArtifacts := make([]notify.EmailArtifactSummary, 0, len(d.AddedArtifacts))
+		for _, a := range d.AddedArtifacts {
+			addedArtifacts = append(addedArtifacts, notify.EmailArtifactSummary{
+				ID: a.ID, Title: a.Title, Kind: a.Kind, Summary: a.Summary,
+			})
+		}
 		return notify.EmailData{
 			ProductName: d.ProductName, ProductKey: d.ProductKey, ProductID: d.ProductID,
 			WorkItemTitle: d.WorkItemTitle, WorkItemNumber: d.WorkItemNumber,
@@ -399,8 +405,9 @@ func resolveNotifyEmailData(getSvc func() app.API) func(context.Context, store.O
 			NodeName:        d.NodeName, NodeID: d.NodeID,
 			ActorName: d.ActorName, ActorUsername: d.ActorUsername, ActorID: d.ActorID,
 			OverdueHours: d.OverdueHours, IterationStatus: d.IterationStatus,
-			ReviewComment: d.ReviewComment,
-			Artifacts:     artifacts,
+			ReviewComment:  d.ReviewComment,
+			Artifacts:      artifacts,
+			AddedArtifacts: addedArtifacts,
 		}, true
 	}
 }
