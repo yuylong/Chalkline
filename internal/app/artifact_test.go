@@ -287,6 +287,37 @@ func TestMergeNodeArtifactsMixedSingleAndMulti(t *testing.T) {
 	}
 }
 
+// TestArtifactsAdded 覆盖材料事件判定：新增或实质修改才发 artifact.added，
+// 重复提交 / 重复台账条目不重复发。
+func TestArtifactsAdded(t *testing.T) {
+	cat := workitem.BuiltinKindCatalog()
+	specV1 := workitem.ArtifactRef{Kind: workitem.KindSpec, Provider: workitem.ProviderInline, Content: "v1"}
+	specV2 := workitem.ArtifactRef{Kind: workitem.KindSpec, Provider: workitem.ProviderInline, Content: "v2"}
+	minutes := workitem.ArtifactRef{
+		Kind: workitem.KindMeetingMinutes, Provider: workitem.ProviderInline, Content: "纪要",
+	}
+	cases := []struct {
+		name      string
+		existing  []workitem.ArtifactRef
+		incoming  []workitem.ArtifactRef
+		wantAdded bool
+	}{
+		{"首次提交单份材料", nil, []workitem.ArtifactRef{specV1}, true},
+		{"单份材料未变更的重复提交", []workitem.ArtifactRef{specV1}, []workitem.ArtifactRef{specV1}, false},
+		{"单份材料内容变更", []workitem.ArtifactRef{specV1}, []workitem.ArtifactRef{specV2}, true},
+		{"台账型追加新条目", []workitem.ArtifactRef{minutes}, []workitem.ArtifactRef{
+			{Kind: workitem.KindMeetingMinutes, Provider: workitem.ProviderInline, Content: "新纪要"},
+		}, true},
+		{"台账型重复条目", []workitem.ArtifactRef{minutes}, []workitem.ArtifactRef{minutes}, false},
+		{"空入参", []workitem.ArtifactRef{specV1}, nil, false},
+	}
+	for _, c := range cases {
+		if got := artifactsAdded(c.existing, c.incoming, cat); got != c.wantAdded {
+			t.Errorf("%s: artifactsAdded = %v，期望 %v", c.name, got, c.wantAdded)
+		}
+	}
+}
+
 func TestArtifactViewKeepsIDAndEntryNo(t *testing.T) {
 	v := artifactViewOf(store.ArtifactRow{
 		ID: "art_9", EntryNo: 3,

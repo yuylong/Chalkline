@@ -4,6 +4,7 @@ package api
 // 只做协议转换：白名单校验与默认值都在 app 层。
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"github.com/yuylong/Chalkline/internal/app"
@@ -24,13 +25,14 @@ func (h *handlers) getPreferences(w http.ResponseWriter, r *http.Request) {
 }
 
 type updatePreferencesReq struct {
-	Locale             *string   `json:"locale"`
-	IterationNodeView  *string   `json:"iterationNodeView"`
-	IterationTaskView  *string   `json:"iterationTaskView"`
-	TaskNodeView       *string   `json:"taskNodeView"`
-	TaskSubtaskView    *string   `json:"taskSubtaskView"`
-	RecentProductIDs   *[]string `json:"recentProductIds"`
-	RecentIterationIDs *[]string `json:"recentIterationIds"`
+	Locale             *string         `json:"locale"`
+	IterationNodeView  *string         `json:"iterationNodeView"`
+	IterationTaskView  *string         `json:"iterationTaskView"`
+	TaskNodeView       *string         `json:"taskNodeView"`
+	TaskSubtaskView    *string         `json:"taskSubtaskView"`
+	RecentProductIDs   *[]string       `json:"recentProductIds"`
+	RecentIterationIDs *[]string       `json:"recentIterationIds"`
+	EmailEventTypes    json.RawMessage `json:"emailEventTypes"`
 }
 
 func (h *handlers) patchPreferences(w http.ResponseWriter, r *http.Request) {
@@ -44,7 +46,7 @@ func (h *handlers) patchPreferences(w http.ResponseWriter, r *http.Request) {
 		writeAppError(w, err)
 		return
 	}
-	view, err := h.svc().UpdateUserPreferences(r.Context(), actor, app.UserPreferencesInput{
+	in := app.UserPreferencesInput{
 		Locale:             req.Locale,
 		IterationNodeView:  req.IterationNodeView,
 		IterationTaskView:  req.IterationTaskView,
@@ -52,7 +54,19 @@ func (h *handlers) patchPreferences(w http.ResponseWriter, r *http.Request) {
 		TaskSubtaskView:    req.TaskSubtaskView,
 		RecentProductIDs:   req.RecentProductIDs,
 		RecentIterationIDs: req.RecentIterationIDs,
-	})
+	}
+	if req.EmailEventTypes != nil {
+		// 显式 null = 恢复默认（接收全部）；数组 = 显式白名单（空数组 = 不接收任何事件邮件）。
+		var types []string
+		if string(req.EmailEventTypes) != "null" {
+			if err := json.Unmarshal(req.EmailEventTypes, &types); err != nil {
+				writeAppError(w, app.Invalid("emailEventTypes 须为字符串数组或 null"))
+				return
+			}
+		}
+		in.EmailEventTypes = &types
+	}
+	view, err := h.svc().UpdateUserPreferences(r.Context(), actor, in)
 	if err != nil {
 		writeAppError(w, err)
 		return

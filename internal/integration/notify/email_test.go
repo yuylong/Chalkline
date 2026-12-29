@@ -180,6 +180,8 @@ func TestRenderEventEmailPerEvent(t *testing.T) {
 			[]string{"已升级", "约 26.5 小时"}, nil},
 		{"task.assigned", "任务已指派",
 			[]string{"已指派", "张三（zhangsan）"}, []string{"usr_1"}},
+		{"artifact.added", "材料已添加",
+			[]string{"新增了材料", "操作人：张三（zhangsan）"}, []string{"usr_1"}},
 	}
 	for _, c := range cases {
 		d := sampleData()

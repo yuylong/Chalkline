@@ -41,7 +41,8 @@ type SMTP struct {
 	// Resolve 运行时解析生效配置（server 组装层注入 app 层合并结果）。
 	Resolve func(ctx context.Context) (SMTPRuntime, bool)
 	// Recipients 按事件解析收件人邮箱（server 组装层注入 app.NotifyRecipients）。
-	// nil 时退化为静态 To（环境变量直配部署）。
+	// 返回 nil 时退化为静态 To（环境变量直配部署 / 解析不出相关用户）；
+	// 返回非 nil 空列表（相关用户全部关闭该类型邮件）时不回退 To，直接跳过发送。
 	Recipients func(ctx context.Context, ev store.OutboxRow) ([]string, error)
 	// Data 按事件解析邮件动态信息（server 组装层注入 app.NotifyEmailData）：
 	// 产品名、工作项标题、节点名、操作者显示名等，发送前填入 HTML 模板。
@@ -84,6 +85,7 @@ var notifyEvents = map[string]string{
 	"task.cancelled":        "任务已中止",
 	"task.cancel_rejected":  "任务中止被驳回",
 	"iteration.closed":      "迭代已收尾",
+	"artifact.added":        "材料已添加",
 }
 
 func (m *SMTP) Name() string { return "smtp" }
@@ -295,14 +297,16 @@ func (m *SMTP) emailData(ctx context.Context, ev store.OutboxRow) (EmailData, bo
 }
 
 // recipients 解析本封邮件的收件人：注入 Recipients 时按事件解析相关成员邮箱；
-// 解析不出（或未注入）时回退静态兜底列表 To。
+// nil 结果（解析不出相关用户）或未注入时回退静态兜底列表 To。
+// 非 nil 空列表表示相关用户存在但全部主动关闭了该类型邮件，不回退兜底
+// （Send 中按无收件人静默跳过）。
 func (m *SMTP) recipients(ctx context.Context, ev store.OutboxRow) ([]string, error) {
 	if m.Recipients != nil {
 		list, err := m.Recipients(ctx, ev)
 		if err != nil {
 			return nil, fmt.Errorf("解析通知收件人失败: %w", err)
 		}
-		if len(list) > 0 {
+		if list != nil {
 			return list, nil
 		}
 	}

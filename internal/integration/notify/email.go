@@ -89,6 +89,7 @@ var eventAccents = map[string]string{
 	"task.cancelled":        emailAccentDanger,
 	"task.cancel_rejected":  emailAccentDanger,
 	"iteration.closed":      emailAccentSuccess,
+	"artifact.added":        emailAccentInfo,
 }
 
 func eventAccent(eventType string) string {
@@ -316,7 +317,7 @@ func eventRows(eventType string, d EmailData) []factRow {
 	add("工作项", d.WorkItemRef())
 	switch eventType {
 	case "node.started", "node.ready", "node.passed", "node.rejected",
-		"gate.pending", "gate.overdue", "gate.escalated":
+		"gate.pending", "gate.overdue", "gate.escalated", "artifact.added":
 		add("节点", d.NodeRef())
 	case "task.assigned":
 		add("负责人", d.ActorRef())
@@ -330,6 +331,8 @@ func eventRows(eventType string, d EmailData) []factRow {
 		add("开始人", d.ActorRef())
 	case "node.passed", "node.rejected":
 		add("评审人", d.ActorRef())
+	case "artifact.added":
+		add("操作人", d.ActorRef())
 	case "gate.overdue", "gate.escalated":
 		add("超期时长", emailRef{Text: d.OverdueRef()})
 	}
@@ -347,6 +350,11 @@ func (d EmailData) ctaFor(eventType string) emailCTA {
 		}
 	case "task.assigned":
 		label = "查看任务详情"
+	case "artifact.added":
+		label = "查看节点"
+		if u := d.NodeURL(); u != "" {
+			target = u
+		}
 	case "iteration.created":
 		label = "查看迭代详情"
 	case "iteration.closed":
@@ -585,6 +593,15 @@ const emailTemplateSrc = `
 {{template "frame_head" .}}
 <p>{{template "ref" .Data.WorkItemRef}} 的中止请求被驳回，请查看驳回理由；如仍需终止可修正后重新发起。</p>
 {{template "review_comment" .}}
+{{template "facts" .Rows}}
+{{template "overview" .}}
+{{template "cta" .CTA}}
+{{template "frame_foot" .}}
+{{end}}
+
+{{define "evt_artifact_added"}}
+{{template "frame_head" .}}
+<p>{{template "ref" .Data.WorkItemRef}} 的节点 {{template "ref" .Data.NodeRef}} 新增了材料{{if .Data.ActorRef.Text}}（操作人：{{template "ref" .Data.ActorRef}}）{{end}}。</p>
 {{template "facts" .Rows}}
 {{template "overview" .}}
 {{template "cta" .CTA}}

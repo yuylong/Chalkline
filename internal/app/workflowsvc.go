@@ -522,6 +522,7 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 
 		// 材料集合合并：单份类型替换、台账型追加；只有单份类型被实质替换才作废审批。
 		existing := li.Inputs[nodeID].Artifacts
+		addedArtifacts := artifactsAdded(existing, inRefs, cat)
 		if stNow, serr := li.Inst.State(nodeID); serr == nil && stNow.Status.CanSubmit() {
 			if err := ensureIncomingArtifactsModifiable(mc, actor, stNow.Status,
 				li.Inputs[nodeID].Decisions, existing, inRefs, cat); err != nil {
@@ -623,6 +624,13 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 		case workitem.StatusAwaitingReview:
 			if err := store.InsertOutbox(ctx, q, "gate.pending", string(wtype), workItemID,
 				map[string]any{"node": nodeID}); err != nil {
+				return err
+			}
+		}
+		// 提交携带新材料（新增或实质修改）时另发材料事件，邮件通知节点相关人员。
+		if addedArtifacts {
+			if err := store.InsertOutbox(ctx, q, "artifact.added", string(wtype), workItemID,
+				map[string]any{"node": nodeID, "actor": actor.UserID}); err != nil {
 				return err
 			}
 		}
@@ -768,6 +776,11 @@ func (s *Service) AttachArtifact(ctx context.Context, actor Actor, wtype workite
 		if err := audit(ctx, q, actor, "workflow.attach_artifact", string(wtype), workItemID,
 			map[string]any{"node": nodeID, "kind": in.Kind, "provider": in.Provider,
 				"replaced": replaced, "entryNo": entryNo}); err != nil {
+			return err
+		}
+		// 补挂 / 追加材料同样发材料事件（幂等重复提交已在上面提前返回，不会重复发）。
+		if err := store.InsertOutbox(ctx, q, "artifact.added", string(wtype), workItemID,
+			map[string]any{"node": nodeID, "actor": actor.UserID}); err != nil {
 			return err
 		}
 		// 重新加载以反映新材料。
@@ -1076,6 +1089,11 @@ func (s *Service) CopyArtifact(ctx context.Context, actor Actor, wtype workitem.
 				"kind": string(ref.Kind), "entryNo": entryNo}); err != nil {
 			return err
 		}
+		// 拷贝文档生成当前轮次的新材料，同样发材料事件。
+		if err := store.InsertOutbox(ctx, q, "artifact.added", string(wtype), workItemID,
+			map[string]any{"node": nodeID, "actor": actor.UserID}); err != nil {
+			return err
+		}
 		li, err = s.loadInstance(ctx, q, wtype, workItemID)
 		if err != nil {
 			return err
@@ -1208,6 +1226,33 @@ func mergeNodeArtifacts(existing, incoming []workitem.ArtifactRef, cat workitem.
 func artifactListContains(refs []workitem.ArtifactRef, ref workitem.ArtifactRef) bool {
 	for _, r := range refs {
 		if r.Kind == ref.Kind && !artifactDiffers(r, ref) {
+			return true
+		}
+	}
+	return false
+}
+
+// artifactsAdded 判断本次入参相对既有材料是否有新增或实质修改（台账型重复条目、
+// 单份型完全相同的重复提交都不算），用于决定是否发 artifact.added 事件。
+func artifactsAdded(existing, incoming []workitem.ArtifactRef, cat workitem.KindCatalog) bool {
+	for _, ref := range incoming {
+		if cat.Multi(ref.Kind) {
+			if !artifactListContains(existing, ref) {
+				return true
+			}
+			continue
+		}
+		found := false
+		for _, e := range existing {
+			if e.Kind == ref.Kind {
+				found = true
+				if artifactDiffers(e, ref) {
+					return true
+				}
+				break
+			}
+		}
+		if !found {
 			return true
 		}
 	}

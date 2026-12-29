@@ -56,9 +56,12 @@ var notifyAudiences = map[string]notifyAudience{
 	"task.cancelled":        {Responsible: true, Owners: true, Members: true},
 	"task.cancel_rejected":  {Responsible: true, Members: true},
 	"iteration.closed":      {Responsible: true, Owners: true, IterationAssignees: true, Members: true},
+	// 材料事件：节点新增 / 补挂 / 拷贝文档（提交节点携带材料、补挂材料）。
+	"artifact.added": {Responsible: true, Reviewers: true, Members: true},
 }
 
-// NotifyRecipients 按事件解析邮件收件人邮箱；空结果表示没有相关用户。
+// NotifyRecipients 按事件解析邮件收件人邮箱：nil 表示没有相关用户（SMTP 回退兜底收件人）；
+// 非 nil 空列表表示相关用户存在但全部关闭了该类型邮件（不回退兜底，跳过发送）。
 func (s *Service) NotifyRecipients(ctx context.Context, ev store.OutboxRow) ([]string, error) {
 	aud, ok := notifyAudiences[ev.EventType]
 	if !ok {
@@ -130,7 +133,23 @@ func (s *Service) NotifyRecipients(ctx context.Context, ev store.OutboxRow) ([]s
 		}
 		ids = append(ids, list...)
 	}
-	return store.EmailsOfUsers(ctx, q, ids)
+	emails, err := store.EmailsOfUsersForEvent(ctx, q, ids, ev.EventType)
+	if err != nil {
+		return nil, err
+	}
+	if len(emails) > 0 {
+		return emails, nil
+	}
+	muted, err := store.AnyUserMutedEvent(ctx, q, ids, ev.EventType)
+	if err != nil {
+		return nil, err
+	}
+	if muted {
+		// 相关用户存在但都主动关闭了该类型邮件：返回非 nil 空列表，
+		// SMTP 通道据此跳过发送且不回退兜底收件人（CHALKLINE_NOTIFY_EMAILS）。
+		return []string{}, nil
+	}
+	return nil, nil
 }
 
 // EmailData 是一封事件邮件的动态信息（app 层解析形态；notify 包有同名字段集，
@@ -211,6 +230,10 @@ func (s *Service) NotifyEmailData(ctx context.Context, ev store.OutboxRow) (Emai
 	// node.started：事件载荷是 starter（开始推进的人），同样作为操作者展示。
 	if ev.EventType == "node.started" {
 		actorID = payloadString(ev.Payload, "starter")
+	}
+	// artifact.added：载荷 actor 为提交 / 补挂 / 拷贝文档的操作者。
+	if ev.EventType == "artifact.added" {
+		actorID = payloadString(ev.Payload, "actor")
 	}
 	if actorID != "" {
 		d.ActorID = actorID

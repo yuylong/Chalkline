@@ -305,6 +305,8 @@ export interface UserPreferencesView {
   recentProductIds: string[]
   /** 最近查看的迭代 id，按最后查看时间倒序。 */
   recentIterationIds: string[]
+  /** 希望接收邮件的事件类型白名单；null = 接收全部（默认）。 */
+  emailEventTypes: string[] | null
 }
 
 /** 增量更新入参：未传字段保持原值。 */
@@ -316,6 +318,7 @@ export interface UserPreferencesPatch {
   taskSubtaskView?: DisplayMode
   recentProductIds?: string[]
   recentIterationIds?: string[]
+  emailEventTypes?: string[] | null
 }
 
 export interface TaskView {

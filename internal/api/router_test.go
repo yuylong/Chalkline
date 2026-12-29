@@ -545,6 +545,9 @@ func TestPreferencesEndpoints(t *testing.T) {
 				if in.RecentIterationIDs != nil {
 					prefs.RecentIterationIDs = *in.RecentIterationIDs
 				}
+				if in.EmailEventTypes != nil {
+					prefs.EmailEventTypes = *in.EmailEventTypes
+				}
 				return prefs, nil
 			},
 		}
@@ -597,6 +600,36 @@ func TestPreferencesEndpoints(t *testing.T) {
 	}
 	if lastInput.RecentIterationIDs == nil || (*lastInput.RecentIterationIDs)[0] != "itr_1" {
 		t.Fatalf("recentIterationIds 应透传")
+	}
+
+	// 邮件通知类型：数组 = 显式白名单；null = 恢复默认（接收全部）；未传字段保持 nil。
+	rec = call(http.MethodPatch, "/api/v1/preferences", `{"emailEventTypes":["node.started","artifact.added"]}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"emailEventTypes":["node.started","artifact.added"]`) {
+		t.Fatalf("PATCH 应返回邮件通知白名单，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if lastInput.EmailEventTypes == nil || len(*lastInput.EmailEventTypes) != 2 {
+		t.Fatalf("emailEventTypes 应透传")
+	}
+
+	rec = call(http.MethodPatch, "/api/v1/preferences", `{"emailEventTypes":null}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"emailEventTypes":null`) {
+		t.Fatalf("PATCH null 应恢复默认（接收全部），实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if lastInput.EmailEventTypes == nil || *lastInput.EmailEventTypes != nil {
+		t.Fatalf("emailEventTypes:null 应透传为指向 nil 切片的指针")
+	}
+
+	rec = call(http.MethodPatch, "/api/v1/preferences", `{"emailEventTypes":[]}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"emailEventTypes":[]`) {
+		t.Fatalf("PATCH 空数组应表示不接收任何事件邮件，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if lastInput.EmailEventTypes == nil || *lastInput.EmailEventTypes == nil || len(*lastInput.EmailEventTypes) != 0 {
+		t.Fatalf("emailEventTypes:[] 应透传为非 nil 空切片")
+	}
+
+	rec = call(http.MethodPatch, "/api/v1/preferences", `{"emailEventTypes":"node.started"}`)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"INVALID_PARAMETER"`) {
+		t.Fatalf("非数组 emailEventTypes 应 422，实际 %d %s", rec.Code, rec.Body.String())
 	}
 }
 

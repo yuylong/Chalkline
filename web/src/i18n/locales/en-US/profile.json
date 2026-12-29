@@ -24,6 +24,36 @@
   "languageExtra": "Saved to your personal preferences and applied across devices",
   "save": "Save",
   "updated": "Profile updated",
+  "notifications": {
+    "title": "Email notifications",
+    "intro": "Choose which email notification types you want to receive. Unchecked types will no longer be sent to you; all types are received by default.",
+    "categories": {
+      "node": "Node events",
+      "gate": "Gate events",
+      "artifact": "Artifact events",
+      "task": "Task events",
+      "iteration": "Iteration events"
+    },
+    "events": {
+      "node_started": "Node started",
+      "node_ready": "Node ready",
+      "node_passed": "Node passed",
+      "node_rejected": "Node rejected",
+      "gate_pending": "Gate pending review",
+      "gate_overdue": "Review overdue reminder",
+      "gate_escalated": "Review escalation",
+      "artifact_added": "Artifact added",
+      "task_assigned": "Task assigned",
+      "task_cancel_requested": "Task cancellation requested",
+      "task_cancelled": "Task cancelled",
+      "task_cancel_rejected": "Task cancellation rejected",
+      "iteration_created": "Iteration created",
+      "iteration_closed": "Iteration closed"
+    },
+    "enableAll": "Enable all",
+    "disableAll": "Disable all",
+    "reset": "Restore defaults"
+  },
   "password": {
     "title": "Change password",
     "ldapOnlyTitle": "This account uses LDAP authentication",

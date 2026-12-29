@@ -30,6 +30,7 @@ func TestNotifyAudiences(t *testing.T) {
 		{"task.cancelled", notifyAudience{Responsible: true, Owners: true, Members: true}},
 		{"task.cancel_rejected", notifyAudience{Responsible: true, Members: true}},
 		{"iteration.closed", notifyAudience{Responsible: true, Owners: true, IterationAssignees: true, Members: true}},
+		{"artifact.added", notifyAudience{Responsible: true, Reviewers: true, Members: true}},
 	}
 	if got := len(notifyAudiences); got != len(cases) {
 		t.Fatalf("邮件事件数应为 %d，实际 %d", len(cases), got)

@@ -24,6 +24,36 @@
   "languageExtra": "切换后保存到你的个人偏好，跨设备生效",
   "save": "保存",
   "updated": "个人属性已更新",
+  "notifications": {
+    "title": "邮件通知",
+    "intro": "选择你希望接收的邮件通知类型，取消勾选后将不再发送给你；默认接收全部。",
+    "categories": {
+      "node": "节点事件",
+      "gate": "门禁事件",
+      "artifact": "材料事件",
+      "task": "任务事件",
+      "iteration": "迭代事件"
+    },
+    "events": {
+      "node_started": "节点已开始",
+      "node_ready": "节点可开始",
+      "node_passed": "节点已通过",
+      "node_rejected": "节点被驳回",
+      "gate_pending": "门禁待审批",
+      "gate_overdue": "评审超期提醒",
+      "gate_escalated": "评审超时升级",
+      "artifact_added": "材料已添加",
+      "task_assigned": "任务已指派",
+      "task_cancel_requested": "任务中止待审批",
+      "task_cancelled": "任务已中止",
+      "task_cancel_rejected": "任务中止被驳回",
+      "iteration_created": "迭代已创建",
+      "iteration_closed": "迭代已收尾"
+    },
+    "enableAll": "全部开启",
+    "disableAll": "全部关闭",
+    "reset": "恢复默认"
+  },
   "password": {
     "title": "修改密码",
     "ldapOnlyTitle": "当前账号使用 LDAP 认证",

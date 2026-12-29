@@ -27,6 +27,28 @@ func TestValidLocale(t *testing.T) {
 	}
 }
 
+// TestNormalizeEmailEventTypes 验证邮件通知事件类型白名单：nil 表示接收全部，
+// 合法列表去重保序，未知事件类型须 422，显式空列表合法（不接收任何事件邮件）。
+func TestNormalizeEmailEventTypes(t *testing.T) {
+	if got, err := normalizeEmailEventTypes(nil); err != nil || got != nil {
+		t.Fatalf("nil 应表示接收全部（保持 nil）: %v %v", got, err)
+	}
+	got, err := normalizeEmailEventTypes([]string{" node.started ", "artifact.added", "node.started"})
+	if err != nil {
+		t.Fatalf("合法列表不应报错: %v", err)
+	}
+	if len(got) != 2 || got[0] != "node.started" || got[1] != "artifact.added" {
+		t.Fatalf("应去空白并去重保序，实际 %v", got)
+	}
+	empty, err := normalizeEmailEventTypes([]string{})
+	if err != nil || empty == nil || len(empty) != 0 {
+		t.Fatalf("显式空列表应合法并保持非 nil: %v %v", empty, err)
+	}
+	if _, err := normalizeEmailEventTypes([]string{"node.started", "unknown.event"}); err == nil {
+		t.Fatal("未知事件类型应被拒绝")
+	}
+}
+
 // TestNormalizeRecentIDs 验证最近查看 id：拒绝空项、去重保序、截断上限。
 func TestNormalizeRecentIDs(t *testing.T) {
 	got, err := normalizeRecentIDs([]string{"a", "b", "a", "c"})

@@ -333,7 +333,7 @@ AuditLog（全量留痕）
 
 ### OutboxEvent（投递）
 
-状态流转产生的领域事件写入 outbox，由投递器异步发送：静态通道（环境变量配置的 Webhook / SMTP）失败重试；**Webhook 订阅（M3）按各自 `event_types` 路由到订阅 URL，尽力而为**——单个订阅失败只记在订阅行，不阻断事件。`status` 为 `pending` / `sent` / `failed`，含重试次数与最后错误。投递失败不影响流程推进。控制台 SSE 实时推送同样尾随 outbox（只读投影，不改投递状态）。
+状态流转产生的领域事件写入 outbox，由投递器异步发送：静态通道（环境变量配置的 Webhook / SMTP）失败重试；**Webhook 订阅（M3）按各自 `event_types` 路由到订阅 URL，尽力而为**——单个订阅失败只记在订阅行，不阻断事件。`status` 为 `pending` / `sent` / `failed`，含重试次数与最后错误。投递失败不影响流程推进。控制台 SSE 实时推送同样尾随 outbox（只读投影，不改投递状态）。邮件收件人可按用户配置的邮件事件类型白名单（`user_preferences.email_event_types`，`NULL` = 全部）过滤；新增 / 补挂 / 拷贝文档写 `artifact.added` 事件。
 
 ### WebhookSubscription（事件订阅，M3）
 

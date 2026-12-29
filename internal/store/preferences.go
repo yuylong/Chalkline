@@ -9,7 +9,7 @@ import (
 )
 
 // UserPreferences 是个人界面偏好：控制台界面语言、迭代节点、迭代任务、任务节点与任务子任务的展示形式，
-// 以及最近查看的产品 / 迭代 id（按最后查看时间倒序）。
+// 最近查看的产品 / 迭代 id（按最后查看时间倒序），以及邮件通知事件类型白名单。
 type UserPreferences struct {
 	Locale             string
 	IterationNodeView  string
@@ -18,10 +18,14 @@ type UserPreferences struct {
 	TaskSubtaskView    string
 	RecentProductIDs   []string
 	RecentIterationIDs []string
+	// EmailEventTypes 是希望接收邮件的事件类型白名单：nil = 接收全部（默认），
+	// 非 nil（可为空）= 仅接收列表内类型。
+	EmailEventTypes []string
 }
 
 // DefaultUserPreferences 与未保存时的前端默认值保持一致：
-// 界面语言默认简体中文；阶段节点用放行的卡片；任务条目多，用纵向列表便于批量梳理。
+// 界面语言默认简体中文；阶段节点用放行的卡片；任务条目多，用纵向列表便于批量梳理；
+// 邮件通知默认接收全部（EmailEventTypes 为 nil）。
 var DefaultUserPreferences = UserPreferences{
 	Locale:             "zh-CN",
 	IterationNodeView:  "card",
@@ -37,10 +41,10 @@ func UserPreferencesOf(ctx context.Context, q Querier, userID string) (UserPrefe
 	prefs := DefaultUserPreferences
 	err := q.QueryRow(ctx,
 		`SELECT locale, iteration_node_view, iteration_task_view, task_node_view, task_subtask_view,
-		        recent_product_ids, recent_iteration_ids
+		        recent_product_ids, recent_iteration_ids, email_event_types
 		   FROM user_preferences WHERE user_id = $1`,
 		userID).Scan(&prefs.Locale, &prefs.IterationNodeView, &prefs.IterationTaskView, &prefs.TaskNodeView,
-		&prefs.TaskSubtaskView, &prefs.RecentProductIDs, &prefs.RecentIterationIDs)
+		&prefs.TaskSubtaskView, &prefs.RecentProductIDs, &prefs.RecentIterationIDs, &prefs.EmailEventTypes)
 	if errors.Is(err, ErrNotFound) {
 		return DefaultUserPreferences, nil
 	}
@@ -55,8 +59,8 @@ func UpsertUserPreferences(ctx context.Context, q Querier, userID string, prefs 
 	_, err := q.Exec(ctx,
 		`INSERT INTO user_preferences
 		     (user_id, locale, iteration_node_view, iteration_task_view, task_node_view, task_subtask_view,
-		      recent_product_ids, recent_iteration_ids)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		      recent_product_ids, recent_iteration_ids, email_event_types)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		 ON CONFLICT (user_id) DO UPDATE
 		   SET locale = EXCLUDED.locale,
 		       iteration_node_view = EXCLUDED.iteration_node_view,
@@ -65,9 +69,11 @@ func UpsertUserPreferences(ctx context.Context, q Querier, userID string, prefs 
 		       task_subtask_view = EXCLUDED.task_subtask_view,
 		       recent_product_ids = EXCLUDED.recent_product_ids,
 		       recent_iteration_ids = EXCLUDED.recent_iteration_ids,
+		       email_event_types = EXCLUDED.email_event_types,
 		       updated_at = now()`,
 		userID, prefs.Locale, prefs.IterationNodeView, prefs.IterationTaskView, prefs.TaskNodeView,
-		prefs.TaskSubtaskView, nonNilIDs(prefs.RecentProductIDs), nonNilIDs(prefs.RecentIterationIDs))
+		prefs.TaskSubtaskView, nonNilIDs(prefs.RecentProductIDs), nonNilIDs(prefs.RecentIterationIDs),
+		prefs.EmailEventTypes)
 	return err
 }
 

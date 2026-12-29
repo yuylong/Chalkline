@@ -104,6 +104,43 @@ func EmailsOfUsers(ctx context.Context, q Querier, ids []string) ([]string, erro
 		scanString, ids, string(identity.UserActive))
 }
 
+// EmailsOfUsersForEvent 批量取启用成员且未关闭该事件类型邮件的邮箱
+// （跳过停用成员与空邮箱，顺序稳定）。email_event_types 为 NULL（未设置）
+// 表示接收全部事件；显式列表须包含 eventType。
+func EmailsOfUsersForEvent(ctx context.Context, q Querier, ids []string, eventType string) ([]string, error) {
+	ids = compactIDs(ids)
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return scanAll(ctx, q,
+		`SELECT u.email FROM users u
+		 LEFT JOIN user_preferences p ON p.user_id = u.id
+		 WHERE u.id = ANY($1) AND u.status = $2 AND u.email <> ''
+		   AND (p.email_event_types IS NULL OR $3 = ANY(p.email_event_types))
+		 ORDER BY u.id`,
+		scanString, ids, string(identity.UserActive), eventType)
+}
+
+// AnyUserMutedEvent 报告给定相关用户中是否有人明确关闭了该事件类型邮件
+// （只统计启用且配置了邮箱、原本会收到邮件的用户）。用于区分「没有相关用户」
+// 与「相关用户全部主动关闭」：后者不应回退兜底收件人。
+func AnyUserMutedEvent(ctx context.Context, q Querier, ids []string, eventType string) (bool, error) {
+	ids = compactIDs(ids)
+	if len(ids) == 0 {
+		return false, nil
+	}
+	var muted bool
+	err := q.QueryRow(ctx,
+		`SELECT EXISTS (
+		   SELECT 1 FROM user_preferences p
+		   JOIN users u ON u.id = p.user_id
+		   WHERE p.user_id = ANY($1) AND u.status = $2 AND u.email <> ''
+		     AND p.email_event_types IS NOT NULL
+		     AND NOT ($3 = ANY(p.email_event_types)))`,
+		ids, string(identity.UserActive), eventType).Scan(&muted)
+	return muted, err
+}
+
 // ListUserIDsWithRole 列持指定全局角色的启用成员 id（评审升级的兜底受众）。
 func ListUserIDsWithRole(ctx context.Context, q Querier, role identity.Role) ([]string, error) {
 	return scanAll(ctx, q,

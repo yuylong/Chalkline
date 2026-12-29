@@ -35,6 +35,9 @@ type UserPreferencesView struct {
 	TaskSubtaskView    string   `json:"taskSubtaskView"`
 	RecentProductIDs   []string `json:"recentProductIds"`
 	RecentIterationIDs []string `json:"recentIterationIds"`
+	// EmailEventTypes 是希望接收邮件的事件类型白名单：nil（JSON null）= 接收全部，
+	// 显式列表（可为空数组）= 仅接收列表内类型。
+	EmailEventTypes []string `json:"emailEventTypes"`
 }
 
 // UserPreferencesInput 是增量更新入参：nil 表示该字段保持不变。
@@ -46,6 +49,9 @@ type UserPreferencesInput struct {
 	TaskSubtaskView    *string
 	RecentProductIDs   *[]string
 	RecentIterationIDs *[]string
+	// EmailEventTypes：nil = 不修改；指向 nil 切片 = 恢复默认（接收全部）；
+	// 指向列表 = 显式白名单（空列表 = 不接收任何事件邮件）。
+	EmailEventTypes *[]string
 }
 
 func validDisplayMode(mode string) bool {
@@ -89,7 +95,7 @@ func (s *Service) GetUserPreferences(ctx context.Context, actor Actor) (UserPref
 func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in UserPreferencesInput) (UserPreferencesView, error) {
 	if in.Locale == nil && in.IterationNodeView == nil && in.IterationTaskView == nil &&
 		in.TaskNodeView == nil && in.TaskSubtaskView == nil &&
-		in.RecentProductIDs == nil && in.RecentIterationIDs == nil {
+		in.RecentProductIDs == nil && in.RecentIterationIDs == nil && in.EmailEventTypes == nil {
 		return s.GetUserPreferences(ctx, actor)
 	}
 	var out UserPreferencesView
@@ -127,6 +133,13 @@ func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in Use
 			}
 			prefs.RecentIterationIDs = ids
 		}
+		if in.EmailEventTypes != nil {
+			types, err := normalizeEmailEventTypes(*in.EmailEventTypes)
+			if err != nil {
+				return err
+			}
+			prefs.EmailEventTypes = types
+		}
 		if !validLocale(prefs.Locale) {
 			return Invalid("locale 界面语言 %q 非法（支持 zh-CN / en-US）", prefs.Locale)
 		}
@@ -154,6 +167,7 @@ func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in Use
 				"taskSubtaskView":    prefs.TaskSubtaskView,
 				"recentProductIds":   prefs.RecentProductIDs,
 				"recentIterationIds": prefs.RecentIterationIDs,
+				"emailEventTypes":    prefs.EmailEventTypes,
 			}); err != nil {
 			return err
 		}
@@ -172,7 +186,31 @@ func toUserPreferencesView(prefs store.UserPreferences) UserPreferencesView {
 		TaskSubtaskView:    prefs.TaskSubtaskView,
 		RecentProductIDs:   nonNilIDs(prefs.RecentProductIDs),
 		RecentIterationIDs: nonNilIDs(prefs.RecentIterationIDs),
+		EmailEventTypes:    prefs.EmailEventTypes, // nil 保留为 JSON null（接收全部）
 	}
+}
+
+// normalizeEmailEventTypes 校验并归一化邮件通知事件类型白名单：
+// nil 表示接收全部（恢复默认）；列表逐项校验（未知类型 422），去重保序。
+// 空列表（非 nil）合法，表示不接收任何事件邮件。
+func normalizeEmailEventTypes(types []string) ([]string, error) {
+	if types == nil {
+		return nil, nil
+	}
+	out := make([]string, 0, len(types))
+	seen := make(map[string]struct{}, len(types))
+	for _, t := range types {
+		t = strings.TrimSpace(t)
+		if _, ok := notifyAudiences[t]; !ok {
+			return nil, Invalid("emailEventTypes 包含未知事件类型 %q", t)
+		}
+		if _, dup := seen[t]; dup {
+			continue
+		}
+		seen[t] = struct{}{}
+		out = append(out, t)
+	}
+	return out, nil
 }
 
 // nonNilIDs 保证 JSON 输出为 [] 而非 null（前端按数组处理）。

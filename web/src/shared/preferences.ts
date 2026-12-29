@@ -8,7 +8,7 @@ import { useI18nLocale } from '../i18n/I18nProvider'
 import { apiGet, apiPatch } from './api'
 import type { DisplayMode, Locale, UserPreferencesPatch, UserPreferencesView } from './types'
 
-/** 默认值须与 store.DefaultUserPreferences 一致：简体中文、阶段卡片放行、任务纵向列表。 */
+/** 默认值须与 store.DefaultUserPreferences 一致：简体中文、阶段卡片放行、任务纵向列表、邮件接收全部。 */
 export const DEFAULT_PREFERENCES: UserPreferencesView = {
   locale: 'zh-CN',
   iterationNodeView: 'card',
@@ -17,7 +17,23 @@ export const DEFAULT_PREFERENCES: UserPreferencesView = {
   taskSubtaskView: 'list',
   recentProductIds: [],
   recentIterationIds: [],
+  emailEventTypes: null,
 }
+
+/** 邮件通知事件分组（与后端 app.notifyAudiences 的事件类型一致）。 */
+export const NOTIFY_EVENT_CATEGORIES: { key: string; events: string[] }[] = [
+  { key: 'node', events: ['node.started', 'node.ready', 'node.passed', 'node.rejected'] },
+  { key: 'gate', events: ['gate.pending', 'gate.overdue', 'gate.escalated'] },
+  { key: 'artifact', events: ['artifact.added'] },
+  {
+    key: 'task',
+    events: ['task.assigned', 'task.cancel_requested', 'task.cancelled', 'task.cancel_rejected'],
+  },
+  { key: 'iteration', events: ['iteration.created', 'iteration.closed'] },
+]
+
+/** 全部可配置的邮件事件类型。 */
+export const ALL_NOTIFY_EVENT_TYPES = NOTIFY_EVENT_CATEGORIES.flatMap((c) => c.events)
 
 /** 最近查看列表上限，与服务端 app.MaxRecentViews 一致。 */
 export const MAX_RECENT_VIEWS = 20

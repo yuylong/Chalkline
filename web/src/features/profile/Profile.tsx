@@ -1,12 +1,17 @@
 // 个人属性（右上角头像菜单）：维护本人显示名、邮箱与界面语言。
 // 用户名、角色、状态、认证来源只读展示——这些由 admin 在「用户管理」调整。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { App, Button, Card, Descriptions, Form, Input, Space, Tag, Typography } from 'antd'
+import { App, Button, Card, Checkbox, Descriptions, Form, Input, Space, Tag, Typography } from 'antd'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LanguageSwitcher } from '../../components/LanguageSwitcher'
 import { apiGet, apiPatch } from '../../shared/api'
-import { useLocalePreference } from '../../shared/preferences'
+import {
+  ALL_NOTIFY_EVENT_TYPES,
+  NOTIFY_EVENT_CATEGORIES,
+  useLocalePreference,
+  useUserPreferences,
+} from '../../shared/preferences'
 import { userLabel } from '../../shared/status'
 import type { UpdateProfileInput, UserView, WhoamiView } from '../../shared/types'
 import { ApiErrorBanner, PageLoading } from '../../shared/ui'
@@ -25,6 +30,7 @@ export default function Profile() {
   const { message } = App.useApp()
   const { t } = useTranslation('profile')
   const { locale, changeLocale } = useLocalePreference()
+  const { prefs, update: updatePrefs } = useUserPreferences()
   const [form] = Form.useForm<UpdateProfileInput>()
 
   const { data, isPending, isError, error } = useQuery({
@@ -54,9 +60,11 @@ export default function Profile() {
   if (isError) return <ApiErrorBanner error={error} />
 
   const authSource = user?.authSource ?? 'local'
+  const enabledEventTypes = prefs.emailEventTypes ?? ALL_NOTIFY_EVENT_TYPES
 
   return (
-    <Card title={t('title')} style={{ maxWidth: 640 }}>
+    <>
+      <Card title={t('title')} style={{ maxWidth: 640 }}>
       <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
         {t('intro', { name: user ? userLabel(user) : '…' })}
       </Typography.Paragraph>
@@ -117,6 +125,47 @@ export default function Profile() {
           {t('save')}
         </Button>
       </Form>
-    </Card>
+      </Card>
+      <Card title={t('notifications.title')} style={{ maxWidth: 640, marginTop: 24 }}>
+        <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
+          {t('notifications.intro')}
+        </Typography.Paragraph>
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          {NOTIFY_EVENT_CATEGORIES.map((cat) => (
+            <div key={cat.key}>
+              <Typography.Text strong>{t(`notifications.categories.${cat.key}`)}</Typography.Text>
+              <div style={{ marginTop: 6 }}>
+                <Checkbox.Group
+                  value={cat.events.filter((ev) => enabledEventTypes.includes(ev))}
+                  options={cat.events.map((ev) => ({
+                    label: t(`notifications.events.${ev.replace('.', '_')}`),
+                    value: ev,
+                  }))}
+                  onChange={(vals) => {
+                    const selected = vals as string[]
+                    const others = enabledEventTypes.filter((ev) => !cat.events.includes(ev))
+                    const next = new Set([...others, ...selected])
+                    updatePrefs({
+                      emailEventTypes: ALL_NOTIFY_EVENT_TYPES.filter((ev) => next.has(ev)),
+                    })
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+        </Space>
+        <Space style={{ marginTop: 16 }} wrap>
+          <Button onClick={() => updatePrefs({ emailEventTypes: [...ALL_NOTIFY_EVENT_TYPES] })}>
+            {t('notifications.enableAll')}
+          </Button>
+          <Button onClick={() => updatePrefs({ emailEventTypes: [] })}>
+            {t('notifications.disableAll')}
+          </Button>
+          <Button onClick={() => updatePrefs({ emailEventTypes: null })}>
+            {t('notifications.reset')}
+          </Button>
+        </Space>
+      </Card>
+    </>
   )
 }

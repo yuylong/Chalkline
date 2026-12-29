@@ -81,6 +81,19 @@ func TestSMTPRecipientsNoneSkips(t *testing.T) {
 	}
 }
 
+// TestSMTPRecipientsAllMutedSkips 相关用户存在但全部关闭该类型邮件（非 nil 空列表）：
+// 不回退兜底收件人，也不发信（不拨号）。
+func TestSMTPRecipientsAllMutedSkips(t *testing.T) {
+	m := &SMTP{Host: "0.0.0.0", Port: 1, From: "chalk@example.com",
+		To: []string{"ops@example.com"},
+		Recipients: func(context.Context, store.OutboxRow) ([]string, error) {
+			return []string{}, nil
+		}}
+	if err := m.Send(context.Background(), ev(45, 0)); err != nil {
+		t.Fatalf("相关用户全部关闭该类型时应静默跳过: %v", err)
+	}
+}
+
 // TestSMTPRecipientsErrorFails 解析失败按投递失败处理（交由投递器退避重试）。
 func TestSMTPRecipientsErrorFails(t *testing.T) {
 	m := &SMTP{Host: "127.0.0.1", Port: 1, From: "chalk@example.com",
