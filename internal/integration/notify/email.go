@@ -43,6 +43,9 @@ type EmailData struct {
 	Artifacts     []EmailArtifactSummary
 	// AddedArtifacts 是本次事件新增 / 补挂 / 拷贝的材料（artifact.added 事实表展示用）。
 	AddedArtifacts []EmailArtifactSummary
+	// Locale 是收件语境语言（取主要操作人的界面语言偏好；空或 zh-CN = 中文，en-US = 英文）。
+	// 英文品牌头只显示「Chalkline」，中文在右侧附小号「墨线」。
+	Locale string
 	// ConsoleURL 是控制台对外地址（CHALKLINE_CONSOLE_URL 或管理台保存值）；空 = 不生成链接。
 	ConsoleURL string
 }
@@ -150,6 +153,14 @@ func summaryPreview(raw string) string {
 	}
 	return strings.TrimSpace(string(cut)) + "..."
 }
+
+// isEnglishLocale 报告界面语言是否为英文（en 开头）；其余按中文处理。
+func isEnglishLocale(locale string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(locale)), "en")
+}
+
+// IsEnglish 报告邮件是否按英文语境渲染（品牌头不显示中文名「墨线」）。
+func (d EmailData) IsEnglish() bool { return isEnglishLocale(d.Locale) }
 
 // TypeLabel 工作项类型中文名（默认任务）。
 func (d EmailData) TypeLabel() string {
@@ -398,6 +409,8 @@ type emailView struct {
 	Title  string // 横幅标题（事件标签）
 	Accent string // 横幅配色
 	Time   string // 页脚展示的事件产生时间
+	// English 为真时品牌头只显示「Chalkline」，不附中文名「墨线」。
+	English bool
 
 	EventType   string // 通用模板展示的事件元数据
 	SubjectType string
@@ -448,7 +461,7 @@ const emailTemplateSrc = `
 <tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background-color:#ffffff;border:1px solid #e4e7ec;border-radius:8px;overflow:hidden;">
 <tr><td style="padding:14px 24px;background-color:#1f2d3d;">
-<span style="font-size:15px;font-weight:bold;color:#ffffff;">墨线 Chalkline</span>
+<span style="font-size:15px;font-weight:bold;color:#ffffff;">Chalkline</span>{{if not .English}}<span style="font-size:12px;font-weight:normal;color:#cbd5e1;margin-left:6px;">墨线</span>{{end}}
 </td></tr>
 <tr><td style="padding:20px 24px 0 24px;">
 <h1 style="margin:0;font-size:18px;line-height:26px;color:{{.Accent}};">{{.Title}}</h1>
@@ -697,6 +710,7 @@ func renderEventEmail(ev store.OutboxRow, label string, d EmailData, hasData boo
 		Title:       label,
 		Accent:      eventAccent(ev.EventType),
 		Time:        emailTime(ev.CreatedAt),
+		English:     d.IsEnglish(),
 		EventType:   ev.EventType,
 		SubjectType: ev.SubjectType,
 		SubjectID:   ev.SubjectID,
@@ -726,10 +740,11 @@ func renderEventEmail(ev store.OutboxRow, label string, d EmailData, hasData boo
 
 // renderTestEmail 渲染测试邮件正文（管理台「发送测试邮件」按钮）；
 // consoleURL 非空时给出「打开控制台」按钮，便于收件人验证链接可用。
-func renderTestEmail(consoleURL string) ([]byte, error) {
+func renderTestEmail(consoleURL, locale string) ([]byte, error) {
 	d := EmailData{ConsoleURL: consoleURL}
 	view := emailView{Title: "测试邮件", Accent: emailAccentInfo,
 		Time:    emailTime(time.Now()),
+		English: isEnglishLocale(locale),
 		HomeURL: d.link("/"),
 		CTA:     emailCTA{URL: d.link("/"), Label: "打开控制台", Color: emailAccentInfo}}
 	var out strings.Builder

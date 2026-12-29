@@ -363,6 +363,50 @@ func TestSummaryPreviewThreeLines(t *testing.T) {
 	}
 }
 
+// TestRenderBrandHeader 品牌头：中文为「Chalkline」+ 右侧小号「墨线」；
+// 英文（en-US）不显示中文名「墨线」。
+func TestRenderBrandHeader(t *testing.T) {
+	d := sampleData()
+	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	html := string(body)
+	if strings.Contains(html, "墨线 Chalkline") {
+		t.Fatalf("不应再出现旧品牌文案「墨线 Chalkline」: %q", html)
+	}
+	if !strings.Contains(html, `>Chalkline</span>`) {
+		t.Fatalf("品牌头应含主标题 Chalkline: %q", html)
+	}
+	if !strings.Contains(html,
+		`<span style="font-size:12px;font-weight:normal;color:#cbd5e1;margin-left:6px;">墨线</span>`) {
+		t.Fatalf("中文品牌头应在右侧显示小号墨线: %q", html)
+	}
+
+	d.Locale = "en-US"
+	_, body, err = renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	html = string(body)
+	if strings.Contains(html, ">墨线</span>") {
+		t.Fatalf("英文语境不应显示墨线: %q", html)
+	}
+	if !strings.Contains(html, `>Chalkline</span>`) {
+		t.Fatalf("英文品牌头应保留 Chalkline: %q", html)
+	}
+
+	// 测试邮件沿用同一品牌头：中文带墨线，英文不带。
+	zh, err := renderTestEmail("", "")
+	if err != nil || !strings.Contains(string(zh), ">墨线</span>") {
+		t.Fatalf("中文测试邮件应显示墨线: %v %q", err, string(zh))
+	}
+	en, err := renderTestEmail("", "en-US")
+	if err != nil || strings.Contains(string(en), ">墨线</span>") {
+		t.Fatalf("英文测试邮件不应显示墨线: %v %q", err, string(en))
+	}
+}
+
 // TestRenderEventEmailSummaries 正文附带操作对象摘要与节点材料摘要（三行预览）。
 func TestRenderEventEmailSummaries(t *testing.T) {
 	d := sampleData()

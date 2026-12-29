@@ -183,14 +183,14 @@ func Run(ctx context.Context) error {
 							Process:     dispatcher,
 							Async:       func(fn func()) { go fn() },
 							// 测试邮件走与投递器同一 SMTP 通道（依赖倒置：app 不 import integration）。
-							SMTPTestSend: func(ctx context.Context, rt app.SMTPRuntime, recipients []string) error {
+							SMTPTestSend: func(ctx context.Context, rt app.SMTPRuntime, recipients []string, locale string) error {
 								return smtpSender.SendTest(ctx, notify.SMTPRuntime{
 									Enabled: rt.Enabled, Host: rt.Host, Port: rt.Port,
 									Username: rt.Username, Password: rt.Password, From: rt.From,
 									TLSMode: rt.TLSMode, TLSSkipVerify: rt.TLSSkipVerify,
 									AuthMethod: rt.AuthMethod,
 									ConsoleURL: rt.ConsoleURL,
-								}, recipients)
+								}, recipients, locale)
 							},
 							// LDAP 认证通道（依赖倒置：app 只依赖接口，实现在 auth 包）。
 							LDAP: auth.NewLDAPClient(),
@@ -408,6 +408,7 @@ func resolveNotifyEmailData(getSvc func() app.API) func(context.Context, store.O
 			ReviewComment:  d.ReviewComment,
 			Artifacts:      artifacts,
 			AddedArtifacts: addedArtifacts,
+			Locale:         d.Locale,
 		}, true
 	}
 }

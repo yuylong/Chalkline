@@ -439,7 +439,11 @@ func (s *Service) TestSMTPConfig(ctx context.Context, actor Actor) error {
 	if s.SMTPTestSend == nil {
 		return Internal(errors.New("测试发送通道未装配"))
 	}
-	if err := s.SMTPTestSend(ctx, rt, recipients); err != nil {
+	locale := ""
+	if prefs, perr := store.UserPreferencesOf(ctx, s.DB.Q(), actor.UserID); perr == nil {
+		locale = prefs.Locale
+	}
+	if err := s.SMTPTestSend(ctx, rt, recipients, locale); err != nil {
 		return smtpSendFailed(err)
 	}
 	return audit(ctx, s.DB.Q(), actor, "integration.smtp.test", "smtp", store.SMTPConfigKey, map[string]any{

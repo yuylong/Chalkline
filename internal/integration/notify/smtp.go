@@ -315,12 +315,13 @@ func (m *SMTP) recipients(ctx context.Context, ev store.OutboxRow) ([]string, er
 
 // SendTest 发送测试邮件（管理台「发送测试邮件」按钮）：走与事件投递完全相同的
 // 拨号 / TLS / 认证路径，收件人由调用方给定（当前登录账号的邮箱），失败直接返回错误。
-func (m *SMTP) SendTest(ctx context.Context, cfg SMTPRuntime, to []string) error {
+// locale 为收件人界面语言偏好（英文品牌头不显示「墨线」）。
+func (m *SMTP) SendTest(ctx context.Context, cfg SMTPRuntime, to []string, locale string) error {
 	port := cfg.Port
 	if port == 0 {
 		port = 25
 	}
-	msg, err := m.buildTestMessage(cfg.From, to, cfg.ConsoleURL)
+	msg, err := m.buildTestMessage(cfg.From, to, cfg.ConsoleURL, locale)
 	if err != nil {
 		return err
 	}
@@ -330,8 +331,8 @@ func (m *SMTP) SendTest(ctx context.Context, cfg SMTPRuntime, to []string) error
 }
 
 // buildTestMessage 构造测试邮件（HTML 模板渲染，便于收件人一眼识别来源）。
-func (m *SMTP) buildTestMessage(from string, to []string, consoleURL string) ([]byte, error) {
-	body, err := renderTestEmail(consoleURL)
+func (m *SMTP) buildTestMessage(from string, to []string, consoleURL, locale string) ([]byte, error) {
+	body, err := renderTestEmail(consoleURL, locale)
 	if err != nil {
 		return nil, err
 	}

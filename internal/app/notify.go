@@ -176,6 +176,8 @@ type EmailData struct {
 	Artifacts     []EmailArtifactSummary
 	// AddedArtifacts 是本次事件新增 / 补挂 / 拷贝的材料（artifact.added 展示用）。
 	AddedArtifacts []EmailArtifactSummary
+	// Locale 是收件语境语言（取主要操作人的界面语言偏好；空 = 中文）。
+	Locale string
 }
 
 // EmailArtifactSummary 是节点当前材料的摘要信息（邮件正文展示用）。
@@ -256,6 +258,10 @@ func (s *Service) NotifyEmailData(ctx context.Context, ev store.OutboxRow) (Emai
 		d.ActorID = actorID
 		if u, err := store.UserByID(ctx, q, actorID); err == nil {
 			d.ActorName, d.ActorUsername = u.DisplayName, u.Username
+		}
+		// 邮件语言取主要操作人的界面语言偏好（无操作人事件回退中文）。
+		if prefs, err := store.UserPreferencesOf(ctx, q, actorID); err == nil {
+			d.Locale = prefs.Locale
 		}
 	}
 	if hours, ok := payloadFloat(ev.Payload, "hours_overdue"); ok {
