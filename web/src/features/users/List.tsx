@@ -106,12 +106,9 @@ export default function UserList() {
     <Card
       title={t('users.title')}
       extra={
-        <Space>
-          <Typography.Text type="secondary">{t('users.subtitle')}</Typography.Text>
-          <Button type="primary" onClick={() => setCreateOpen(true)}>
-            {t('users.create')}
-          </Button>
-        </Space>
+        <Button type="primary" onClick={() => setCreateOpen(true)}>
+          {t('users.create')}
+        </Button>
       }
     >
       {isError ? (
