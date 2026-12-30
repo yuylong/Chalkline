@@ -147,7 +147,7 @@ export default function LlmConfig() {
   ]
 
   return (
-    <Card title={t('llm.title')} extra={<Typography.Text type="secondary">{t('llm.subtitle')}</Typography.Text>}>
+    <Card title={t('llm.title')}>
       <Alert
         type="info"
         showIcon
@@ -169,25 +169,15 @@ export default function LlmConfig() {
             name="enabled"
             label={t('llm.form.enabled')}
             valuePropName="checked"
-            extra={t('llm.form.enabledExtra')}
           >
             <Switch />
           </Form.Item>
-          <Form.Item
-            name="provider"
-            label={t('llm.form.provider')}
-            extra={data?.envProvider ? t('llm.form.providerEnv', { value: data.envProvider }) : undefined}
-          >
+          <Form.Item name="provider" label={t('llm.form.provider')}>
             <Select options={providerOptions} style={{ width: 260 }} />
           </Form.Item>
           <Form.Item
             name="baseUrl"
             label={t('llm.form.baseUrl')}
-            extra={
-              data?.envBaseUrl
-                ? t('llm.form.envDefault', { value: data.envBaseUrl })
-                : t('llm.form.baseUrlExtra')
-            }
             rules={[
               {
                 validator: (_, v: string) => {
@@ -209,7 +199,6 @@ export default function LlmConfig() {
           <Form.Item
             name="model"
             label={t('llm.form.model')}
-            extra={data?.envModel ? t('llm.form.envDefault', { value: data.envModel }) : t('llm.form.modelExtra')}
             rules={[
               {
                 validator: (_, v: string) => {
@@ -248,21 +237,7 @@ export default function LlmConfig() {
           >
             <Input.Password placeholder={t('llm.form.apiKeyPlaceholder')} autoComplete="new-password" />
           </Form.Item>
-          <Form.Item
-            label={t('llm.form.headers')}
-            extra={
-              <Space direction="vertical" size={2}>
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {t('llm.form.headersExtra')}
-                </Typography.Text>
-                {data?.envHeadersJson && (
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {t('llm.form.headersEnv', { value: data.envHeadersJson })}
-                  </Typography.Text>
-                )}
-              </Space>
-            }
-          >
+          <Form.Item label={t('llm.form.headers')}>
             <Form.List name="headers">
               {(fields, { add, remove }) => (
                 <Space direction="vertical" size={6} style={{ width: '100%' }}>
@@ -286,26 +261,19 @@ export default function LlmConfig() {
               )}
             </Form.List>
           </Form.Item>
-          <Form.Item name="temperature" label={t('llm.form.temperature')} extra={t('llm.form.temperatureExtra')}>
+          <Form.Item name="temperature" label={t('llm.form.temperature')}>
             <Slider min={0} max={2} step={0.1} style={{ maxWidth: 320 }} />
           </Form.Item>
-          <Form.Item name="maxTokens" label={t('llm.form.maxTokens')} extra={t('llm.form.maxTokensExtra')}>
+          <Form.Item name="maxTokens" label={t('llm.form.maxTokens')}>
             <InputNumber min={0} max={200000} style={{ width: 200 }} />
           </Form.Item>
-          <Form.Item
-            name="timeoutSeconds"
-            label={t('llm.form.timeoutSeconds')}
-            extra={t('llm.form.timeoutSecondsExtra')}
-          >
+          <Form.Item name="timeoutSeconds" label={t('llm.form.timeoutSeconds')}>
             <InputNumber min={0} max={600} style={{ width: 200 }} />
           </Form.Item>
           <Form.Item
             name="tlsSkipVerify"
             label={t('llm.form.tlsSkipVerify')}
             valuePropName="checked"
-            extra={
-              data?.envTlsSkipVerify ? t('llm.form.tlsSkipVerifyExtraEnv') : t('llm.form.tlsSkipVerifyExtra')
-            }
           >
             <Switch />
           </Form.Item>

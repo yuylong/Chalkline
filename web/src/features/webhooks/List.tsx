@@ -75,12 +75,9 @@ export default function WebhookList() {
     <Card
       title={t('webhooks.title')}
       extra={
-        <Space>
-          <Typography.Text type="secondary">{t('webhooks.signature')}</Typography.Text>
-          <Button type="primary" onClick={() => setOpen(true)}>
-            {t('webhooks.create')}
-          </Button>
-        </Space>
+        <Button type="primary" onClick={() => setOpen(true)}>
+          {t('webhooks.create')}
+        </Button>
       }
     >
       {isError ? (

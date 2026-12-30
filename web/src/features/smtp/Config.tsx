@@ -94,7 +94,7 @@ export default function SmtpConfig() {
   })
 
   return (
-    <Card title={t('smtp.title')} extra={<Typography.Text type="secondary">{t('smtp.subtitle')}</Typography.Text>}>
+    <Card title={t('smtp.title')}>
       {isError ? (
         <ApiErrorBanner error={error} />
       ) : (
@@ -111,11 +111,6 @@ export default function SmtpConfig() {
           <Form.Item
             name="consoleUrl"
             label={t('smtp.form.consoleUrl')}
-            extra={
-              data?.envConsoleUrl
-                ? t('smtp.form.consoleUrlEnv', { value: data.envConsoleUrl })
-                : t('smtp.form.consoleUrlExtra')
-            }
             rules={[
               {
                 validator: (_, v: string) => {
@@ -143,7 +138,6 @@ export default function SmtpConfig() {
           <Form.Item
             name="host"
             label={t('smtp.form.host')}
-            extra={data?.envHost ? t('smtp.form.envDefault', { value: data.envHost }) : t('smtp.form.emptyDefault')}
             rules={[
               {
                 validator: (_, v: string) => {
@@ -159,18 +153,10 @@ export default function SmtpConfig() {
           >
             <Input placeholder="smtp.example.com" />
           </Form.Item>
-          <Form.Item name="port" label={t('smtp.form.port')} extra={t('smtp.form.portExtra')}>
+          <Form.Item name="port" label={t('smtp.form.port')}>
             <InputNumber min={0} max={65535} style={{ width: 160 }} />
           </Form.Item>
-          <Form.Item
-            name="tlsMode"
-            label={t('smtp.form.tlsMode')}
-            extra={
-              data?.envTlsMode
-                ? t('smtp.form.tlsModeEnv', { value: data.envTlsMode })
-                : t('smtp.form.tlsModeExtra')
-            }
-          >
+          <Form.Item name="tlsMode" label={t('smtp.form.tlsMode')}>
             <Select
               allowClear
               style={{ width: 200 }}
@@ -186,19 +172,10 @@ export default function SmtpConfig() {
             name="tlsSkipVerify"
             label={t('smtp.form.tlsSkipVerify')}
             valuePropName="checked"
-            extra={t('smtp.form.tlsSkipVerifyExtra')}
           >
             <Switch />
           </Form.Item>
-          <Form.Item
-            name="authMethod"
-            label={t('smtp.form.authMethod')}
-            extra={
-              data?.envAuthMethod
-                ? t('smtp.form.authMethodEnv', { value: data.envAuthMethod })
-                : t('smtp.form.authMethodExtra')
-            }
-          >
+          <Form.Item name="authMethod" label={t('smtp.form.authMethod')}>
             <Select
               allowClear
               style={{ width: 280 }}
@@ -241,7 +218,6 @@ export default function SmtpConfig() {
           <Form.Item
             name="from"
             label={t('smtp.form.from')}
-            extra={data?.envFrom ? t('smtp.form.envDefault', { value: data.envFrom }) : t('smtp.form.emptyDefault')}
             rules={[
               {
                 validator: (_, v: string) => {
@@ -257,7 +233,7 @@ export default function SmtpConfig() {
             <Input placeholder="chalk@example.com" />
           </Form.Item>
 
-          <Form.Item label={t('smtp.form.fallbackRecipients')} extra={t('smtp.form.fallbackRecipientsExtra')}>
+          <Form.Item label={t('smtp.form.fallbackRecipients')}>
             {data?.envRecipients.length ? (
               <Space size={4} wrap>
                 {data.envRecipients.map((r) => (

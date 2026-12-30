@@ -106,7 +106,7 @@ export default function LdapConfig() {
   })
 
   return (
-    <Card title={t('ldap.title')} extra={<Typography.Text type="secondary">{t('ldap.subtitle')}</Typography.Text>}>
+    <Card title={t('ldap.title')}>
       {isError ? (
         <ApiErrorBanner error={error} />
       ) : (
@@ -121,7 +121,6 @@ export default function LdapConfig() {
             name="enabled"
             label={t('ldap.form.enabled')}
             valuePropName="checked"
-            extra={t('ldap.form.enabledExtra')}
           >
             <Switch />
           </Form.Item>
@@ -143,7 +142,7 @@ export default function LdapConfig() {
           >
             <Input placeholder="ldap.example.com" />
           </Form.Item>
-          <Form.Item name="port" label={t('ldap.form.port')} extra={t('ldap.form.portExtra')}>
+          <Form.Item name="port" label={t('ldap.form.port')}>
             <InputNumber min={0} max={65535} style={{ width: 160 }} />
           </Form.Item>
           <Form.Item name="tlsMode" label={t('ldap.form.tlsMode')}>
@@ -160,11 +159,10 @@ export default function LdapConfig() {
             name="tlsSkipVerify"
             label={t('ldap.form.tlsSkipVerify')}
             valuePropName="checked"
-            extra={t('ldap.form.tlsSkipVerifyExtra')}
           >
             <Switch />
           </Form.Item>
-          <Form.Item name="bindDn" label={t('ldap.form.bindDn')} extra={t('ldap.form.bindDnExtra')}>
+          <Form.Item name="bindDn" label={t('ldap.form.bindDn')}>
             <Input autoComplete="off" placeholder="cn=admin,dc=example,dc=com" />
           </Form.Item>
           <Form.Item
@@ -211,7 +209,6 @@ export default function LdapConfig() {
           <Form.Item
             name="userSearchFilter"
             label={t('ldap.form.userSearchFilter')}
-            extra={t('ldap.form.userSearchFilterExtra')}
             rules={[
               {
                 validator: (_, v: string) => {
