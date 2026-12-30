@@ -150,9 +150,6 @@ export default function MyCredentials() {
         </Button>
       }
     >
-      <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-        {t('credentials.intro')}
-      </Typography.Paragraph>
       {isError ? (
         <ApiErrorBanner error={error} />
       ) : (
