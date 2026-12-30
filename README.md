@@ -511,7 +511,7 @@ docker compose --project-directory deploy -f deploy/docker-compose.yml up -d
 | 迭代 | 生命周期看板：阶段摘要可下钻到节点详情，管理材料、轮次、台账与文件附件，查看评审意见时间线 |
 | 任务 | 多级任务树与任务详情：流程节点、按步骤组织的成果物、文件附件、子任务、历史轮次 |
 | 流程配置 | 工作流模板（YAML 编辑 / 导入导出 / 归档）、材料类型注册表（pm / admin） |
-| 系统与集成 | 用户管理、LDAP、Provider 地址、邮箱 / 大模型 / Webhook 配置（admin） |
+| 系统与集成 | 用户管理、LDAP、Provider 管理、邮箱 / 大模型 / Webhook 配置（admin） |
 | MCP 接入 | 生成 / 吊销个人访问令牌（PAT）与只读连接信息 |
 | 我的凭据 | 维护个人 Provider 凭据，出站时优先于迭代绑定与环境变量 |
 

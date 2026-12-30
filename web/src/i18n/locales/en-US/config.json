@@ -277,9 +277,8 @@
     }
   },
   "providers": {
-    "title": "Global providers (server list)",
+    "title": "Global provider list",
     "add": "+ Add server",
-    "intro": "Global external server list used for iteration provider binding and personal credential selection; no credentials are stored.",
     "empty": "No servers",
     "filter": {
       "all": "All · {{count}}"

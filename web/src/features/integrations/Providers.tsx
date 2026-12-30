@@ -1,6 +1,6 @@
 // 全局 Provider 配置（admin）：一张「服务器列表」——每条记录一个服务器的
 // 类型（git / svn / outline / redmine）、名称与地址。没有「默认 git / 默认 svn /
-// 默认 outline / 默认 redmine」的概念；列表上方是类型按钮条，可快速筛选
+// 默认 outline / 默认 redmine」的概念；标题栏里是类型筛选按钮条，可快速筛选
 // 「所有」或某一类型。任何选择 provider 的地方（迭代绑定、我的凭据）都从
 // 这张列表取下拉建议，也可手填地址。凭据（token / API key）仍只从环境变量 /
 // 个人凭据读取，本页不涉及。
@@ -135,7 +135,7 @@ export default function ProviderConfigs() {
     () => (kindFilter === 'all' ? items : items.filter((e) => e.kind === kindFilter)),
     [items, kindFilter],
   )
-  // 类型按钮条：「所有」+ 每种类型（带数量），一键筛选列表。
+  // 类型按钮条：「所有」+ 每种类型（带数量），放在标题栏一键筛选列表。
   const filterOptions = useMemo(() => {
     const count = (kind?: string) =>
       kind ? items.filter((e) => e.kind === kind).length : items.length
@@ -149,27 +149,26 @@ export default function ProviderConfigs() {
     <Card
       title={t('providers.title')}
       extra={
-        <Button
-          type="primary"
-          size="small"
-          onClick={() => {
-            epForm.resetFields()
-            setEpCreating(true)
-          }}
-        >
-          {t('providers.add')}
-        </Button>
+        <Space size={8}>
+          <Segmented
+            size="small"
+            value={kindFilter}
+            onChange={(v) => setKindFilter(v as string)}
+            options={filterOptions}
+          />
+          <Button
+            type="primary"
+            size="small"
+            onClick={() => {
+              epForm.resetFields()
+              setEpCreating(true)
+            }}
+          >
+            {t('providers.add')}
+          </Button>
+        </Space>
       }
     >
-      <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-        {t('providers.intro')}
-      </Typography.Paragraph>
-      <Segmented
-        value={kindFilter}
-        onChange={(v) => setKindFilter(v as string)}
-        options={filterOptions}
-        style={{ marginBottom: 12 }}
-      />
       {epError ? (
         <ApiErrorBanner error={error} />
       ) : (

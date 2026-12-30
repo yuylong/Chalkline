@@ -277,9 +277,8 @@
     }
   },
   "providers": {
-    "title": "全局 Provider（服务器列表）",
+    "title": "全局Provider列表",
     "add": "+ 添加服务器",
-    "intro": "全局外部服务器列表，供迭代 Provider 绑定与个人凭据选择使用；不保存任何凭据。",
     "empty": "暂无服务器",
     "filter": {
       "all": "所有 · {{count}}"

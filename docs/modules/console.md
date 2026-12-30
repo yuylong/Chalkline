@@ -34,11 +34,11 @@
 | `mcp` | MCP 接入（全员）：API Key（PAT）生成/吊销 + 只读连接信息 | identity |
 | `workflows` | 工作流模板（pm/admin）：列表、YAML 编辑（新建/更新）、导入/导出、归档（被产品默认模板引用时 409） | workflow |
 | `kinds` | 材料类型（pm/admin，「流程配置」分组，`/artifact-kinds`）：注册表维护、内置/自定义、单份/台账、归档与删除守卫（删除仅 admin） | workflow |
-| `integrations` | Provider 地址（admin，「系统与集成」分组）：全局服务器列表（类型 / 名称 / 地址） | integration |
+| `integrations` | Provider 管理（admin，「系统与集成」分组）：全局 Provider 列表（类型 / 名称 / 地址） | integration |
 
 ### 导航结构
 
-左侧菜单顺序固定为：**当前迭代、审批** ｜ 分割线 ｜ **产品、审计、MCP 接入、我的凭据** ｜ 分割线 ｜ 分组 **流程配置**（pm/admin：工作流模板、材料类型）｜ 分组 **系统与集成**（admin：用户管理、Provider 地址、系统配置）。配置类用不可点的分组标题；「产品」改造为可动态展开的两级折叠菜单（见下），其余菜单项不做折叠子菜单；MCP 接入与我的凭据对全员开放。系统配置内按题签分为邮箱、LDAP、大模型、Webhook；材料类型已迁出到「流程配置」。侧栏底部（版权上方）固定提供「使用文档（GitHub Wiki）」外链，新标签页打开；链接随当前界面语言指向对应语言的 Wiki 主页：简体中文打开 `https://github.com/yuylong/Chalkline/wiki/zh_CN-Home`（中文主页），English 打开 `https://github.com/yuylong/Chalkline/wiki`（Wiki Home，英文主页）。窄屏抽屉底部同样显示；链接常量在 `web/src/components/Layout.tsx` 顶部。
+左侧菜单顺序固定为：**当前迭代、审批** ｜ 分割线 ｜ **产品、审计、MCP 接入、我的凭据** ｜ 分割线 ｜ 分组 **流程配置**（pm/admin：工作流模板、材料类型）｜ 分组 **系统与集成**（admin：用户管理、Provider 管理、系统配置）。配置类用不可点的分组标题；「产品」改造为可动态展开的两级折叠菜单（见下），其余菜单项不做折叠子菜单；MCP 接入与我的凭据对全员开放。系统配置内按题签分为邮箱、LDAP、大模型、Webhook；材料类型已迁出到「流程配置」。侧栏底部（版权上方）固定提供「使用文档（GitHub Wiki）」外链，新标签页打开；链接随当前界面语言指向对应语言的 Wiki 主页：简体中文打开 `https://github.com/yuylong/Chalkline/wiki/zh_CN-Home`（中文主页），English 打开 `https://github.com/yuylong/Chalkline/wiki`（Wiki Home，英文主页）。窄屏抽屉底部同样显示；链接常量在 `web/src/components/Layout.tsx` 顶部。
 
 - **「产品」动态层级菜单**（`web/src/components/ProductNav.tsx`）：展开「产品」列出当前用户可见的产品，每个产品下可再展开其迭代；「产品」一级默认展开，每个产品的迭代分组默认收起；产品与迭代列表各自最多显示 5 项，超出时底部显示「更多...」。点「产品」文字进入产品列表页 `/products`、点产品名称进入 `/products/:id`（右侧展开箭头只负责展开 / 收起，不跳转）；点迭代名称进入 `/iterations/:id`。产品列表的「更多...」跳 `/products`，产品下迭代的「更多...」跳该产品详情页 `/products/:id`。产品详情（`/products/:id`）自动展开「产品」根与该产品分组并高亮对应产品项（「产品」根仅在 `/products` 列表页高亮）；迭代 / 任务详情自动展开所属产品分组并高亮所属迭代项，仅当正在查看当前迭代时才高亮「当前迭代」。可展开项的选中样式（底色 / 文字色）与普通菜单项一致（`web/src/index.css` 的 `product-nav-selected` 规则）。菜单高亮需读取当前迭代、任务所属迭代与迭代所属产品（共用页面查询缓存），仅为高亮 / 展开服务，不改变页面数据。无产品或产品下无迭代时在展开处显示空提示。迭代在展开产品时才懒加载。最近查看的产品 / 迭代存服务端 `user_preferences`（迁移 `0042 recent_views` 的 `recent_product_ids` / `recent_iteration_ids`，最多各 20 项），进入 `/products/:id`、`/iterations/:id`（含菜单、链接与浏览器前进后退）即记录；查看迭代时同时记录其所属产品，使「产品」菜单的顺序也随迭代选择调整。菜单内按最后查看时间倒序排列。桌面侧栏与窄屏抽屉共用同一套菜单项与展开状态，窄屏点击后抽屉收起。
 
@@ -159,4 +159,4 @@ PC 与手机共用一套代码，断点与 antd `md`（768px）对齐，判定�
 - **LDAP 认证**（admin，`/ldap`）：LDAP 服务器可视化维护（host/port/TLS 模式/跳过证书校验/超时/绑定账号/用户检索 Base 与过滤器），绑定密码加密落库、只报「已配置/未配置」；「测试连接」做拨号+绑定+试检索，「测试用户登录」做完整登录验证（密码只用于当次验证）。
 - **工作流模板**（pm/admin，`/workflows`）：列表（按 scope 过滤）、YAML 新建/更新（服务端 DAG 与门禁校验，更新自动升版本）、导入（冲突换 id/升版本）、导出下载、归档。归档受引用守卫：仍被任一产品当作默认模板时返回 `409 WORKFLOW_IN_USE`。
 - **材料类型**（pm/admin，`/artifact-kinds`）：`artifact_kinds` 注册表维护——新建自定义类型（key / 名称 / 允许来源 / 单份或台账）、改名称与来源、归档/恢复、删除（删除仅 admin）。内置类型不可删且来源不可改；被任何模板或存量材料 / 历史版本 / 草稿引用时删除/归档返回 409，并提示占用模板；材料提交表单的类型下拉从 `GET /artifact-kinds` 动态加载（失败退回内置常量），台账型标注「可多份」。
-- **Provider 地址**（admin，`/integrations`）：全局服务器列表——每条记录一个服务器的类型（git / svn / outline / redmine）、名称与地址（`provider_endpoints`）；列表上方是类型按钮条（「所有」+ 各类型，带数量），一键筛选。任何选择 provider 的地方（迭代绑定、我的凭据）都从列表取下拉建议，也可手填任意地址；**凭据仍只读环境变量 / 个人凭据**，页面不显示/编辑 token。
+- **Provider 管理**（admin，`/integrations`）：标题为「全局Provider列表」，全局服务器列表——每条记录一个服务器的类型（git / svn / outline / redmine）、名称与地址（`provider_endpoints`）；标题栏右侧（添加按钮左边）是类型筛选按钮条（「所有」+ 各类型，带数量），一键筛选。任何选择 provider 的地方（迭代绑定、我的凭据）都从列表取下拉建议，也可手填任意地址；**凭据仍只读环境变量 / 个人凭据**，页面不显示/编辑 token。
