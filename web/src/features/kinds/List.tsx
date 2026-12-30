@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   App,
   Button,
+  Card,
   Form,
   Input,
   Modal,
@@ -152,23 +153,20 @@ export default function ArtifactKindList() {
   }))
 
   return (
-    <div>
-      <Typography.Title level={4} style={{ marginTop: 0 }}>
-        {t('kinds.title')}
-      </Typography.Title>
-      <Space direction="vertical" size={12} style={{ width: '100%' }}>
-        <Typography.Text type="secondary">{t('kinds.intro')}</Typography.Text>
-        {query.isError && <ApiErrorBanner error={query.error as Error} />}
-        <Space>
-          <Button type="primary" onClick={openCreate}>
-            {t('kinds.create')}
-          </Button>
-          <Button onClick={invalidate}>{t('common:action.refresh')}</Button>
-        </Space>
+    <Card
+      title={t('kinds.title')}
+      extra={
+        <Button type="primary" onClick={openCreate}>
+          {t('kinds.create')}
+        </Button>
+      }
+    >
+      {query.isError ? (
+        <ApiErrorBanner error={query.error as Error} />
+      ) : (
         <Table<ArtifactKindView>
           rowKey="key"
           scroll={{ x: 'max-content' }}
-          size="small"
           loading={query.isPending}
           dataSource={items}
           pagination={false}
@@ -260,7 +258,7 @@ export default function ArtifactKindList() {
             },
           ]}
         />
-      </Space>
+      )}
 
       <Modal
         open={open}
@@ -323,6 +321,6 @@ export default function ArtifactKindList() {
           )}
         </Form>
       </Modal>
-    </div>
+    </Card>
   )
 }
