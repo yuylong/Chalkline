@@ -97,9 +97,6 @@ export default function McpKeys() {
             <Typography.Text code>{t('mcp.authHeaderValue')}</Typography.Text>
           </Descriptions.Item>
         </Descriptions>
-        <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
-          {t('mcp.connectionNote')}
-        </Typography.Paragraph>
       </Card>
 
       <Card
