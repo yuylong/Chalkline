@@ -12,7 +12,6 @@ import {
   useLocalePreference,
   useUserPreferences,
 } from '../../shared/preferences'
-import { userLabel } from '../../shared/status'
 import type { UpdateProfileInput, UserView, WhoamiView } from '../../shared/types'
 import { ApiErrorBanner, PageLoading } from '../../shared/ui'
 
@@ -65,9 +64,6 @@ export default function Profile() {
   return (
     <>
       <Card title={t('title')} style={{ maxWidth: 640 }}>
-      <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-        {t('intro', { name: user ? userLabel(user) : '…' })}
-      </Typography.Paragraph>
       <Descriptions column={1} size="small" bordered style={{ marginBottom: 24 }}>
         <Descriptions.Item label={t('username')}>{user?.username ?? '—'}</Descriptions.Item>
         <Descriptions.Item label={t('roles')}>
