@@ -146,7 +146,11 @@ export default function WorkflowList() {
               title: t('workflows.col.scope'),
               dataIndex: 'scope',
               width: 110,
-              render: (v: string) => <Tag color={v === 'task' ? 'blue' : 'purple'}>{v}</Tag>,
+              render: (v: string) => (
+                <Tag color={v === 'task' ? 'blue' : 'purple'}>
+                  {t(v === 'task' ? 'workflows.scope.task' : 'workflows.scope.iteration')}
+                </Tag>
+              ),
             },
             { title: t('workflows.col.version'), dataIndex: 'version', width: 80, render: (v: number) => `v${v}` },
             {

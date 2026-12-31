@@ -33,8 +33,8 @@
     "archive": "归档",
     "downloadYaml": "下载 YAML",
     "scope": {
-      "task": "任务（task）",
-      "iteration": "迭代（iteration）"
+      "task": "任务",
+      "iteration": "迭代"
     },
     "status": {
       "active": "启用",
