@@ -79,7 +79,7 @@
     "deleted": "材料类型已删除",
     "archivedMsg": "已归档（新建材料时不再出现）",
     "restoredMsg": "已恢复",
-    "ledger": "台账（多份）",
+    "ledger": "台账",
     "single": "单份",
     "builtin": "内置",
     "custom": "自定义",

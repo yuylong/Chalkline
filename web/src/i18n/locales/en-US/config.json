@@ -79,7 +79,7 @@
     "deleted": "Artifact kind deleted",
     "archivedMsg": "Archived (no longer shown when creating artifacts)",
     "restoredMsg": "Restored",
-    "ledger": "Ledger (multiple)",
+    "ledger": "Ledger",
     "single": "Single",
     "builtin": "Built-in",
     "custom": "Custom",
