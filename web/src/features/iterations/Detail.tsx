@@ -305,7 +305,14 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
               {t('detail.period', { start: fmtDate(it.startsOn), end: fmtDate(it.endsOn) })}
             </span>
             <span>{t('detail.openTasks', { count: it.openTasks })}</span>
-            <span>{t('detail.workflowTemplate', { name: it.workflowName })}</span>
+            <span>
+              {t('detail.workflowTemplate', {
+                name:
+                  it.workflowVersion > 0
+                    ? t('workflowOption', { name: it.workflowName, version: it.workflowVersion })
+                    : it.workflowName,
+              })}
+            </span>
             <span>
               {t('detail.product')}
               <Typography.Link onClick={() => navigate(`/products/${it.productId}`)}>

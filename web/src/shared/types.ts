@@ -241,6 +241,7 @@ export interface IterationDetail extends IterationView {
   progressPct: number
   openTasks: number
   workflowName: string
+  workflowVersion: number
   providers: IterationProvidersView
   members: IterationMemberView[]
   /** 查看人在本迭代上的操作权限（服务端计算）。 */
@@ -351,6 +352,8 @@ export interface TaskModuleView {
 }
 
 export interface TaskDetail extends TaskView {
+  workflowName: string
+  workflowVersion: number
   children: TaskView[]
   modules: ModuleView[]
   members: TaskMemberView[]

@@ -472,7 +472,13 @@ export default function TaskDetailPage() {
               {
                 key: 'workflow',
                 label: t('detail.fieldWorkflow'),
-                children: task.workflowId,
+                children:
+                  task.workflowVersion > 0
+                    ? t('workflowOption', {
+                        name: task.workflowName,
+                        version: task.workflowVersion,
+                      })
+                    : task.workflowName || task.workflowId,
               },
               {
                 key: 'period',

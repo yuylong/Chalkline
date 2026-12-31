@@ -1,4 +1,5 @@
 {
+  "workflowOption": "{{name}}（v{{version}}）",
   "tree": {
     "empty": "暂无子任务。",
     "unassigned": "未指派"

@@ -250,13 +250,14 @@ func (s *Service) ListIterations(ctx context.Context, actor Actor, productID str
 // 是 chalkline_get_iteration 的数据来源——Agent 靠它读到评审现场，不必人工转述。
 type IterationDetail struct {
 	IterationView
-	CurrentNodes []NodeStateView        `json:"currentNodes"`
-	ProgressPct  int                    `json:"progressPct"` // passed / 可达节点
-	OpenTasks    int64                  `json:"openTasks"`
-	WorkflowName string                 `json:"workflowName"`
-	Providers    IterationProvidersView `json:"providers"`
-	Members      []IterationMemberView  `json:"members"`
-	Workflow     *InstanceView          `json:"workflow,omitempty"`
+	CurrentNodes    []NodeStateView        `json:"currentNodes"`
+	ProgressPct     int                    `json:"progressPct"` // passed / 可达节点
+	OpenTasks       int64                  `json:"openTasks"`
+	WorkflowName    string                 `json:"workflowName"`
+	WorkflowVersion int                    `json:"workflowVersion"`
+	Providers       IterationProvidersView `json:"providers"`
+	Members         []IterationMemberView  `json:"members"`
+	Workflow        *InstanceView          `json:"workflow,omitempty"`
 	// Permissions 查看人在本迭代上的操作权限（访客 / 只读成员为全只读）。
 	Permissions WorkItemPermissions `json:"permissions"`
 }
@@ -305,7 +306,7 @@ func (s *Service) GetIteration(ctx context.Context, actor Actor, id string) (Ite
 	if err != nil {
 		return detail, nil // 无实例（理论不发生）时返回基础字段
 	}
-	detail.WorkflowName = instRow.WorkflowID
+	detail.WorkflowName, detail.WorkflowVersion = workflowNameVersion(ctx, q, instRow.WorkflowID)
 	states, err := store.ListNodeStates(ctx, q, instRow.ID)
 	if err != nil {
 		return detail, err
@@ -323,6 +324,15 @@ func (s *Service) GetIteration(ctx context.Context, actor Actor, id string) (Ite
 		detail.Workflow = &iv
 	}
 	return detail, nil
+}
+
+// workflowNameVersion 解析模板名称与版本；模板行不可读时退回模板 id（版本 0）。
+func workflowNameVersion(ctx context.Context, q store.Querier, workflowID string) (string, int) {
+	wf, err := store.WorkflowByID(ctx, q, workflowID)
+	if err != nil {
+		return workflowID, 0
+	}
+	return wf.Name, wf.Version
 }
 
 // GetArtifact 读取某个节点当前生效的材料（单份类型每节点每 kind 一份；台账型多份时返回最新一条）。
@@ -1025,10 +1035,12 @@ func (s *Service) DecomposeTask(ctx context.Context, actor Actor, parentTaskID s
 // TaskDetail 是任务详情：子树、模块、工作流状态、中止请求、流程记录票。
 type TaskDetail struct {
 	TaskView
-	Children []TaskView       `json:"children"`
-	Modules  []ModuleView     `json:"modules"`
-	Members  []TaskMemberView `json:"members"`
-	Workflow *InstanceView    `json:"workflow,omitempty"`
+	WorkflowName    string           `json:"workflowName"`
+	WorkflowVersion int              `json:"workflowVersion"`
+	Children        []TaskView       `json:"children"`
+	Modules         []ModuleView     `json:"modules"`
+	Members         []TaskMemberView `json:"members"`
+	Workflow        *InstanceView    `json:"workflow,omitempty"`
 	// CancelRequest 最近一条中止请求（无则空）：待审批时供 owner / pm / admin 裁决。
 	CancelRequest *TaskCancelRequestView `json:"cancelRequest,omitempty"`
 	// Ticket 任务在流程记录 provider（如 Redmine）上的票；未配置流程记录或尚未建票时为空。
@@ -1139,6 +1151,7 @@ func (s *Service) GetTask(ctx context.Context, actor Actor, id string) (TaskDeta
 		Modules:     []ModuleView{},
 		Permissions: s.workItemPermissionsOfTask(ctx, q, actor, mc, t),
 	}
+	detail.WorkflowName, detail.WorkflowVersion = workflowNameVersion(ctx, q, t.WorkflowID)
 
 	children, err := store.ListChildren(ctx, q, id)
 	if err != nil {

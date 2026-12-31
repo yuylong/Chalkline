@@ -1,4 +1,5 @@
 {
+  "workflowOption": "{{name}} (v{{version}})",
   "tree": {
     "empty": "No subtasks.",
     "unassigned": "Unassigned"
