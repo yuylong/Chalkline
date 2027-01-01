@@ -139,6 +139,30 @@ export default function IterationCurrentNodePage() {
   const meta = nodeStatusMeta[node.status]
   const blockers = (nextQuery.data?.nextActions ?? []).find((a) => a.nodeId === nodeId)?.blockers
   const assignedBlocker = blockers?.find((b) => b.type === 'assigned_tasks_not_done')
+  // 「归属任务」区块：放在历史轮次之前，便于先看当前任务范围再看历史材料。
+  const assignedTasksSection = (
+    <Card
+      id="assigned-tasks"
+      title={t('currentNode.assignedTitle', { count: assignedTasks.length })}
+      extra={
+        <Segmented
+          size="small"
+          disabled={prefsLoading}
+          value={prefs.iterationNodeTaskView}
+          onChange={(v) => update({ iterationNodeTaskView: v as DisplayMode })}
+          options={displayModeOptions(t)}
+        />
+      }
+    >
+      <NodeTasks
+        tasks={assignedTasks}
+        workflows={taskWfMap}
+        memberNames={memberNames}
+        loading={tasksQuery.isLoading || taskWfLoading}
+        view={prefs.iterationNodeTaskView}
+      />
+    </Card>
+  )
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -195,30 +219,9 @@ export default function IterationCurrentNodePage() {
         canApprove={perms.canApprove}
         onStart={node.status === 'ready' && perms.canEditWorkItem ? () => startMut.mutate() : undefined}
         starting={startMut.isPending}
+        beforeHistory={assignedTasksSection}
         onDone={invalidate}
       />
-
-      <Card
-        id="assigned-tasks"
-        title={t('currentNode.assignedTitle', { count: assignedTasks.length })}
-        extra={
-          <Segmented
-            size="small"
-            disabled={prefsLoading}
-            value={prefs.iterationNodeTaskView}
-            onChange={(v) => update({ iterationNodeTaskView: v as DisplayMode })}
-            options={displayModeOptions(t)}
-          />
-        }
-      >
-        <NodeTasks
-          tasks={assignedTasks}
-          workflows={taskWfMap}
-          memberNames={memberNames}
-          loading={tasksQuery.isLoading || taskWfLoading}
-          view={prefs.iterationNodeTaskView}
-        />
-      </Card>
     </div>
   )
 }

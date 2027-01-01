@@ -607,6 +607,8 @@ export interface CurrentNodeDetailProps {
   canEditWorkItem?: boolean
   /** 当前用户是否可执行门禁审批（false 隐藏通过 / 驳回按钮）。 */
   canApprove?: boolean
+  /** 历史轮次前的自定义区块（如迭代节点详情页的「归属任务」）。 */
+  beforeHistory?: ReactNode
   /** 开始节点动作（ready 状态时展示「开始阶段」按钮）。 */
   onStart?: () => void
   starting?: boolean
@@ -634,6 +636,7 @@ export function CurrentNodeDetail({
   canEditArtifact,
   canEditWorkItem = true,
   canApprove = true,
+  beforeHistory,
   onStart,
   starting,
   onDone,
@@ -874,6 +877,8 @@ export function CurrentNodeDetail({
         memberNames={memberNames}
         onChanged={onDone}
       />
+
+      {beforeHistory}
 
       {/* 历史轮次：按提交轮次分组容器，每轮同时列出该轮材料与评审意见。 */}
       <Card title={t('node.historyTitle')}>
