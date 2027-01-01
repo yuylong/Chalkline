@@ -30,14 +30,15 @@ const MaxRecentViews = 20
 
 // UserPreferencesView 是个人界面偏好视图。
 type UserPreferencesView struct {
-	Locale             string   `json:"locale"`
-	Timezone           string   `json:"timezone"` // IANA 时区；空串 = 跟随系统默认时区
-	IterationNodeView  string   `json:"iterationNodeView"`
-	IterationTaskView  string   `json:"iterationTaskView"`
-	TaskNodeView       string   `json:"taskNodeView"`
-	TaskSubtaskView    string   `json:"taskSubtaskView"`
-	RecentProductIDs   []string `json:"recentProductIds"`
-	RecentIterationIDs []string `json:"recentIterationIds"`
+	Locale                string   `json:"locale"`
+	Timezone              string   `json:"timezone"` // IANA 时区；空串 = 跟随系统默认时区
+	IterationNodeView     string   `json:"iterationNodeView"`
+	IterationTaskView     string   `json:"iterationTaskView"`
+	TaskNodeView          string   `json:"taskNodeView"`
+	TaskSubtaskView       string   `json:"taskSubtaskView"`
+	IterationNodeTaskView string   `json:"iterationNodeTaskView"`
+	RecentProductIDs      []string `json:"recentProductIds"`
+	RecentIterationIDs    []string `json:"recentIterationIds"`
 	// EmailEventTypes 是希望接收邮件的事件类型白名单：nil（JSON null）= 接收全部，
 	// 显式列表（可为空数组）= 仅接收列表内类型。
 	EmailEventTypes []string `json:"emailEventTypes"`
@@ -45,14 +46,15 @@ type UserPreferencesView struct {
 
 // UserPreferencesInput 是增量更新入参：nil 表示该字段保持不变。
 type UserPreferencesInput struct {
-	Locale             *string
-	Timezone           *string
-	IterationNodeView  *string
-	IterationTaskView  *string
-	TaskNodeView       *string
-	TaskSubtaskView    *string
-	RecentProductIDs   *[]string
-	RecentIterationIDs *[]string
+	Locale                *string
+	Timezone              *string
+	IterationNodeView     *string
+	IterationTaskView     *string
+	TaskNodeView          *string
+	TaskSubtaskView       *string
+	IterationNodeTaskView *string
+	RecentProductIDs      *[]string
+	RecentIterationIDs    *[]string
 	// EmailEventTypes：nil = 不修改；指向 nil 切片 = 恢复默认（接收全部）；
 	// 指向列表 = 显式白名单（空列表 = 不接收任何事件邮件）。
 	EmailEventTypes *[]string
@@ -127,7 +129,7 @@ func (s *Service) UserTimezone(ctx context.Context, userID string) (string, erro
 // UpdateUserPreferences 增量更新个人界面偏好；未传字段保持库内现值。
 func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in UserPreferencesInput) (UserPreferencesView, error) {
 	if in.Locale == nil && in.Timezone == nil && in.IterationNodeView == nil && in.IterationTaskView == nil &&
-		in.TaskNodeView == nil && in.TaskSubtaskView == nil &&
+		in.TaskNodeView == nil && in.TaskSubtaskView == nil && in.IterationNodeTaskView == nil &&
 		in.RecentProductIDs == nil && in.RecentIterationIDs == nil && in.EmailEventTypes == nil {
 		return s.GetUserPreferences(ctx, actor)
 	}
@@ -158,6 +160,9 @@ func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in Use
 		}
 		if in.TaskSubtaskView != nil {
 			prefs.TaskSubtaskView = *in.TaskSubtaskView
+		}
+		if in.IterationNodeTaskView != nil {
+			prefs.IterationNodeTaskView = *in.IterationNodeTaskView
 		}
 		if in.RecentProductIDs != nil {
 			ids, err := normalizeRecentIDs(*in.RecentProductIDs)
@@ -195,20 +200,24 @@ func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in Use
 		if !validDisplayMode(prefs.TaskSubtaskView) {
 			return Invalid("taskSubtaskView 展示形式 %q 非法（支持 card / list）", prefs.TaskSubtaskView)
 		}
+		if !validDisplayMode(prefs.IterationNodeTaskView) {
+			return Invalid("iterationNodeTaskView 展示形式 %q 非法（支持 card / list）", prefs.IterationNodeTaskView)
+		}
 		if err := store.UpsertUserPreferences(ctx, q, actor.UserID, prefs); err != nil {
 			return err
 		}
 		if err := audit(ctx, q, actor, "user.update_preferences", "user", actor.UserID,
 			map[string]any{
-				"locale":             prefs.Locale,
-				"timezone":           prefs.Timezone,
-				"iterationNodeView":  prefs.IterationNodeView,
-				"iterationTaskView":  prefs.IterationTaskView,
-				"taskNodeView":       prefs.TaskNodeView,
-				"taskSubtaskView":    prefs.TaskSubtaskView,
-				"recentProductIds":   prefs.RecentProductIDs,
-				"recentIterationIds": prefs.RecentIterationIDs,
-				"emailEventTypes":    prefs.EmailEventTypes,
+				"locale":                prefs.Locale,
+				"timezone":              prefs.Timezone,
+				"iterationNodeView":     prefs.IterationNodeView,
+				"iterationTaskView":     prefs.IterationTaskView,
+				"taskNodeView":          prefs.TaskNodeView,
+				"taskSubtaskView":       prefs.TaskSubtaskView,
+				"iterationNodeTaskView": prefs.IterationNodeTaskView,
+				"recentProductIds":      prefs.RecentProductIDs,
+				"recentIterationIds":    prefs.RecentIterationIDs,
+				"emailEventTypes":       prefs.EmailEventTypes,
 			}); err != nil {
 			return err
 		}
@@ -220,15 +229,16 @@ func (s *Service) UpdateUserPreferences(ctx context.Context, actor Actor, in Use
 
 func toUserPreferencesView(prefs store.UserPreferences) UserPreferencesView {
 	return UserPreferencesView{
-		Locale:             prefs.Locale,
-		Timezone:           prefs.Timezone,
-		IterationNodeView:  prefs.IterationNodeView,
-		IterationTaskView:  prefs.IterationTaskView,
-		TaskNodeView:       prefs.TaskNodeView,
-		TaskSubtaskView:    prefs.TaskSubtaskView,
-		RecentProductIDs:   nonNilIDs(prefs.RecentProductIDs),
-		RecentIterationIDs: nonNilIDs(prefs.RecentIterationIDs),
-		EmailEventTypes:    prefs.EmailEventTypes, // nil 保留为 JSON null（接收全部）
+		Locale:                prefs.Locale,
+		Timezone:              prefs.Timezone,
+		IterationNodeView:     prefs.IterationNodeView,
+		IterationTaskView:     prefs.IterationTaskView,
+		TaskNodeView:          prefs.TaskNodeView,
+		TaskSubtaskView:       prefs.TaskSubtaskView,
+		IterationNodeTaskView: prefs.IterationNodeTaskView,
+		RecentProductIDs:      nonNilIDs(prefs.RecentProductIDs),
+		RecentIterationIDs:    nonNilIDs(prefs.RecentIterationIDs),
+		EmailEventTypes:       prefs.EmailEventTypes, // nil 保留为 JSON null（接收全部）
 	}
 }
 

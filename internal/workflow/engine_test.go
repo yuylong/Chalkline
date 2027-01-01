@@ -479,3 +479,65 @@ func TestInstanceCancelAfterTerminal(t *testing.T) {
 		t.Fatalf("终态实例不可中止: %v", err)
 	}
 }
+
+func iterationInstance(t *testing.T) *Instance {
+	t.Helper()
+	def := mustParse(t, `
+id: wf-iter-test
+name: 迭代测试
+scope: iteration
+version: 1
+nodes:
+  - { id: build, name: 研发, type: normal }
+  - { id: release, name: 发布, type: normal, require_iteration_tasks_done: true }
+  - { id: closed, name: 结束, type: terminal }
+edges:
+  - { from: build, to: release }
+  - { from: release, to: closed }
+`)
+	inst, err := NewInstance(def, now)
+	if err != nil {
+		t.Fatalf("实例化失败: %v", err)
+	}
+	return inst
+}
+
+// TestAssignedTasksClosure 不变量 26：迭代节点（含无门禁节点）要求归属该节点的
+// 任务全部终结；阻塞错误携带未终结数量；归属任务清零后放行。
+func TestAssignedTasksClosure(t *testing.T) {
+	inst := iterationInstance(t)
+	mustStart(t, inst, "build", 1)
+	err := inst.Submit("build", 2, NodeInput{AssignedTasksOpen: 2}, now)
+	var gb *GateBlockedError
+	if !errors.Is(err, ErrGateBlocked) || !errors.As(err, &gb) ||
+		gb.Reason != GateBlockedAssignedTasksIncomplete || gb.OpenTasks != 2 {
+		t.Fatalf("归属任务未终结应阻塞提交并携带数量，实际 %v", err)
+	}
+	mustSubmit(t, inst, "build", 2, NodeInput{AssignedTasksOpen: 0})
+	mustStart(t, inst, "release", 1)
+	err = inst.Submit("release", 2, NodeInput{IterationTasksDone: true, AssignedTasksOpen: 1}, now)
+	if !errors.Is(err, ErrGateBlocked) || !errors.As(err, &gb) ||
+		gb.Reason != GateBlockedAssignedTasksIncomplete || gb.OpenTasks != 1 {
+		t.Fatalf("无门禁节点同样受归属任务约束，实际 %v", err)
+	}
+	mustSubmit(t, inst, "release", 2, NodeInput{IterationTasksDone: true, AssignedTasksOpen: 0})
+}
+
+// TestAssignedTasksClosureEvaluate 准出判定叠加归属任务约束；任务作用域不受影响。
+func TestAssignedTasksClosureEvaluate(t *testing.T) {
+	gate := workitem.Gate{Approvals: 1, Roles: []identity.Role{identity.RolePM}}
+	s := evalSettings{requireAssignedTasksDone: true}
+	decision := approve("x", "usr_pm", identity.RolePM)
+
+	res := Evaluate(gate, NodeInput{AssignedTasksOpen: 3,
+		Decisions: []workitem.ReviewDecision{decision}}, s)
+	if res.Passed || !res.AssignedTasksBlocked || res.AssignedTasksOpen != 3 {
+		t.Fatalf("迭代作用域应被归属任务阻塞: %+v", res)
+	}
+	if res := Evaluate(gate, NodeInput{Decisions: []workitem.ReviewDecision{decision}}, s); !res.Passed || res.AssignedTasksBlocked {
+		t.Fatalf("无未终结归属任务应通过: %+v", res)
+	}
+	if res := Evaluate(workitem.Gate{}, NodeInput{AssignedTasksOpen: 2}, evalSettings{}); !res.Passed {
+		t.Fatalf("任务作用域不应启用归属任务约束: %+v", res)
+	}
+}

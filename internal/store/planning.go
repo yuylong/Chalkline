@@ -175,6 +175,48 @@ func CountUnfinishedTasksInIteration(ctx context.Context, q Querier, iterationID
 	return n, err
 }
 
+// CountUnfinishedTasksAssignedToNode 节点收口校验（不变量 26）：归属该节点且未终结的正式任务数。
+// 未归属任何节点（iteration_node_id 为空）的任务不计入。
+func CountUnfinishedTasksAssignedToNode(ctx context.Context, q Querier, iterationID, nodeID string) (int64, error) {
+	if nodeID == "" {
+		return 0, nil
+	}
+	var n int64
+	err := q.QueryRow(ctx,
+		`SELECT count(*) FROM tasks t
+		 WHERE t.iteration_id = $1 AND t.iteration_node_id = $2 AND NOT t.is_draft
+		   AND NOT EXISTS (
+		     SELECT 1 FROM workflow_instances wi
+		     WHERE wi.work_item_type = 'task' AND wi.work_item_id = t.id
+		       AND (wi.terminal_node_id <> '' OR wi.cancelled_at IS NOT NULL))`,
+		iterationID, nodeID).Scan(&n)
+	return n, err
+}
+
+// UnfinishedNodeTask 是归属某迭代节点且尚未终结的任务（next_action blocker 明细）。
+type UnfinishedNodeTask struct {
+	TaskID          string
+	Number          string
+	IterationNodeID string
+}
+
+// ListUnfinishedTasksAssignedToNodes 列迭代内归属各节点且尚未终结的正式任务（按编号排序）。
+func ListUnfinishedTasksAssignedToNodes(ctx context.Context, q Querier, iterationID string) ([]UnfinishedNodeTask, error) {
+	return scanAll(ctx, q,
+		`SELECT t.id, t.number, t.iteration_node_id FROM tasks t
+		 WHERE t.iteration_id = $1 AND t.iteration_node_id <> '' AND NOT t.is_draft
+		   AND NOT EXISTS (
+		     SELECT 1 FROM workflow_instances wi
+		     WHERE wi.work_item_type = 'task' AND wi.work_item_id = t.id
+		       AND (wi.terminal_node_id <> '' OR wi.cancelled_at IS NOT NULL))
+		 ORDER BY t.number`,
+		func(row rowScanner) (UnfinishedNodeTask, error) {
+			var r UnfinishedNodeTask
+			err := row.Scan(&r.TaskID, &r.Number, &r.IterationNodeID)
+			return r, err
+		}, iterationID)
+}
+
 // ListIterationAssigneeIDs 列迭代内任务的负责人 id（迭代收尾通知的受众；草稿不计）。
 func ListIterationAssigneeIDs(ctx context.Context, q Querier, iterationID string) ([]string, error) {
 	return scanAll(ctx, q,
@@ -199,6 +241,8 @@ type TaskRow struct {
 	WorkflowInstanceID string
 	CreatedBy          string
 	CreatedAt          time.Time
+	// IterationNodeID 是任务归属的迭代生命周期节点 id；空串 = 未归属任何节点。
+	IterationNodeID string
 	// StartsOn / EndsOn 是任务计划起止日期（NULL = 未设置）。
 	StartsOn *time.Time
 	EndsOn   *time.Time
@@ -206,24 +250,24 @@ type TaskRow struct {
 	IsDraft bool
 }
 
-const taskCols = `id, product_id, iteration_id, parent_id, number, title, description, kind, assignee_id, priority, workflow_id, workflow_instance_id, created_by, created_at, starts_on, ends_on, is_draft`
+const taskCols = `id, product_id, iteration_id, parent_id, number, title, description, kind, assignee_id, priority, workflow_id, workflow_instance_id, created_by, created_at, starts_on, ends_on, is_draft, iteration_node_id`
 
 func scanTask(row rowScanner) (TaskRow, error) {
 	var t TaskRow
 	err := row.Scan(&t.ID, &t.ProductID, &t.IterationID, &t.ParentID, &t.Number, &t.Title,
 		&t.Description, &t.Kind, &t.AssigneeID, &t.Priority, &t.WorkflowID, &t.WorkflowInstanceID,
-		&t.CreatedBy, &t.CreatedAt, &t.StartsOn, &t.EndsOn, &t.IsDraft)
+		&t.CreatedBy, &t.CreatedAt, &t.StartsOn, &t.EndsOn, &t.IsDraft, &t.IterationNodeID)
 	return t, err
 }
 
 // InsertTask 写入任务。
 func InsertTask(ctx context.Context, q Querier, t TaskRow) error {
 	_, err := q.Exec(ctx,
-		`INSERT INTO tasks (id, product_id, iteration_id, parent_id, number, title, description, kind, assignee_id, priority, workflow_id, created_by, starts_on, ends_on, is_draft)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+		`INSERT INTO tasks (id, product_id, iteration_id, parent_id, number, title, description, kind, assignee_id, priority, workflow_id, created_by, starts_on, ends_on, is_draft, iteration_node_id)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
 		t.ID, t.ProductID, t.IterationID, t.ParentID, t.Number, t.Title, t.Description,
 		string(t.Kind), t.AssigneeID, string(t.Priority), t.WorkflowID, t.CreatedBy,
-		datePtr(t.StartsOn), datePtr(t.EndsOn), t.IsDraft)
+		datePtr(t.StartsOn), datePtr(t.EndsOn), t.IsDraft, t.IterationNodeID)
 	return err
 }
 
@@ -311,6 +355,8 @@ type TaskUpdate struct {
 	Description *string
 	AssigneeID  *string
 	Priority    *planning.Priority
+	// IterationNodeID：nil 即不改；指向空串表示清空（未归属任何节点）。
+	IterationNodeID *string
 	// StartsOn / EndsOn：nil 即不改；指向零值 time.Time 表示清空（列置 NULL）。
 	StartsOn *time.Time
 	EndsOn   *time.Time
@@ -318,6 +364,10 @@ type TaskUpdate struct {
 
 // UpdateTask 更新任务字段。
 func UpdateTask(ctx context.Context, q Querier, id string, u TaskUpdate) error {
+	var nodeID string
+	if u.IterationNodeID != nil {
+		nodeID = *u.IterationNodeID
+	}
 	tag, err := q.Exec(ctx,
 		`UPDATE tasks SET
 		   title = COALESCE($2, title),
@@ -326,10 +376,12 @@ func UpdateTask(ctx context.Context, q Querier, id string, u TaskUpdate) error {
 		   priority = COALESCE($5, priority),
 		   starts_on = CASE WHEN $6::boolean THEN $7::date ELSE starts_on END,
 		   ends_on = CASE WHEN $8::boolean THEN $9::date ELSE ends_on END,
+		   iteration_node_id = CASE WHEN $10::boolean THEN $11::text ELSE iteration_node_id END,
 		   updated_at = now()
 		 WHERE id = $1`,
 		id, u.Title, u.Description, u.AssigneeID, priorityPtr(u.Priority),
-		u.StartsOn != nil, datePtr(u.StartsOn), u.EndsOn != nil, datePtr(u.EndsOn))
+		u.StartsOn != nil, datePtr(u.StartsOn), u.EndsOn != nil, datePtr(u.EndsOn),
+		u.IterationNodeID != nil, nodeID)
 	if err != nil {
 		return err
 	}

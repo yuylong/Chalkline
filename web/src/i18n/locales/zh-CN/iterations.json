@@ -3,7 +3,8 @@
   "lanes": {
     "draft": "草稿",
     "cancelled": "已取消",
-    "done": "已完成"
+    "done": "已完成",
+    "unassignedNode": "未归属"
   },
   "tasks": {
     "empty": "迭代下暂无任务",
@@ -25,7 +26,11 @@
     "backToIteration": "返回迭代页",
     "iterationInfo": "所属迭代：{{number}} {{name}}",
     "enteredAt": "进入 {{time}}",
-    "completedAt": "完成 {{time}}"
+    "completedAt": "完成 {{time}}",
+    "assignedTitle": "归属任务（{{count}}）",
+    "assignedEmpty": "暂无归属该节点的任务",
+    "assignedBlockedAlert": "归属该节点还有 {{count}} 个未终结任务，节点需全部终结后才能通过",
+    "viewAssignedTasks": "查看归属任务"
   },
   "charts": {
     "burndown": "燃尽图",
@@ -59,7 +64,8 @@
     "stages": {
       "listTitle": "阶段列表",
       "cardTitle": "阶段泳道",
-      "empty": "未加载到生命周期节点。"
+      "empty": "未加载到生命周期节点。",
+      "assignedBlocked": "归属任务 {{count}} 个未终结"
     },
     "currentNode": {
       "title": "当前节点摘要",
@@ -111,6 +117,9 @@
       "priorityLabel": "优先级",
       "assigneeLabel": "负责人（可选）",
       "assigneePlaceholder": "待认领",
+      "iterationNodeLabel": "所属节点（可选）",
+      "iterationNodePlaceholder": "未归属任何节点",
+      "iterationNodeExtra": "节点需所有归属任务终结后才能通过；不选则不归属任何节点",
       "rangeLabel": "计划开始与结束日期（可选）",
       "modulesLabel": "关联模块（可选）",
       "modulesPlaceholder": "不关联模块",

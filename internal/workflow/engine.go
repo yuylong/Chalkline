@@ -42,6 +42,11 @@ type NodeInput struct {
 	ChildrenDone bool
 	// IterationTasksDone 迭代下全部任务是否终结（require_iteration_tasks_done）。
 	IterationTasksDone bool
+	// AssignedTasksOpen 是归属本迭代节点且尚未终结的正式任务数（不变量 26）。
+	// 未归属任何节点的任务不计入；为 0 时不阻塞节点。
+	AssignedTasksOpen int
+	// AssignedTaskIDs 是上述未终结任务的 id 列表（仅用于 next_action blocker 跳转入口，不参与判定）。
+	AssignedTaskIDs []string
 }
 
 // NewInstance 用模板版本实例化：全部节点 pending，起点进入 ready，
@@ -140,6 +145,10 @@ func (i *Instance) Submit(nodeID string, expectedVersion int64, in NodeInput, no
 	}
 	if s.requireIterationTasksDone && !in.IterationTasksDone {
 		return &GateBlockedError{NodeID: nodeID, Reason: GateBlockedIterationTasksOpen}
+	}
+	if s.requireAssignedTasksDone && in.AssignedTasksOpen > 0 {
+		return &GateBlockedError{NodeID: nodeID, Reason: GateBlockedAssignedTasksIncomplete,
+			OpenTasks: in.AssignedTasksOpen}
 	}
 	i.passOrAwait(node, st, in, now)
 	return nil
@@ -362,6 +371,8 @@ func nodeSettings(def Definition, node Node) evalSettings {
 	return evalSettings{
 		requireChildrenDone:       def.Settings.RequireChildrenDone && node.Type == NodeTerminal,
 		requireIterationTasksDone: node.RequireIterationTasksDone,
+		// 不变量 26：迭代节点始终要求归属该节点的任务全部终结（无归属任务则不阻塞）。
+		requireAssignedTasksDone: def.Scope == workitem.ScopeIteration,
 	}
 }
 
@@ -369,6 +380,7 @@ func nodeSettings(def Definition, node Node) evalSettings {
 type evalSettings struct {
 	requireChildrenDone       bool
 	requireIterationTasksDone bool
+	requireAssignedTasksDone  bool
 }
 
 // RejectDetail 是未决驳回明细：理由与时间随评审人一并透出，
@@ -389,6 +401,10 @@ type GateResult struct {
 	MissingArtifacts []workitem.ArtifactKind `json:"missing_artifacts"`
 	ChildrenBlocked  bool                    `json:"children_blocked"`  // 子任务未全部 done
 	IterationBlocked bool                    `json:"iteration_blocked"` // 迭代下存在未终结任务
+	// AssignedTasksBlocked 是归属该节点的任务未全部终结（不变量 26）；
+	// AssignedTasksOpen 是未终结任务数，用于阻塞提示。
+	AssignedTasksBlocked bool `json:"assigned_tasks_blocked"`
+	AssignedTasksOpen    int  `json:"assigned_tasks_open,omitempty"`
 	// PendingRejectDetails 与 PendingRejects 一一对应（同序），携带驳回理由与时间。
 	PendingRejectDetails []RejectDetail `json:"pending_reject_details,omitempty"`
 }
@@ -435,11 +451,14 @@ func Evaluate(gate workitem.Gate, in NodeInput, s evalSettings) GateResult {
 	res.MissingArtifacts = missingRequiredArtifacts(gate, in.Artifacts)
 	res.ChildrenBlocked = s.requireChildrenDone && !in.ChildrenDone
 	res.IterationBlocked = s.requireIterationTasksDone && !in.IterationTasksDone
+	res.AssignedTasksBlocked = s.requireAssignedTasksDone && in.AssignedTasksOpen > 0
+	res.AssignedTasksOpen = in.AssignedTasksOpen
 
 	res.Passed = len(res.PendingRejects) == 0 &&
 		res.Approvals >= res.ApprovalsNeeded &&
 		len(res.MissingArtifacts) == 0 &&
 		!res.ChildrenBlocked &&
-		!res.IterationBlocked
+		!res.IterationBlocked &&
+		!res.AssignedTasksBlocked
 	return res
 }

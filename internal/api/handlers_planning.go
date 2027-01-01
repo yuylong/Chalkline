@@ -301,15 +301,16 @@ func (h *handlers) setIterationProviderCredential(w http.ResponseWriter, r *http
 }
 
 type createTaskReq struct {
-	Title        string   `json:"title"`
-	Description  string   `json:"description"`
-	Kind         string   `json:"kind"`
-	Priority     string   `json:"priority"`
-	AssigneeID   string   `json:"assigneeId"`
-	ModuleIDs    []string `json:"moduleIds"`
-	MemberIDs    []string `json:"memberIds"`
-	WorkflowID   string   `json:"workflowId"`
-	ParentTaskID string   `json:"parentTaskId"`
+	Title           string   `json:"title"`
+	Description     string   `json:"description"`
+	Kind            string   `json:"kind"`
+	Priority        string   `json:"priority"`
+	AssigneeID      string   `json:"assigneeId"`
+	ModuleIDs       []string `json:"moduleIds"`
+	MemberIDs       []string `json:"memberIds"`
+	WorkflowID      string   `json:"workflowId"`
+	ParentTaskID    string   `json:"parentTaskId"`
+	IterationNodeID string   `json:"iterationNodeId"`
 	// StartsOn / EndsOn 是任务计划起止日期（YYYY-MM-DD，可空）。
 	StartsOn string `json:"startsOn"`
 	EndsOn   string `json:"endsOn"`
@@ -338,6 +339,7 @@ func toTaskInput(req createTaskReq, iterationID string) (app.CreateTaskInput, er
 		Kind: kind, Priority: priority, AssigneeID: req.AssigneeID,
 		ModuleIDs: req.ModuleIDs, MemberIDs: req.MemberIDs,
 		WorkflowID: req.WorkflowID, Draft: req.Draft,
+		IterationNodeID: req.IterationNodeID,
 	}
 	if req.StartsOn != "" {
 		t, err := parseDate(req.StartsOn)
@@ -532,6 +534,8 @@ type updateTaskReq struct {
 	AssigneeID  *string   `json:"assigneeId"`
 	Priority    *string   `json:"priority"`
 	ModuleIDs   *[]string `json:"moduleIds"`
+	// IterationNodeID：nil 不改；空串清空为未归属；非空须是本迭代流程节点。
+	IterationNodeID *string `json:"iterationNodeId"`
 	// StartsOn / EndsOn：空串表示清空日期，未传（nil）不改。
 	StartsOn *string `json:"startsOn"`
 	EndsOn   *string `json:"endsOn"`
@@ -550,6 +554,7 @@ func (h *handlers) updateTask(w http.ResponseWriter, r *http.Request) {
 	}
 	in := app.TaskUpdateInput{
 		Title: req.Title, Description: req.Description, AssigneeID: req.AssigneeID, ModuleIDs: req.ModuleIDs,
+		IterationNodeID: req.IterationNodeID,
 	}
 	if req.Priority != nil {
 		p := planning.Priority(*req.Priority)

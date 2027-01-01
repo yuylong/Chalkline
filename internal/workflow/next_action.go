@@ -27,7 +27,7 @@ type CurrentNodeView struct {
 }
 
 // Blocker 是阻塞项明细，type ∈ artifact_missing | approval_missing | pending_reject |
-// children_not_done | iteration_tasks_not_done。
+// children_not_done | iteration_tasks_not_done | assigned_tasks_not_done。
 type Blocker struct {
 	Type       string                `json:"type"`
 	Kind       workitem.ArtifactKind `json:"kind,omitempty"`
@@ -40,7 +40,11 @@ type Blocker struct {
 	Comment string `json:"comment,omitempty"`
 	// RejectedAt 是驳回时间（RFC3339，pending_reject 专用）。
 	RejectedAt string `json:"rejected_at,omitempty"`
-	Message    string `json:"message"`
+	// Count 是未终结归属任务数（assigned_tasks_not_done 专用）。
+	Count int `json:"count,omitempty"`
+	// TaskIDs 是未终结归属任务 id 列表（assigned_tasks_not_done 专用，供控制台跳转）。
+	TaskIDs []string `json:"task_ids,omitempty"`
+	Message string   `json:"message"`
 }
 
 // ActionView 是单个节点的下一步动作。
@@ -73,7 +77,8 @@ type NextActionInputs struct {
 func (b Blocker) blocksSubmit() bool {
 	return b.Type == "artifact_missing" ||
 		b.Type == "children_not_done" ||
-		b.Type == "iteration_tasks_not_done"
+		b.Type == "iteration_tasks_not_done" ||
+		b.Type == "assigned_tasks_not_done"
 }
 
 // NextAction 生成结构化结论。判定规则（服务端事实，Agent 不得跳过）：
@@ -155,58 +160,74 @@ func NextAction(inst *Instance, in NextActionInputs) (NextActionReport, error) {
 // submitAction 组装提交动作与阻塞明细（含审批预览与驳回待表态）。
 func submitAction(inst *Instance, nodeID string, node Node, in NextActionInputs) ActionView {
 	action := ActionView{NodeID: nodeID, Tool: "chalkline_submit_step"}
-	if node.Gate == nil {
-		return action // 无门禁：提交即通过，无阻塞项
-	}
 	input := in.Inputs[nodeID]
-	res := Evaluate(*node.Gate, input, nodeSettings(inst.Definition, node))
+	s := nodeSettings(inst.Definition, node)
+	if node.Gate != nil {
+		res := Evaluate(*node.Gate, input, s)
+		for _, kind := range res.MissingArtifacts {
+			action.Blockers = append(action.Blockers, Blocker{
+				Type:    "artifact_missing",
+				Kind:    kind,
+				Message: fmt.Sprintf("需上传 %s 材料", kind),
+			})
+		}
+		if res.Approvals < res.ApprovalsNeeded {
+			action.Blockers = append(action.Blockers, Blocker{
+				Type:     "approval_missing",
+				Required: res.ApprovalsNeeded,
+				Current:  res.Approvals,
+				Roles:    node.Gate.Roles,
+				Message: fmt.Sprintf("需 %d 名 %v 角色评审确认，当前 %d",
+					res.ApprovalsNeeded, roleNames(node.Gate.Roles), res.Approvals),
+			})
+		}
+		for _, rd := range res.PendingRejectDetails {
+			msg := fmt.Sprintf("评审人 %s 最近一次决策为驳回，需其重新表态", rd.ReviewerID)
+			if rd.Comment != "" {
+				msg = fmt.Sprintf("评审人 %s 驳回：%s", rd.ReviewerID, rd.Comment)
+			}
+			b := Blocker{
+				Type:       "pending_reject",
+				ReviewerID: rd.ReviewerID,
+				Comment:    rd.Comment,
+				Message:    msg,
+			}
+			if !rd.At.IsZero() {
+				b.RejectedAt = rd.At.UTC().Format(time.RFC3339)
+			}
+			action.Blockers = append(action.Blockers, b)
+		}
+	}
+	// 收口类阻塞与门禁无关：无门禁节点（如迭代「研发」）同样要列出阻塞原因。
+	action.Blockers = append(action.Blockers, closureBlockers(input, s)...)
+	return action
+}
 
-	for _, kind := range res.MissingArtifacts {
-		action.Blockers = append(action.Blockers, Blocker{
-			Type:    "artifact_missing",
-			Kind:    kind,
-			Message: fmt.Sprintf("需上传 %s 材料", kind),
-		})
-	}
-	if res.Approvals < res.ApprovalsNeeded {
-		action.Blockers = append(action.Blockers, Blocker{
-			Type:     "approval_missing",
-			Required: res.ApprovalsNeeded,
-			Current:  res.Approvals,
-			Roles:    node.Gate.Roles,
-			Message: fmt.Sprintf("需 %d 名 %v 角色评审确认，当前 %d",
-				res.ApprovalsNeeded, roleNames(node.Gate.Roles), res.Approvals),
-		})
-	}
-	for _, rd := range res.PendingRejectDetails {
-		msg := fmt.Sprintf("评审人 %s 最近一次决策为驳回，需其重新表态", rd.ReviewerID)
-		if rd.Comment != "" {
-			msg = fmt.Sprintf("评审人 %s 驳回：%s", rd.ReviewerID, rd.Comment)
-		}
-		b := Blocker{
-			Type:       "pending_reject",
-			ReviewerID: rd.ReviewerID,
-			Comment:    rd.Comment,
-			Message:    msg,
-		}
-		if !rd.At.IsZero() {
-			b.RejectedAt = rd.At.UTC().Format(time.RFC3339)
-		}
-		action.Blockers = append(action.Blockers, b)
-	}
-	if res.ChildrenBlocked {
-		action.Blockers = append(action.Blockers, Blocker{
+// closureBlockers 把节点收口要求投影为阻塞明细（子任务 / 迭代全部任务 / 归属任务）。
+func closureBlockers(input NodeInput, s evalSettings) []Blocker {
+	var out []Blocker
+	if s.requireChildrenDone && !input.ChildrenDone {
+		out = append(out, Blocker{
 			Type:    "children_not_done",
 			Message: "子任务未全部 done，终态节点保持阻塞",
 		})
 	}
-	if res.IterationBlocked {
-		action.Blockers = append(action.Blockers, Blocker{
+	if s.requireIterationTasksDone && !input.IterationTasksDone {
+		out = append(out, Blocker{
 			Type:    "iteration_tasks_not_done",
 			Message: "迭代下存在未终结任务，节点保持阻塞",
 		})
 	}
-	return action
+	if s.requireAssignedTasksDone && input.AssignedTasksOpen > 0 {
+		out = append(out, Blocker{
+			Type:    "assigned_tasks_not_done",
+			Count:   input.AssignedTasksOpen,
+			TaskIDs: input.AssignedTaskIDs,
+			Message: fmt.Sprintf("归属该节点的任务还有 %d 个未终结（done / cancelled 后节点才可通过）",
+				input.AssignedTasksOpen),
+		})
+	}
+	return out
 }
 
 func roleNames(roles []identity.Role) []string {

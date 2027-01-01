@@ -312,6 +312,8 @@ export interface UserPreferencesView {
   iterationTaskView: DisplayMode
   taskNodeView: DisplayMode
   taskSubtaskView: DisplayMode
+  /** 迭代节点详情页「归属任务」展示形式（列表 / 卡片）。 */
+  iterationNodeTaskView: DisplayMode
   /** 最近查看的产品 id，按最后查看时间倒序（左侧「产品」菜单排序用）。 */
   recentProductIds: string[]
   /** 最近查看的迭代 id，按最后查看时间倒序。 */
@@ -328,6 +330,7 @@ export interface UserPreferencesPatch {
   iterationTaskView?: DisplayMode
   taskNodeView?: DisplayMode
   taskSubtaskView?: DisplayMode
+  iterationNodeTaskView?: DisplayMode
   recentProductIds?: string[]
   recentIterationIds?: string[]
   emailEventTypes?: string[] | null
@@ -346,6 +349,8 @@ export interface TaskView {
   priority: string
   status: string // draft | open | done | cancelled（终态投影；draft 为 is_draft 投影）
   workflowId: string
+  /** 任务归属的迭代生命周期节点 id；空/缺省 = 未归属任何节点。 */
+  iterationNodeId?: string
   /** 任务关联模块的轻量展示信息；详情响应提供完整模块信息。 */
   modules?: TaskModuleView[]
   /** 任务计划开始日期（YYYY-MM-DD）；未设置时为空。 */
@@ -815,12 +820,18 @@ export interface StreamEvent {
 // ---- next action（/tasks/{id}/next-action、/iterations/{id}/next-action）----
 
 export interface Blocker {
-  type: string // artifact_missing | approval_missing | pending_reject | children_not_done | iteration_tasks_not_done
+  // artifact_missing | approval_missing | pending_reject | children_not_done |
+  // iteration_tasks_not_done | assigned_tasks_not_done
+  type: string
   kind?: string
   required?: number
   current?: number
   roles?: string[]
   reviewer_id?: string
+  /** assigned_tasks_not_done：未终结归属任务数。 */
+  count?: number
+  /** assigned_tasks_not_done：未终结归属任务 id 列表。 */
+  task_ids?: string[]
   message: string
 }
 
@@ -862,6 +873,8 @@ export interface CreateTaskInput {
   memberIds?: string[]
   workflowId?: string
   parentTaskId?: string
+  /** 归属的迭代生命周期节点 id（可选；空 = 未归属任何节点）。 */
+  iterationNodeId?: string
   /** 任务计划开始日期（YYYY-MM-DD，可空）。 */
   startsOn?: string
   /** 任务计划结束日期（YYYY-MM-DD，可空）；设置时须不早于 startsOn。 */

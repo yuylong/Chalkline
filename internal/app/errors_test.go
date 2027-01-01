@@ -100,6 +100,18 @@ func TestGateErrorsHaveHintAndDetails(t *testing.T) {
 		t.Errorf("childrenBlocked 应为 true: %#v", gate.Details)
 	}
 
+	// 归属任务未终结（不变量 26）：details 带数量，hint 可直接转述。
+	assigned := MapError(&workflow.GateBlockedError{
+		NodeID: "build", Reason: workflow.GateBlockedAssignedTasksIncomplete, OpenTasks: 2,
+	})
+	if assigned.Code != "GATE_BLOCKED" || assigned.Details["assignedTasksBlocked"] != true ||
+		assigned.Details["openTasks"] != 2 {
+		t.Fatalf("assignedTasksBlocked / openTasks 缺失: %#v", assigned.Details)
+	}
+	if !strings.Contains(assigned.Hint, "2") {
+		t.Errorf("hint 应包含未终结数量: %q", assigned.Hint)
+	}
+
 	// 结构化错误仍满足既有哨兵匹配契约（errors.Is）。
 	if !errors.Is(&workflow.ArtifactMissingError{NodeID: "x"}, workflow.ErrArtifactMissing) {
 		t.Error("ArtifactMissingError 应 Unwrap 到 ErrArtifactMissing")

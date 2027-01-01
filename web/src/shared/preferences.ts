@@ -17,6 +17,7 @@ export const DEFAULT_PREFERENCES: UserPreferencesView = {
   iterationTaskView: 'list',
   taskNodeView: 'card',
   taskSubtaskView: 'list',
+  iterationNodeTaskView: 'list',
   recentProductIds: [],
   recentIterationIds: [],
   emailEventTypes: null,

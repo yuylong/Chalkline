@@ -3,7 +3,8 @@
   "lanes": {
     "draft": "Draft",
     "cancelled": "Cancelled",
-    "done": "Done"
+    "done": "Done",
+    "unassignedNode": "Unassigned"
   },
   "tasks": {
     "empty": "No tasks in this iteration",
@@ -25,7 +26,11 @@
     "backToIteration": "Back to iteration",
     "iterationInfo": "Iteration: {{number}} {{name}}",
     "enteredAt": "Entered {{time}}",
-    "completedAt": "Completed {{time}}"
+    "completedAt": "Completed {{time}}",
+    "assignedTitle": "Assigned tasks ({{count}})",
+    "assignedEmpty": "No tasks assigned to this node",
+    "assignedBlockedAlert": "{{count}} assigned tasks are still open; the node can pass only after they finish",
+    "viewAssignedTasks": "View assigned tasks"
   },
   "charts": {
     "burndown": "Burndown",
@@ -59,7 +64,8 @@
     "stages": {
       "listTitle": "Stage list",
       "cardTitle": "Stage lanes",
-      "empty": "No lifecycle nodes loaded."
+      "empty": "No lifecycle nodes loaded.",
+      "assignedBlocked": "{{count}} open assigned tasks"
     },
     "currentNode": {
       "title": "Current node summary",
@@ -111,6 +117,9 @@
       "priorityLabel": "Priority",
       "assigneeLabel": "Assignee (optional)",
       "assigneePlaceholder": "Unclaimed",
+      "iterationNodeLabel": "Owning node (optional)",
+      "iterationNodePlaceholder": "No owning node",
+      "iterationNodeExtra": "A node can pass only after all its assigned tasks finish; leave empty for no owning node",
       "rangeLabel": "Planned start and end dates (optional)",
       "modulesLabel": "Related modules (optional)",
       "modulesPlaceholder": "No modules",

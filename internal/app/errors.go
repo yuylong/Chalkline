@@ -294,6 +294,11 @@ func gateBlockedError(err error) *Error {
 		case workflow.GateBlockedIterationTasksOpen:
 			d["iterationBlocked"] = true
 			e.Hint = fmt.Sprintf("节点「%s」需迭代下全部任务终结后才能提交；先完成或中止剩余任务再重试", gb.NodeID)
+		case workflow.GateBlockedAssignedTasksIncomplete:
+			d["assignedTasksBlocked"] = true
+			d["openTasks"] = gb.OpenTasks
+			e.Hint = fmt.Sprintf("节点「%s」还有 %d 个归属任务未终结；先完成或中止这些任务再重试（未归属任务不阻塞节点）",
+				gb.NodeID, gb.OpenTasks)
 		default:
 			e.Hint = "节点门禁未满足，请查看当前节点状态与阻塞原因后再重试"
 		}

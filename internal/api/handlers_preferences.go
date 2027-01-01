@@ -25,15 +25,16 @@ func (h *handlers) getPreferences(w http.ResponseWriter, r *http.Request) {
 }
 
 type updatePreferencesReq struct {
-	Locale             *string         `json:"locale"`
-	Timezone           *string         `json:"timezone"`
-	IterationNodeView  *string         `json:"iterationNodeView"`
-	IterationTaskView  *string         `json:"iterationTaskView"`
-	TaskNodeView       *string         `json:"taskNodeView"`
-	TaskSubtaskView    *string         `json:"taskSubtaskView"`
-	RecentProductIDs   *[]string       `json:"recentProductIds"`
-	RecentIterationIDs *[]string       `json:"recentIterationIds"`
-	EmailEventTypes    json.RawMessage `json:"emailEventTypes"`
+	Locale                *string         `json:"locale"`
+	Timezone              *string         `json:"timezone"`
+	IterationNodeView     *string         `json:"iterationNodeView"`
+	IterationTaskView     *string         `json:"iterationTaskView"`
+	TaskNodeView          *string         `json:"taskNodeView"`
+	TaskSubtaskView       *string         `json:"taskSubtaskView"`
+	IterationNodeTaskView *string         `json:"iterationNodeTaskView"`
+	RecentProductIDs      *[]string       `json:"recentProductIds"`
+	RecentIterationIDs    *[]string       `json:"recentIterationIds"`
+	EmailEventTypes       json.RawMessage `json:"emailEventTypes"`
 }
 
 func (h *handlers) patchPreferences(w http.ResponseWriter, r *http.Request) {
@@ -48,14 +49,15 @@ func (h *handlers) patchPreferences(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := app.UserPreferencesInput{
-		Locale:             req.Locale,
-		Timezone:           req.Timezone,
-		IterationNodeView:  req.IterationNodeView,
-		IterationTaskView:  req.IterationTaskView,
-		TaskNodeView:       req.TaskNodeView,
-		TaskSubtaskView:    req.TaskSubtaskView,
-		RecentProductIDs:   req.RecentProductIDs,
-		RecentIterationIDs: req.RecentIterationIDs,
+		Locale:                req.Locale,
+		Timezone:              req.Timezone,
+		IterationNodeView:     req.IterationNodeView,
+		IterationTaskView:     req.IterationTaskView,
+		TaskNodeView:          req.TaskNodeView,
+		TaskSubtaskView:       req.TaskSubtaskView,
+		IterationNodeTaskView: req.IterationNodeTaskView,
+		RecentProductIDs:      req.RecentProductIDs,
+		RecentIterationIDs:    req.RecentIterationIDs,
 	}
 	if req.EmailEventTypes != nil {
 		// 显式 null = 恢复默认（接收全部）；数组 = 显式白名单（空数组 = 不接收任何事件邮件）。

@@ -166,7 +166,8 @@ func (s *Service) PromoteTask(ctx context.Context, actor Actor, taskID string) (
 				Number: string(number), Title: node.Title, Description: node.Description,
 				Kind: string(node.Kind), AssigneeID: node.AssigneeID, Priority: string(node.Priority),
 				Status: string(planning.TaskOpen), WorkflowID: node.WorkflowID,
-				StartsOn: taskDateString(node.StartsOn), EndsOn: taskDateString(node.EndsOn),
+				IterationNodeID: node.IterationNodeID,
+				StartsOn:        taskDateString(node.StartsOn), EndsOn: taskDateString(node.EndsOn),
 			}
 			if node.ParentID != nil {
 				v.ParentID = *node.ParentID

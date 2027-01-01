@@ -44,12 +44,16 @@ const (
 	GateBlockedChildrenIncomplete GateBlockedReason = "children_incomplete"
 	// GateBlockedIterationTasksOpen 节点需迭代下全部任务终结。
 	GateBlockedIterationTasksOpen GateBlockedReason = "iteration_tasks_incomplete"
+	// GateBlockedAssignedTasksIncomplete 节点需归属该节点的任务全部终结（不变量 26）。
+	GateBlockedAssignedTasksIncomplete GateBlockedReason = "assigned_tasks_incomplete"
 )
 
 // GateBlockedError 携带节点与阻塞原因，供 app 层组装 GATE_BLOCKED 的 hint / details。
 type GateBlockedError struct {
 	NodeID string
 	Reason GateBlockedReason
+	// OpenTasks 是归属任务未终结数量（GateBlockedAssignedTasksIncomplete 专用）。
+	OpenTasks int
 }
 
 func (e *GateBlockedError) Error() string {
@@ -58,6 +62,9 @@ func (e *GateBlockedError) Error() string {
 		return fmt.Sprintf("%s: 节点 %s 需全部子任务 done 后才可提交", ErrGateBlocked, e.NodeID)
 	case GateBlockedIterationTasksOpen:
 		return fmt.Sprintf("%s: 节点 %s 需迭代下全部任务终结后才可提交", ErrGateBlocked, e.NodeID)
+	case GateBlockedAssignedTasksIncomplete:
+		return fmt.Sprintf("%s: 节点 %s 还有 %d 个归属任务未终结，需全部 done / cancelled 后才可提交",
+			ErrGateBlocked, e.NodeID, e.OpenTasks)
 	default:
 		return fmt.Sprintf("%s: 节点 %s 门禁未满足", ErrGateBlocked, e.NodeID)
 	}

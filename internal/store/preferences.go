@@ -11,14 +11,16 @@ import (
 // UserPreferences 是个人界面偏好：控制台界面语言、迭代节点、迭代任务、任务节点与任务子任务的展示形式，
 // 最近查看的产品 / 迭代 id（按最后查看时间倒序）、邮件通知事件类型白名单，以及个人 IANA 时区。
 type UserPreferences struct {
-	Locale             string
-	Timezone           string // IANA 时区名；空串 = 未设置，跟随系统默认时区
-	IterationNodeView  string
-	IterationTaskView  string
-	TaskNodeView       string
-	TaskSubtaskView    string
-	RecentProductIDs   []string
-	RecentIterationIDs []string
+	Locale            string
+	Timezone          string // IANA 时区名；空串 = 未设置，跟随系统默认时区
+	IterationNodeView string
+	IterationTaskView string
+	TaskNodeView      string
+	TaskSubtaskView   string
+	// IterationNodeTaskView 是迭代节点详情页「归属任务」展示形式（card / list）。
+	IterationNodeTaskView string
+	RecentProductIDs      []string
+	RecentIterationIDs    []string
 	// EmailEventTypes 是希望接收邮件的事件类型白名单：nil = 接收全部（默认），
 	// 非 nil（可为空）= 仅接收列表内类型。
 	EmailEventTypes []string
@@ -28,13 +30,14 @@ type UserPreferences struct {
 // 界面语言默认简体中文；阶段节点用放行的卡片；任务条目多，用纵向列表便于批量梳理；
 // 邮件通知默认接收全部（EmailEventTypes 为 nil）。
 var DefaultUserPreferences = UserPreferences{
-	Locale:             "zh-CN",
-	IterationNodeView:  "card",
-	IterationTaskView:  "list",
-	TaskNodeView:       "card",
-	TaskSubtaskView:    "list",
-	RecentProductIDs:   []string{},
-	RecentIterationIDs: []string{},
+	Locale:                "zh-CN",
+	IterationNodeView:     "card",
+	IterationTaskView:     "list",
+	TaskNodeView:          "card",
+	TaskSubtaskView:       "list",
+	IterationNodeTaskView: "list",
+	RecentProductIDs:      []string{},
+	RecentIterationIDs:    []string{},
 }
 
 // UserLocaleTimezone 是成员的语言与时区偏好（管理台成员列表 / 编辑表单用）。
@@ -79,10 +82,11 @@ func UserPreferencesOf(ctx context.Context, q Querier, userID string) (UserPrefe
 	prefs := DefaultUserPreferences
 	err := q.QueryRow(ctx,
 		`SELECT locale, timezone, iteration_node_view, iteration_task_view, task_node_view, task_subtask_view,
-		        recent_product_ids, recent_iteration_ids, email_event_types
+		        iteration_node_task_view, recent_product_ids, recent_iteration_ids, email_event_types
 		   FROM user_preferences WHERE user_id = $1`,
 		userID).Scan(&prefs.Locale, &prefs.Timezone, &prefs.IterationNodeView, &prefs.IterationTaskView,
-		&prefs.TaskNodeView, &prefs.TaskSubtaskView, &prefs.RecentProductIDs, &prefs.RecentIterationIDs,
+		&prefs.TaskNodeView, &prefs.TaskSubtaskView, &prefs.IterationNodeTaskView,
+		&prefs.RecentProductIDs, &prefs.RecentIterationIDs,
 		&prefs.EmailEventTypes)
 	if errors.Is(err, ErrNotFound) {
 		return DefaultUserPreferences, nil
@@ -98,8 +102,8 @@ func UpsertUserPreferences(ctx context.Context, q Querier, userID string, prefs 
 	_, err := q.Exec(ctx,
 		`INSERT INTO user_preferences
 		     (user_id, locale, timezone, iteration_node_view, iteration_task_view, task_node_view, task_subtask_view,
-		      recent_product_ids, recent_iteration_ids, email_event_types)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		      iteration_node_task_view, recent_product_ids, recent_iteration_ids, email_event_types)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		 ON CONFLICT (user_id) DO UPDATE
 		   SET locale = EXCLUDED.locale,
 		       timezone = EXCLUDED.timezone,
@@ -107,13 +111,14 @@ func UpsertUserPreferences(ctx context.Context, q Querier, userID string, prefs 
 		       iteration_task_view = EXCLUDED.iteration_task_view,
 		       task_node_view = EXCLUDED.task_node_view,
 		       task_subtask_view = EXCLUDED.task_subtask_view,
+		       iteration_node_task_view = EXCLUDED.iteration_node_task_view,
 		       recent_product_ids = EXCLUDED.recent_product_ids,
 		       recent_iteration_ids = EXCLUDED.recent_iteration_ids,
 		       email_event_types = EXCLUDED.email_event_types,
 		       updated_at = now()`,
 		userID, prefs.Locale, prefs.Timezone, prefs.IterationNodeView, prefs.IterationTaskView, prefs.TaskNodeView,
-		prefs.TaskSubtaskView, nonNilIDs(prefs.RecentProductIDs), nonNilIDs(prefs.RecentIterationIDs),
-		prefs.EmailEventTypes)
+		prefs.TaskSubtaskView, prefs.IterationNodeTaskView, nonNilIDs(prefs.RecentProductIDs),
+		nonNilIDs(prefs.RecentIterationIDs), prefs.EmailEventTypes)
 	return err
 }
 

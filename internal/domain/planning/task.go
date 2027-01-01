@@ -77,7 +77,10 @@ type Task struct {
 	Priority    Priority
 	Status      TaskStatus
 	WorkflowID  string // 子任务默认继承父任务模板，可按 kind 覆盖
-	CreatedAt   time.Time
+	// IterationNodeID 是任务归属的迭代生命周期节点 id（单值、可选；空串 = 未归属任何节点）。
+	// 归属节点须存在，节点通过要求归属任务全部终结（不变量 26）。
+	IterationNodeID string
+	CreatedAt       time.Time
 	// StartsOn / EndsOn 是任务计划起止日期（可空；零值表示未设置）。
 	StartsOn time.Time
 	EndsOn   time.Time

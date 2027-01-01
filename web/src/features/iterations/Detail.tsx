@@ -208,6 +208,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         moduleIds: v.moduleIds ?? [],
         memberIds: v.memberIds ?? [],
         workflowId: v.workflowId ?? '',
+        iterationNodeId: v.iterationNodeId ?? '',
         startsOn: v.range?.[0] ? v.range[0].format('YYYY-MM-DD') : '',
         endsOn: v.range?.[1] ? v.range[1].format('YYYY-MM-DD') : '',
         draft: v.draft ?? false,
@@ -232,7 +233,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
     })),
   })
   // 草稿无实例视图（查询被禁用，isPending 恒为 true），用 isLoading 判定真正在拉取。
-  const wfLoading = wfQueries.some((q) => q.isLoading)
+  const wfLoading = wfQueries.some((q) => q.isLoading) || wfQuery.isLoading
   const wfMap = new Map<string, InstanceView | undefined>()
   tasks.forEach((t, i) => wfMap.set(t.id, wfQueries[i].data))
   const memberNames = memberNameMap(membersQuery.data?.items ?? [])
@@ -251,6 +252,14 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
   // 不能直接 .find，否则整页渲染抛异常。
   const blockersOf = (nodeId: string): Blocker[] | undefined =>
     (nextQuery.data?.nextActions ?? []).find((a) => a.nodeId === nodeId)?.blockers
+  const assignedOpenCount = (nodeId: string): number =>
+    tasks.filter(
+      (task) =>
+        task.iterationNodeId === nodeId &&
+        !task.draft &&
+        task.status !== 'done' &&
+        task.status !== 'cancelled',
+    ).length
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -366,6 +375,11 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
                     <Tag color={meta?.color ?? 'default'} style={{ marginInlineEnd: 0 }}>
                       {metaLabel(t, nodeStatusMeta, n.status)}
                     </Tag>
+                    {assignedOpenCount(n.id) > 0 && (
+                      <Tag color="warning" style={{ marginInlineEnd: 0 }}>
+                        {t('detail.stages.assignedBlocked', { count: assignedOpenCount(n.id) })}
+                      </Tag>
+                    )}
                     <Space size={16} style={{ flex: '0 0 auto', fontSize: 12, color: '#999' }}>
                       {n.enteredAt && <span>{t('detail.stageEntered', { time: fmtTime(n.enteredAt) })}</span>}
                       {n.completedAt && <span>{t('detail.stageCompleted', { time: fmtTime(n.completedAt) })}</span>}
@@ -397,6 +411,11 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
                   <Tag color={meta?.color ?? 'default'} style={{ marginTop: 6 }}>
                     {metaLabel(t, nodeStatusMeta, n.status)}
                   </Tag>
+                  {assignedOpenCount(n.id) > 0 && (
+                    <Tag color="warning" style={{ marginTop: 4 }}>
+                      {t('detail.stages.assignedBlocked', { count: assignedOpenCount(n.id) })}
+                    </Tag>
+                  )}
                   <div style={{ fontSize: 11, color: '#999', marginTop: 4 }}>
                     {n.enteredAt && <div>{t('detail.stageEntered', { time: fmtTime(n.enteredAt) })}</div>}
                     {n.completedAt && <div>{t('detail.stageCompleted', { time: fmtTime(n.completedAt) })}</div>}
@@ -475,6 +494,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
           <TaskList
             tasks={tasks}
             workflows={wfMap}
+            iterationWorkflow={wfQuery.data}
             memberNames={memberNames}
             loading={wfLoading}
           />
@@ -482,6 +502,7 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
           <TaskBoard
             tasks={tasks}
             workflows={wfMap}
+            iterationWorkflow={wfQuery.data}
             memberNames={memberNames}
             loading={wfLoading}
           />
@@ -605,6 +626,18 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
               />
             </Form.Item>
           </Space>
+          <Form.Item
+            name="iterationNodeId"
+            label={t('detail.taskForm.iterationNodeLabel')}
+            extra={t('detail.taskForm.iterationNodeExtra')}
+          >
+            <Select
+              style={{ width: 220 }}
+              allowClear
+              placeholder={t('detail.taskForm.iterationNodePlaceholder')}
+              options={stages.map((n) => ({ value: n.id, label: n.name }))}
+            />
+          </Form.Item>
           <Form.Item name="range" label={t('detail.taskForm.rangeLabel')}>
             <DatePicker.RangePicker style={{ width: '100%' }} />
           </Form.Item>

@@ -141,12 +141,15 @@ edges:
   passed(node) = 无未决 reject
                  AND 有效 approve 数 >= gate.approvals
                  AND 必需材料齐备
-  （无 gate 的节点：提交即 passed）
+                 AND 归属该节点的任务全部终结（不变量 26；无归属任务则自然满足）
+  （无 gate 的节点：提交即 passed，但收口要求仍须满足）
 ```
 
 父任务收口：`require_children_done: true` 时，父任务的终态节点在全部子任务终结（`done`，或经中止流程 `cancelled`）之前保持阻塞。
 
 迭代收口：节点声明 `require_iteration_tasks_done: true` 时，迭代下存在未终结任务（`open`）则该节点保持阻塞，`get_next_action` 在 `blockers` 中返回缺失项。
+
+节点收口（归属任务，不变量 26）：迭代节点始终要求归属该节点的正式任务全部终结（`done` / `cancelled`）；未归属任何节点的任务不阻塞任何节点。适用于有无门禁的全部迭代节点；提交被阻塞时返回 `409 GATE_BLOCKED`（details 含 `assignedTasksBlocked` / `openTasks`），`get_next_action` 的 `blockers` 返回 `assigned_tasks_not_done`（`count` 为未终结数，`task_ids` 供跳转入口）。
 
 **中止（实例级）**：正式任务的终止出口（任务不可删除，见 [model.md](model.md)「任务中止」）。中止不依赖模板声明 `cancelled` 终态节点——由引擎在审批通过后置位实例级 `Cancelled`：
 

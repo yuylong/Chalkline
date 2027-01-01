@@ -4,24 +4,28 @@
 // 评审意见。
 // 「返回迭代页」回到来源页（首页或迭代详情页，跳转时带上 from；直接打开
 // URL 时回退到迭代详情页）。
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { App, Button, Card, Result, Space, Tag, Typography } from 'antd'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Alert, App, Button, Card, Result, Segmented, Space, Tag, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { apiGet, apiPost } from '../../shared/api'
+import { displayModeOptions, useUserPreferences } from '../../shared/preferences'
 import { fmtTime, memberNameMap, metaLabel, nodeStatusMeta } from '../../shared/status'
 import { DetailError, PageLoading } from '../../shared/ui'
 import type {
   ArtifactRef,
+  DisplayMode,
   InstanceView,
   IterationDetail,
   ListEnvelope,
   MemberView,
   NextActionReport,
   NodeOpResult,
+  TaskView,
   WhoamiView,
 } from '../../shared/types'
 import { CurrentNodeDetail } from '../gates/CurrentNodePanel'
+import NodeTasks from './NodeTasks'
 
 export default function IterationCurrentNodePage() {
   const { id = '', nodeId = '' } = useParams()
@@ -30,6 +34,7 @@ export default function IterationCurrentNodePage() {
   const queryClient = useQueryClient()
   const { message } = App.useApp()
   const { t } = useTranslation('iterations')
+  const { prefs, loading: prefsLoading, update } = useUserPreferences()
 
   const from = (location.state as { from?: string } | null)?.from
   const goBack = () => navigate(from ?? `/iterations/${id}`)
@@ -47,6 +52,22 @@ export default function IterationCurrentNodePage() {
     queryKey: ['next-action', 'iteration', id],
     queryFn: () => apiGet<NextActionReport>(`/iterations/${id}/next-action`),
   })
+  // 归属任务区块：任务列表与任务工作流实例（查询键与迭代页 / 任务详情页一致，共享缓存）。
+  const tasksQuery = useQuery({
+    queryKey: ['tasks', id],
+    queryFn: () => apiGet<ListEnvelope<TaskView>>(`/tasks?iterationId=${encodeURIComponent(id)}`),
+  })
+  const assignedTasks = (tasksQuery.data?.items ?? []).filter((task) => task.iterationNodeId === nodeId)
+  const taskWfQueries = useQueries({
+    queries: assignedTasks.map((task) => ({
+      queryKey: ['task-workflow', task.id],
+      queryFn: () => apiGet<InstanceView>(`/tasks/${task.id}/workflow`),
+      enabled: !task.draft,
+    })),
+  })
+  const taskWfLoading = taskWfQueries.some((q) => q.isLoading)
+  const taskWfMap = new Map<string, InstanceView | undefined>()
+  assignedTasks.forEach((task, i) => taskWfMap.set(task.id, taskWfQueries[i].data))
   // 评审人 / 提交人展示用：产品成员名映射（查询键与迭代页一致，共享缓存）。
   const productId = itQuery.data?.productId ?? ''
   const membersQuery = useQuery({
@@ -80,6 +101,7 @@ export default function IterationCurrentNodePage() {
     queryClient.invalidateQueries({ queryKey: ['iteration', id] })
     queryClient.invalidateQueries({ queryKey: ['iteration-workflow', id] })
     queryClient.invalidateQueries({ queryKey: ['next-action', 'iteration', id] })
+    queryClient.invalidateQueries({ queryKey: ['tasks', id] })
     queryClient.invalidateQueries({ queryKey: ['reviews'] })
   }
 
@@ -116,6 +138,7 @@ export default function IterationCurrentNodePage() {
   const it = itQuery.data
   const meta = nodeStatusMeta[node.status]
   const blockers = (nextQuery.data?.nextActions ?? []).find((a) => a.nodeId === nodeId)?.blockers
+  const assignedBlocker = blockers?.find((b) => b.type === 'assigned_tasks_not_done')
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -136,6 +159,26 @@ export default function IterationCurrentNodePage() {
         </Space>
       </Card>
 
+      {assignedBlocker && (
+        <Alert
+          type="warning"
+          showIcon
+          message={t('currentNode.assignedBlockedAlert', { count: assignedBlocker.count ?? 0 })}
+          action={
+            <Button
+              size="small"
+              onClick={() =>
+                document
+                  .getElementById('assigned-tasks')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+            >
+              {t('currentNode.viewAssignedTasks')}
+            </Button>
+          }
+        />
+      )}
+
       <CurrentNodeDetail
         scope="iteration"
         workItemId={id}
@@ -154,6 +197,28 @@ export default function IterationCurrentNodePage() {
         starting={startMut.isPending}
         onDone={invalidate}
       />
+
+      <Card
+        id="assigned-tasks"
+        title={t('currentNode.assignedTitle', { count: assignedTasks.length })}
+        extra={
+          <Segmented
+            size="small"
+            disabled={prefsLoading}
+            value={prefs.iterationNodeTaskView}
+            onChange={(v) => update({ iterationNodeTaskView: v as DisplayMode })}
+            options={displayModeOptions(t)}
+          />
+        }
+      >
+        <NodeTasks
+          tasks={assignedTasks}
+          workflows={taskWfMap}
+          memberNames={memberNames}
+          loading={tasksQuery.isLoading || taskWfLoading}
+          view={prefs.iterationNodeTaskView}
+        />
+      </Card>
     </div>
   )
 }

@@ -8,6 +8,53 @@ export const DRAFT_LANE = '__draft__'
 export const CANCELLED_LANE = '__cancelled__'
 export const DONE_LANE = '__done__'
 
+/** 未归属任何迭代节点的任务分组键（迭代页一级分组末组）。 */
+export const UNASSIGNED_NODE = '__unassigned_node__'
+
+/** 迭代节点分组展示名：模板节点名按服务端返回原样展示，未归属走词条。 */
+export function iterationNodeGroupLabel(
+  t: TFunction,
+  key: string,
+  iterationWorkflow?: InstanceView,
+): string {
+  if (key === UNASSIGNED_NODE) return t('iterations:lanes.unassignedNode')
+  return iterationWorkflow?.nodes.find((n) => n.id === key)?.name ?? key
+}
+
+/** 按所属迭代节点分组（一级归类）：未知/空节点 id 归入「未归属」。 */
+export function groupTasksByIterationNode(
+  tasks: TaskView[],
+  iterationWorkflow?: InstanceView,
+): Map<string, TaskView[]> {
+  const known = new Set((iterationWorkflow?.nodes ?? []).map((n) => n.id))
+  const groups = new Map<string, TaskView[]>()
+  for (const task of tasks) {
+    const key =
+      task.iterationNodeId && known.has(task.iterationNodeId)
+        ? task.iterationNodeId
+        : UNASSIGNED_NODE
+    const arr = groups.get(key)
+    if (arr) arr.push(task)
+    else groups.set(key, [task])
+  }
+  return groups
+}
+
+/** 迭代节点分组顺序：迭代模板节点序优先，未归属殿后。 */
+export function orderedIterationNodeGroups(
+  groups: Map<string, TaskView[]>,
+  iterationWorkflow?: InstanceView,
+): string[] {
+  const order: string[] = []
+  for (const node of iterationWorkflow?.nodes ?? []) {
+    if (groups.has(node.id)) order.push(node.id)
+  }
+  for (const key of groups.keys()) {
+    if (!order.includes(key)) order.push(key)
+  }
+  return order
+}
+
 /** 泳道展示名：内置泳道走词条，工作流节点名按服务端返回原样展示。 */
 export function laneLabel(t: TFunction, lane: string): string {
   if (lane === DRAFT_LANE) return t('iterations:lanes.draft')

@@ -33,13 +33,13 @@ REST（M1）：
 | `GET /api/v1/current-iteration` | 我的当前迭代（未设置返回 `null`） | 登录用户 |
 | `PUT /api/v1/current-iteration` | 设为当前迭代（须对该产品可见、非终态） | 该产品成员 |
 | `DELETE /api/v1/current-iteration` | 取消当前迭代（幂等） | 登录用户 |
-| `POST /api/v1/iterations/{id}/tasks` | 建一级任务（正式任务校验当前阶段允许该类型；`draft=true` 任意阶段建草稿） | `pm` / `admin` / 产品成员 |
+| `POST /api/v1/iterations/{id}/tasks` | 建一级任务（正式任务校验当前阶段允许该类型；`draft=true` 任意阶段建草稿）；可选 `iterationNodeId` 指定归属迭代节点（须是本迭代流程节点，默认未归属） | `pm` / `admin` / 产品成员 |
 | `GET /api/v1/tasks/{id}` | 任务详情：子树、模块、工作流状态、材料、审批、中止请求、流程记录票、查看人 `permissions` | 该产品成员 |
 | `POST /api/v1/tasks/{id}/children` | 批量拆子任务（草稿父任务的子任务一律草稿） | 任务负责人 / `pm` |
 | `POST /api/v1/tasks/{id}/promote` | 草稿转正：整棵草稿子树一并转正（当前阶段须允许子树内全部类型） | `pm` / `admin` / 产品成员 |
 | `POST /api/v1/tasks/{id}/cancel-request` | 发起中止请求（理由必填；同一任务同时至多一条待审批，409 `CANCEL_REQUEST_PENDING`） | 任务负责人 / `pm` |
 | `POST /api/v1/tasks/{id}/cancel-review` | 审批中止请求（approve 经引擎置位实例级中止；reject 必填理由） | 产品 owner / `pm` / `admin` |
-| `PATCH /api/v1/tasks/{id}` | 改标题、描述、优先级、负责人、关联模块（`moduleIds` 非空即整体替换）、计划起止日期（`startsOn` / `endsOn`，空串清空） | 任务负责人 / 迭代 PM / 测试经理（tm） / 产品 owner / pm / admin |
+| `PATCH /api/v1/tasks/{id}` | 改标题、描述、优先级、负责人、关联模块（`moduleIds` 非空即整体替换）、所属迭代节点（`iterationNodeId`，空串清空为未归属）、计划起止日期（`startsOn` / `endsOn`，空串清空） | 任务负责人 / 迭代 PM / 测试经理（tm） / 产品 owner / pm / admin |
 | `DELETE /api/v1/tasks/{id}` | 删草稿（整棵草稿子树级联）；正式任务不可删（409 `TASK_NOT_DELETABLE`，终止走中止流程） | 任务负责人 / `pm` |
 | `POST /api/v1/tasks/{id}/modules` | 增删模块关联 | 任务负责人 / `pm` |
 
@@ -63,7 +63,7 @@ MCP：`create_iteration`（含 `providers`）/ `update_iteration` / `create_task
 M1 新建迁移：
 
 - `iterations`：`id` / `product_id` / `name` / `goal` / `number`（`CHK-IT<n>`）/ `starts_on` / `ends_on` / `status` / `workflow_instance_id` / 时间戳；`(product_id, number)` 唯一；名称 / 目标 / 计划日期可改，编号与 `workflow_id`（生命周期模板）创建时固化。
-- `tasks`：`id` / `product_id` / `iteration_id` / `number`（多级）/ `parent_id` / `title` / `description` / `kind` / `assignee_id` / `priority` / `workflow_id` / `starts_on` / `ends_on`（计划起止日期，可空，0037 追加）/ `workflow_instance_id` / `is_draft`（0023）/ 时间戳；编号不可变（草稿以 `draft:<id>` 占位，转正时改写为正式编号）。
+- `tasks`：`id` / `product_id` / `iteration_id` / `number`（多级）/ `parent_id` / `title` / `description` / `kind` / `assignee_id` / `priority` / `workflow_id` / `iteration_node_id`（归属迭代节点，0047，默认空 = 未归属）/ `starts_on` / `ends_on`（计划起止日期，可空，0037 追加）/ `workflow_instance_id` / `is_draft`（0023）/ 时间戳；编号不可变（草稿以 `draft:<id>` 占位，转正时改写为正式编号）。
 - `task_cancel_requests`（0023）：`task_id` / `reason` / `requested_by` / `status`（`pending` / `approved` / `rejected`）/ `decided_by` / `comment` / `decided_at` / `created_at`；中止请求与审批留痕。
 - `iteration_members`（0037）：`iteration_id` + `user_id` 联合主键 / `role`（`pm` / `dev` / `test` / `watcher`）/ `created_by` / `created_at`；成员须先是产品成员（产品隔离唯一依据）；至少保留一位 `pm`。
 - `task_members`（0037）：`task_id` + `user_id` 联合主键 / `role`（`member` / `watcher`）/ `created_by` / `created_at`；成员须先是产品成员。
@@ -86,6 +86,7 @@ M1 新建迁移：
 - 任务深度 ≤ 3（不变量 1）；模块深度 ≤ 5 归 catalog。
 - 任务进入终态前全部子任务 `done`（不变量 9，由 workflow `require_children_done` 拦截，本模块提供子任务终结状态查询）。
 - 迭代收口前未终结任务须转移/取消；终态后不可回退（不变量 10 / 11）。
+- 迭代任务可归属本迭代流程模板中的一个生命周期节点（`iteration_node_id`，单值、可选，默认未归属；非空须是模板内节点）；节点通过要求归属该节点的全部正式任务终结（`done` / `cancelled`），未归属任务不阻塞任何节点（不变量 26，节点收口输入由本模块提供）。
 - 迭代成员与任务成员须先是产品成员；迭代至少保留一位 `pm` 角色；`watcher`（跟踪者）为访客权限，只读、不可写、不可审批（跟踪者只读由 `canWorkTaskIn` / `canWorkIterationIn` / 审批入口统一拦截）。
 - 同产品可多 `active` 迭代并行（不变量 12）。
 
@@ -98,6 +99,7 @@ M1 新建迁移：
 - [ ] 正式任务删除返回 409 `TASK_NOT_DELETABLE`；中止请求待审批时不可重复发起（409 `CANCEL_REQUEST_PENDING`）；批准后任务状态为 `cancelled` 且节点状态保留。
 - [ ] 跨产品/跨迭代挂子任务、模块被拒。
 - [ ] 任务状态与工作流终态一致：终态 `done`，未到终态 `open`。
+- [ ] 任务可设置 / 修改所属节点且默认未归属；所属节点只能是本迭代流程节点；迭代节点在归属任务未终结前不能通过，归属任务全部 `done` / `cancelled` 后不再阻塞。
 - [ ] 测试全绿（含编号并发、收口拦截的集成测试）。
 
 ## 任务拆解

@@ -34,6 +34,22 @@ type fakeSvc struct {
 	getIterationFn    func(ctx context.Context, actor app.Actor, id string) (app.IterationDetail, error)
 	getArtifactFn     func(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID, kind string) (app.ArtifactView, error)
 	getNextActionFn   func(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID string) (workflow.NextActionReport, error)
+	createTaskFn      func(ctx context.Context, actor app.Actor, in app.CreateTaskInput) (app.TaskView, error)
+	updateTaskFn      func(ctx context.Context, actor app.Actor, id string, in app.TaskUpdateInput) (app.TaskView, error)
+}
+
+func (f fakeSvc) CreateTask(ctx context.Context, actor app.Actor, in app.CreateTaskInput) (app.TaskView, error) {
+	if f.createTaskFn == nil {
+		return app.TaskView{}, nil
+	}
+	return f.createTaskFn(ctx, actor, in)
+}
+
+func (f fakeSvc) UpdateTask(ctx context.Context, actor app.Actor, id string, in app.TaskUpdateInput) (app.TaskView, error) {
+	if f.updateTaskFn == nil {
+		return app.TaskView{}, nil
+	}
+	return f.updateTaskFn(ctx, actor, id, in)
 }
 
 func (f fakeSvc) SubmitStep(ctx context.Context, actor app.Actor, wtype workitem.Scope, workItemID, nodeID string, expectedVersion int64, artifacts []app.ArtifactInput, note string, generateSummary bool) (app.NodeOpResult, error) {
@@ -162,6 +178,34 @@ func newListMyWorkItemsTestHandler(fn func(context.Context, app.Actor, app.MyWor
 	d := Deps{
 		Logger: platform.NewLogger("error"),
 		Svc:    func() app.API { return fakeSvc{listMyWorkItemsFn: fn} },
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(auth.WithActor(r.Context(),
+				app.Actor{UserID: "usr_1", Username: "agent", Roles: identity.Roles{identity.RoleDev}, ViaPAT: true})))
+		})
+	}(NewHandler(d))
+}
+
+// newCreateTaskTestHandler 注入可观测的 CreateTask 实现。
+func newCreateTaskTestHandler(fn func(context.Context, app.Actor, app.CreateTaskInput) (app.TaskView, error)) http.Handler {
+	d := Deps{
+		Logger: platform.NewLogger("error"),
+		Svc:    func() app.API { return fakeSvc{createTaskFn: fn} },
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(auth.WithActor(r.Context(),
+				app.Actor{UserID: "usr_1", Username: "agent", Roles: identity.Roles{identity.RoleDev}, ViaPAT: true})))
+		})
+	}(NewHandler(d))
+}
+
+// newUpdateTaskTestHandler 注入可观测的 UpdateTask 实现。
+func newUpdateTaskTestHandler(fn func(context.Context, app.Actor, string, app.TaskUpdateInput) (app.TaskView, error)) http.Handler {
+	d := Deps{
+		Logger: platform.NewLogger("error"),
+		Svc:    func() app.API { return fakeSvc{updateTaskFn: fn} },
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -733,4 +777,63 @@ func TestSubscriptionsListenReturnsImmediately(t *testing.T) {
 func rawJSON(v map[string]any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+// TestCreateTaskIterationNodePassThrough 校验 create_task 透传可选 iterationNodeId（Issue #51）。
+func TestCreateTaskIterationNodePassThrough(t *testing.T) {
+	var got app.CreateTaskInput
+	h := newCreateTaskTestHandler(func(_ context.Context, _ app.Actor, in app.CreateTaskInput) (app.TaskView, error) {
+		got = in
+		return app.TaskView{ID: "tsk_1", IterationNodeID: in.IterationNodeID}, nil
+	})
+	code, out := callMCP(t, h, "tools/call", map[string]any{
+		"name": "chalkline_create_task",
+		"arguments": map[string]any{
+			"iterationId": "itr_1", "title": "实现能力", "kind": "dev", "iterationNodeId": "build",
+		},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("tools/call 应 200，实际 %d: %v", code, out)
+	}
+	if result := unwrapResult(t, out); result["isError"] == true {
+		t.Fatalf("create_task 不应报错: %v", out)
+	}
+	if got.IterationNodeID != "build" {
+		t.Fatalf("iterationNodeId 应透传 build，实际 %q", got.IterationNodeID)
+	}
+}
+
+// TestUpdateTaskIterationNodePassThrough 校验 update_task：传值设置、空串清空、未传不改（nil）。
+func TestUpdateTaskIterationNodePassThrough(t *testing.T) {
+	var got app.TaskUpdateInput
+	h := newUpdateTaskTestHandler(func(_ context.Context, _ app.Actor, id string, in app.TaskUpdateInput) (app.TaskView, error) {
+		got = in
+		return app.TaskView{ID: id}, nil
+	})
+	call := func(args map[string]any) {
+		t.Helper()
+		args["taskId"] = "tsk_1"
+		code, out := callMCP(t, h, "tools/call", map[string]any{
+			"name": "chalkline_update_task", "arguments": args,
+		})
+		if code != http.StatusOK {
+			t.Fatalf("tools/call 应 200，实际 %d: %v", code, out)
+		}
+		if result := unwrapResult(t, out); result["isError"] == true {
+			t.Fatalf("update_task 不应报错: %v", out)
+		}
+	}
+
+	call(map[string]any{"iterationNodeId": "build"})
+	if got.IterationNodeID == nil || *got.IterationNodeID != "build" {
+		t.Fatalf("iterationNodeId 应为 build，实际 %v", got.IterationNodeID)
+	}
+	call(map[string]any{"iterationNodeId": ""})
+	if got.IterationNodeID == nil || *got.IterationNodeID != "" {
+		t.Fatalf("空串应清空为未归属，实际 %v", got.IterationNodeID)
+	}
+	call(map[string]any{"title": "改标题"})
+	if got.IterationNodeID != nil {
+		t.Fatalf("未传 iterationNodeId 应保持 nil（不改），实际 %q", *got.IterationNodeID)
+	}
 }

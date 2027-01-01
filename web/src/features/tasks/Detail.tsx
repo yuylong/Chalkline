@@ -56,6 +56,7 @@ import type {
   CancelRequestView,
   CreateTaskInput,
   DisplayMode,
+  InstanceView,
   ListEnvelope,
   IterationMemberView,
   MemberView,
@@ -122,6 +123,12 @@ export default function TaskDetailPage() {
   const iterationMembersQuery = useQuery({
     queryKey: ['iteration-members', iterationId],
     queryFn: () => apiGet<ListEnvelope<IterationMemberView>>(`/iterations/${iterationId}/members`),
+    enabled: iterationId !== '',
+  })
+  // 所属节点的候选范围：本迭代生命周期流程节点（按模板顺序）。
+  const iterationWorkflowQuery = useQuery({
+    queryKey: ['iteration-workflow', iterationId],
+    queryFn: () => apiGet<InstanceView>(`/iterations/${iterationId}/workflow`),
     enabled: iterationId !== '',
   })
   const memberNames = memberNameMap(membersQuery.data?.items ?? [])
@@ -264,6 +271,7 @@ export default function TaskDetailPage() {
     priority: string
     assigneeId?: string
     moduleIds?: string[]
+    iterationNodeId?: string
     range?: [dayjs.Dayjs, dayjs.Dayjs]
   }>()
   const updateMut = useMutation({
@@ -272,6 +280,7 @@ export default function TaskDetailPage() {
       priority: string
       assigneeId?: string
       moduleIds?: string[]
+      iterationNodeId?: string
       range?: [dayjs.Dayjs, dayjs.Dayjs]
     }) =>
       apiPatch<TaskView>(`/tasks/${id}`, {
@@ -279,6 +288,7 @@ export default function TaskDetailPage() {
         priority: v.priority,
         assigneeId: v.assigneeId ?? '',
         moduleIds: v.moduleIds ?? [],
+        iterationNodeId: v.iterationNodeId ?? '',
         startsOn: v.range?.[0] ? v.range[0].format('YYYY-MM-DD') : '',
         endsOn: v.range?.[1] ? v.range[1].format('YYYY-MM-DD') : '',
       }),
@@ -396,6 +406,7 @@ export default function TaskDetailPage() {
                     priority: task.priority,
                     assigneeId: task.assigneeId || undefined,
                     moduleIds: (task.modules ?? []).map((m) => m.id),
+                    iterationNodeId: task.iterationNodeId || undefined,
                     range:
                       task.startsOn || task.endsOn
                         ? [
@@ -1138,6 +1149,7 @@ export default function TaskDetailPage() {
             priority: string
             assigneeId?: string
             moduleIds?: string[]
+            iterationNodeId?: string
             range?: [dayjs.Dayjs, dayjs.Dayjs]
           }) => updateMut.mutate(v)}
           style={{ marginTop: 16 }}
@@ -1184,6 +1196,21 @@ export default function TaskDetailPage() {
               placeholder={t('detail.noModules')}
               style={{ width: '100%' }}
               treeData={moduleTreeData(modulesQuery.data?.items ?? [])}
+            />
+          </Form.Item>
+          <Form.Item
+            name="iterationNodeId"
+            label={t('detail.fieldIterationNode')}
+            extra={t('detail.iterationNodeExtra')}
+          >
+            <Select
+              style={{ width: 220 }}
+              allowClear
+              placeholder={t('detail.iterationNodePlaceholder')}
+              options={(iterationWorkflowQuery.data?.nodes ?? []).map((n) => ({
+                value: n.id,
+                label: n.name,
+              }))}
             />
           </Form.Item>
           <Form.Item name="range" label={t('detail.rangeLabel')}>

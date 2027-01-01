@@ -340,14 +340,17 @@ type NodeOpResult struct {
 
 // GateResultView 是门禁裁决视图（GATE_BLOCKED 细节与评审人列表）。
 type GateResultView struct {
-	Passed            bool     `json:"passed"`
-	Approvals         int      `json:"approvals"`
-	ApprovalsNeeded   int      `json:"approvalsNeeded"`
-	PendingRejects    []string `json:"pendingRejects,omitempty"`
-	MissingArtifacts  []string `json:"missingArtifacts,omitempty"`
-	ChildrenBlocked   bool     `json:"childrenBlocked,omitempty"`
-	IterationBlocked  bool     `json:"iterationBlocked,omitempty"`
-	EligibleReviewers []string `json:"eligibleReviewers,omitempty"`
+	Passed           bool     `json:"passed"`
+	Approvals        int      `json:"approvals"`
+	ApprovalsNeeded  int      `json:"approvalsNeeded"`
+	PendingRejects   []string `json:"pendingRejects,omitempty"`
+	MissingArtifacts []string `json:"missingArtifacts,omitempty"`
+	ChildrenBlocked  bool     `json:"childrenBlocked,omitempty"`
+	IterationBlocked bool     `json:"iterationBlocked,omitempty"`
+	// AssignedTasksBlocked / AssignedTasksOpen：归属该节点的任务未全部终结（不变量 26）。
+	AssignedTasksBlocked bool     `json:"assignedTasksBlocked,omitempty"`
+	AssignedTasksOpen    int      `json:"assignedTasksOpen,omitempty"`
+	EligibleReviewers    []string `json:"eligibleReviewers,omitempty"`
 	// PendingRejectDetails 与 PendingRejects 同序，携带驳回理由与时间。
 	PendingRejectDetails []RejectDetailView `json:"pendingRejectDetails,omitempty"`
 }
@@ -546,6 +549,11 @@ func (s *Service) SubmitStep(ctx context.Context, actor Actor, wtype workitem.Sc
 				return err
 			}
 			in.IterationTasksDone = open == 0
+			assigned, err := store.CountUnfinishedTasksAssignedToNode(ctx, q, workItemID, nodeID)
+			if err != nil {
+				return err
+			}
+			in.AssignedTasksOpen = int(assigned)
 		}
 
 		now := s.Now()
@@ -1334,6 +1342,25 @@ func (s *Service) ReviewStep(ctx context.Context, actor Actor, wtype workitem.Sc
 			return Invalid("驳回必须填写理由")
 		}
 		in := li.Inputs[nodeID]
+		if wtype == workitem.ScopeTask {
+			open, err := store.CountUnfinishedChildren(ctx, q, workItemID)
+			if err != nil {
+				return err
+			}
+			in.ChildrenDone = open == 0
+		}
+		if wtype == workitem.ScopeIteration {
+			open, err := store.CountUnfinishedTasksInIteration(ctx, q, workItemID)
+			if err != nil {
+				return err
+			}
+			in.IterationTasksDone = open == 0
+			assigned, err := store.CountUnfinishedTasksAssignedToNode(ctx, q, workItemID, nodeID)
+			if err != nil {
+				return err
+			}
+			in.AssignedTasksOpen = int(assigned)
+		}
 		before := readySet(li.Inst) // 评审通过可能级联就绪后继节点
 		res, _, err := li.Inst.Review(nodeID, resolveVersion(li, nodeID, expectedVersion), d, in.Decisions, in, s.Now())
 		if err != nil {
@@ -1494,6 +1521,8 @@ func (s *Service) fillNodeOpResultWithGate(ctx context.Context, q store.Querier,
 				}
 				out.Gate.ChildrenBlocked = res.ChildrenBlocked
 				out.Gate.IterationBlocked = res.IterationBlocked
+				out.Gate.AssignedTasksBlocked = res.AssignedTasksBlocked
+				out.Gate.AssignedTasksOpen = res.AssignedTasksOpen
 			}
 		}
 	}
@@ -1656,26 +1685,43 @@ func (s *Service) GetNextAction(ctx context.Context, actor Actor, wtype workitem
 	// 收口输入。
 	inputs := map[string]workflow.NodeInput{}
 	for nodeID, in := range li.Inputs {
-		if wtype == workitem.ScopeTask {
-			open, err := store.CountUnfinishedChildren(ctx, q, workItemID)
-			if err != nil {
-				return workflow.NextActionReport{}, err
-			}
-			in.ChildrenDone = open == 0
-		}
-		if wtype == workitem.ScopeIteration {
-			open, err := store.CountUnfinishedTasksInIteration(ctx, q, workItemID)
-			if err != nil {
-				return workflow.NextActionReport{}, err
-			}
-			in.IterationTasksDone = open == 0
-		}
 		inputs[nodeID] = in
 	}
 	// 模板中存在但尚无输入的节点也要有默认输入（Evaluate 需零值）。
 	for _, n := range li.Inst.Definition.Nodes {
 		if _, ok := inputs[n.ID]; !ok {
 			inputs[n.ID] = workflow.NodeInput{}
+		}
+	}
+	switch wtype {
+	case workitem.ScopeTask:
+		open, err := store.CountUnfinishedChildren(ctx, q, workItemID)
+		if err != nil {
+			return workflow.NextActionReport{}, err
+		}
+		for nodeID, in := range inputs {
+			in.ChildrenDone = open == 0
+			inputs[nodeID] = in
+		}
+	case workitem.ScopeIteration:
+		open, err := store.CountUnfinishedTasksInIteration(ctx, q, workItemID)
+		if err != nil {
+			return workflow.NextActionReport{}, err
+		}
+		assigned, err := store.ListUnfinishedTasksAssignedToNodes(ctx, q, workItemID)
+		if err != nil {
+			return workflow.NextActionReport{}, err
+		}
+		byNode := map[string][]string{}
+		for _, t := range assigned {
+			byNode[t.IterationNodeID] = append(byNode[t.IterationNodeID], t.TaskID)
+		}
+		for nodeID, in := range inputs {
+			in.IterationTasksDone = open == 0
+			ids := byNode[nodeID]
+			in.AssignedTasksOpen = len(ids)
+			in.AssignedTaskIDs = ids
+			inputs[nodeID] = in
 		}
 	}
 

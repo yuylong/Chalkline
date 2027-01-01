@@ -738,7 +738,7 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 
 	mcp.AddTool[taskCreateArg, any](s, &mcp.Tool{
 		Name:        "chalkline_create_task",
-		Description: "建任务（parentTaskId 非空即拆解）：编号由服务端分配并返回；不传 draft 时只能在迭代当前阶段 allows_task_kinds 白名单包含该类型的节点调用；draft=true 任意阶段可建草稿（不占编号、无工作流实例，须在允许节点经 chalkline_promote_task 转正）；bug 只能作为一级任务。可选 memberIds 须为所属迭代成员（初始角色 member）；assigneeId 不重复列为成员。",
+		Description: "建任务（parentTaskId 非空即拆解）：编号由服务端分配并返回；不传 draft 时只能在迭代当前阶段 allows_task_kinds 白名单包含该类型的节点调用；draft=true 任意阶段可建草稿（不占编号、无工作流实例，须在允许节点经 chalkline_promote_task 转正）；bug 只能作为一级任务。可选 memberIds 须为所属迭代成员（初始角色 member）；assigneeId 不重复列为成员。可选 iterationNodeId 指定归属的迭代生命周期节点（须属本迭代流程节点；默认空 = 未归属，未归属任务不阻塞任何节点）。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in taskCreateArg) (*mcp.CallToolResult, any, error) {
 		svc, actor, err := d.svc(ctx)
 		if err != nil {
@@ -856,20 +856,23 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		Description *string `json:"description,omitempty"`
 		AssigneeID  *string `json:"assigneeId,omitempty"`
 		Priority    *string `json:"priority,omitempty"`
+		// IterationNodeID：未传不改；空串清空为未归属；非空须是本迭代流程节点。
+		IterationNodeID *string `json:"iterationNodeId,omitempty"`
 		// StartsOn / EndsOn：只传一端时另一端沿用现值；空串 = 清空该日期。
 		StartsOn *string `json:"startsOn,omitempty"`
 		EndsOn   *string `json:"endsOn,omitempty"`
 	}, any](s, &mcp.Tool{
 		Name:        "chalkline_update_task",
-		Description: "修改任务字段：标题、描述、优先级、负责人、计划起止日期（startsOn / endsOn，YYYY-MM-DD，空串清空）。未传字段保持原值；编号、父子、所属迭代不可改。负责人变更时原负责人自动转为任务成员，新负责人若原为成员 / 跟踪者自动移出成员。",
+		Description: "修改任务字段：标题、描述、优先级、负责人、归属迭代节点（iterationNodeId，空串清空为未归属）、计划起止日期（startsOn / endsOn，YYYY-MM-DD，空串清空）。未传字段保持原值；编号、父子、所属迭代不可改。负责人变更时原负责人自动转为任务成员，新负责人若原为成员 / 跟踪者自动移出成员。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
-		TaskID      string  `json:"taskId"`
-		Title       *string `json:"title,omitempty"`
-		Description *string `json:"description,omitempty"`
-		AssigneeID  *string `json:"assigneeId,omitempty"`
-		Priority    *string `json:"priority,omitempty"`
-		StartsOn    *string `json:"startsOn,omitempty"`
-		EndsOn      *string `json:"endsOn,omitempty"`
+		TaskID          string  `json:"taskId"`
+		Title           *string `json:"title,omitempty"`
+		Description     *string `json:"description,omitempty"`
+		AssigneeID      *string `json:"assigneeId,omitempty"`
+		Priority        *string `json:"priority,omitempty"`
+		IterationNodeID *string `json:"iterationNodeId,omitempty"`
+		StartsOn        *string `json:"startsOn,omitempty"`
+		EndsOn          *string `json:"endsOn,omitempty"`
 	}) (*mcp.CallToolResult, any, error) {
 		svc, actor, err := d.svc(ctx)
 		if err != nil {
@@ -877,6 +880,7 @@ func (d Deps) registerWriteTools(s *mcp.Server) {
 		}
 		upd := app.TaskUpdateInput{
 			Title: in.Title, Description: in.Description, AssigneeID: in.AssigneeID,
+			IterationNodeID: in.IterationNodeID,
 		}
 		if in.Priority != nil {
 			p := planning.Priority(*in.Priority)
@@ -1381,6 +1385,8 @@ type taskCreateArg struct {
 	ModuleIDs    []string `json:"moduleIds,omitempty"`
 	MemberIDs    []string `json:"memberIds,omitempty"`
 	WorkflowID   string   `json:"workflowId,omitempty"`
+	// IterationNodeID 可选：归属的迭代生命周期节点 id（空 = 未归属）。
+	IterationNodeID string `json:"iterationNodeId,omitempty"`
 	// StartsOn / EndsOn 是任务计划起止日期（YYYY-MM-DD，可空）。
 	StartsOn string `json:"startsOn,omitempty"`
 	EndsOn   string `json:"endsOn,omitempty"`
@@ -1404,6 +1410,7 @@ func (a taskCreateArg) toInput() (app.CreateTaskInput, error) {
 		Kind: kind, Priority: priority, AssigneeID: a.AssigneeID,
 		ModuleIDs: a.ModuleIDs, MemberIDs: a.MemberIDs,
 		WorkflowID: a.WorkflowID, Draft: a.Draft,
+		IterationNodeID: a.IterationNodeID,
 	}
 	if a.StartsOn != "" {
 		t, err := parseDate(a.StartsOn)

@@ -39,13 +39,15 @@ type detailNode struct {
 }
 
 type detailGate struct {
-	Passed           bool     `json:"passed"`
-	Approvals        int      `json:"approvals"`
-	ApprovalsNeeded  int      `json:"approvalsNeeded"`
-	PendingRejects   []string `json:"pendingRejects,omitempty"`
-	MissingArtifacts []string `json:"missingArtifacts,omitempty"`
-	ChildrenBlocked  bool     `json:"childrenBlocked,omitempty"`
-	IterationBlocked bool     `json:"iterationBlocked,omitempty"`
+	Passed               bool     `json:"passed"`
+	Approvals            int      `json:"approvals"`
+	ApprovalsNeeded      int      `json:"approvalsNeeded"`
+	PendingRejects       []string `json:"pendingRejects,omitempty"`
+	MissingArtifacts     []string `json:"missingArtifacts,omitempty"`
+	ChildrenBlocked      bool     `json:"childrenBlocked,omitempty"`
+	IterationBlocked     bool     `json:"iterationBlocked,omitempty"`
+	AssignedTasksBlocked bool     `json:"assignedTasksBlocked,omitempty"`
+	AssignedTasksOpen    int      `json:"assignedTasksOpen,omitempty"`
 }
 
 // nodeOpSummary 是节点写工具的 summary 返回体：不含 instance 全量节点、材料正文与历史。
@@ -102,13 +104,15 @@ func (d Deps) nodeOpOut(ctx context.Context, svc app.API, actor app.Actor, scope
 	}
 	if out.Gate != nil {
 		sum.Gate = &detailGate{
-			Passed:           out.Gate.Passed,
-			Approvals:        out.Gate.Approvals,
-			ApprovalsNeeded:  out.Gate.ApprovalsNeeded,
-			PendingRejects:   out.Gate.PendingRejects,
-			MissingArtifacts: out.Gate.MissingArtifacts,
-			ChildrenBlocked:  out.Gate.ChildrenBlocked,
-			IterationBlocked: out.Gate.IterationBlocked,
+			Passed:               out.Gate.Passed,
+			Approvals:            out.Gate.Approvals,
+			ApprovalsNeeded:      out.Gate.ApprovalsNeeded,
+			PendingRejects:       out.Gate.PendingRejects,
+			MissingArtifacts:     out.Gate.MissingArtifacts,
+			ChildrenBlocked:      out.Gate.ChildrenBlocked,
+			IterationBlocked:     out.Gate.IterationBlocked,
+			AssignedTasksBlocked: out.Gate.AssignedTasksBlocked,
+			AssignedTasksOpen:    out.Gate.AssignedTasksOpen,
 		}
 	}
 	if report, err := svc.GetNextAction(ctx, actor, scope, workItemID); err == nil {

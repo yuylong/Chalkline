@@ -6,6 +6,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/yuylong/Chalkline/internal/domain/planning"
@@ -411,19 +412,21 @@ func currentNodesView(inst *workflow.Instance) []NodeStateView {
 
 // TaskView 是任务视图（status 为终态投影）。
 type TaskView struct {
-	ID          string           `json:"id"`
-	ProductID   string           `json:"productId"`
-	IterationID string           `json:"iterationId"`
-	ParentID    string           `json:"parentId,omitempty"`
-	Number      string           `json:"number"`
-	Title       string           `json:"title"`
-	Description string           `json:"description"`
-	Kind        string           `json:"kind"`
-	AssigneeID  string           `json:"assigneeId,omitempty"`
-	Priority    string           `json:"priority"`
-	Status      string           `json:"status"`
-	WorkflowID  string           `json:"workflowId"`
-	Modules     []TaskModuleView `json:"modules,omitempty"`
+	ID          string `json:"id"`
+	ProductID   string `json:"productId"`
+	IterationID string `json:"iterationId"`
+	ParentID    string `json:"parentId,omitempty"`
+	Number      string `json:"number"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Kind        string `json:"kind"`
+	AssigneeID  string `json:"assigneeId,omitempty"`
+	Priority    string `json:"priority"`
+	Status      string `json:"status"`
+	WorkflowID  string `json:"workflowId"`
+	// IterationNodeID 是任务归属的迭代生命周期节点 id（空 = 未归属任何节点）。
+	IterationNodeID string           `json:"iterationNodeId,omitempty"`
+	Modules         []TaskModuleView `json:"modules,omitempty"`
 	// StartsOn / EndsOn 是任务计划起止日期（YYYY-MM-DD）；未设置时为空。
 	StartsOn string `json:"startsOn,omitempty"`
 	EndsOn   string `json:"endsOn,omitempty"`
@@ -451,7 +454,8 @@ func (s *Service) viewTask(ctx context.Context, q store.Querier, t store.TaskRow
 		Number: t.Number, Title: t.Title, Description: t.Description,
 		Kind: string(t.Kind), AssigneeID: t.AssigneeID, Priority: string(t.Priority),
 		Status: string(planning.TaskOpen), WorkflowID: t.WorkflowID,
-		StartsOn: taskDateString(t.StartsOn), EndsOn: taskDateString(t.EndsOn),
+		IterationNodeID: t.IterationNodeID,
+		StartsOn:        taskDateString(t.StartsOn), EndsOn: taskDateString(t.EndsOn),
 	}
 	if t.ParentID != nil {
 		v.ParentID = *t.ParentID
@@ -506,6 +510,8 @@ type CreateTaskInput struct {
 	ModuleIDs    []string
 	MemberIDs    []string // 可选：任务成员（初始记 member 角色；跟踪者由 SetTaskMembers 指定）
 	WorkflowID   string   // 可选；子任务默认继承父任务模板
+	// IterationNodeID 可选：任务归属的迭代生命周期节点 id（空 = 未归属任何节点）。
+	IterationNodeID string
 	// StartsOn / EndsOn 是任务计划起止日期（可空）；设置时须 endsOn >= startsOn。
 	StartsOn *time.Time
 	EndsOn   *time.Time
@@ -541,6 +547,12 @@ func (s *Service) createTaskInTx(ctx context.Context, q store.Querier, actor Act
 	}
 	mc, err := s.mustView(ctx, q, actor, it.ProductID)
 	if err != nil {
+		return TaskView{}, err
+	}
+
+	// 所属节点（可选）：须是本迭代流程模板里的节点 id；空串 = 未归属任何节点（默认）。
+	in.IterationNodeID = strings.TrimSpace(in.IterationNodeID)
+	if err := s.validateIterationNode(ctx, q, it, in.IterationNodeID); err != nil {
 		return TaskView{}, err
 	}
 
@@ -652,6 +664,7 @@ func (s *Service) createTaskInTx(ctx context.Context, q store.Querier, actor Act
 	if err != nil {
 		return TaskView{}, MapError(err)
 	}
+	dom.IterationNodeID = in.IterationNodeID
 
 	// 计划日期校验（可空；同时设置时 ends_on >= starts_on）。
 	if err := planning.ValidateSchedule(timeVal(in.StartsOn), timeVal(in.EndsOn)); err != nil {
@@ -662,7 +675,8 @@ func (s *Service) createTaskInTx(ctx context.Context, q store.Querier, actor Act
 		ParentID: nil, Number: string(dom.Number), Title: dom.Title, Description: in.Description,
 		Kind: dom.Kind, AssigneeID: in.AssigneeID, Priority: dom.Priority,
 		WorkflowID: wfID, CreatedBy: actor.UserID,
-		StartsOn: in.StartsOn, EndsOn: in.EndsOn,
+		IterationNodeID: dom.IterationNodeID,
+		StartsOn:        in.StartsOn, EndsOn: in.EndsOn,
 	}
 	if parent != nil {
 		pid := parent.ID
@@ -749,7 +763,8 @@ func (s *Service) createTaskInTx(ctx context.Context, q store.Querier, actor Act
 	}
 
 	if err := audit(ctx, q, actor, "task.create", "task", dom.ID,
-		map[string]any{"number": string(number), "kind": string(kind), "parentId": in.ParentTaskID}); err != nil {
+		map[string]any{"number": string(number), "kind": string(kind), "parentId": in.ParentTaskID,
+			"iterationNodeId": in.IterationNodeID}); err != nil {
 		return TaskView{}, err
 	}
 	return TaskView{
@@ -757,7 +772,8 @@ func (s *Service) createTaskInTx(ctx context.Context, q store.Querier, actor Act
 		ParentID: in.ParentTaskID, Number: string(number), Title: dom.Title,
 		Description: in.Description, Kind: string(kind), AssigneeID: in.AssigneeID,
 		Priority: string(priority), Status: string(planning.TaskOpen), WorkflowID: wfID,
-		StartsOn: taskDateString(in.StartsOn), EndsOn: taskDateString(in.EndsOn),
+		IterationNodeID: dom.IterationNodeID,
+		StartsOn:        taskDateString(in.StartsOn), EndsOn: taskDateString(in.EndsOn),
 	}, nil
 }
 
@@ -820,13 +836,15 @@ func (s *Service) createDraftTaskInTx(ctx context.Context, q store.Querier, acto
 	if err != nil {
 		return TaskView{}, MapError(err)
 	}
+	dom.IterationNodeID = in.IterationNodeID
 
 	row := store.TaskRow{
 		ID: dom.ID, ProductID: dom.ProductID, IterationID: dom.IterationID,
 		ParentID: nil, Number: "draft:" + dom.ID, Title: dom.Title, Description: in.Description,
 		Kind: dom.Kind, AssigneeID: in.AssigneeID, Priority: dom.Priority,
 		WorkflowID: wfID, CreatedBy: actor.UserID, IsDraft: true,
-		StartsOn: in.StartsOn, EndsOn: in.EndsOn,
+		IterationNodeID: dom.IterationNodeID,
+		StartsOn:        in.StartsOn, EndsOn: in.EndsOn,
 	}
 	if parent != nil {
 		pid := parent.ID
@@ -889,7 +907,8 @@ func (s *Service) createDraftTaskInTx(ctx context.Context, q store.Querier, acto
 	}
 
 	if err := audit(ctx, q, actor, "task.create", "task", dom.ID,
-		map[string]any{"kind": string(kind), "parentId": in.ParentTaskID, "draft": true}); err != nil {
+		map[string]any{"kind": string(kind), "parentId": in.ParentTaskID, "draft": true,
+			"iterationNodeId": in.IterationNodeID}); err != nil {
 		return TaskView{}, err
 	}
 	return TaskView{
@@ -897,7 +916,8 @@ func (s *Service) createDraftTaskInTx(ctx context.Context, q store.Querier, acto
 		ParentID: in.ParentTaskID, Title: dom.Title,
 		Description: in.Description, Kind: string(kind), AssigneeID: in.AssigneeID,
 		Priority: string(priority), Status: string(planning.TaskStatusDraft), WorkflowID: wfID,
-		Draft: true, StartsOn: taskDateString(in.StartsOn), EndsOn: taskDateString(in.EndsOn),
+		IterationNodeID: dom.IterationNodeID,
+		Draft:           true, StartsOn: taskDateString(in.StartsOn), EndsOn: taskDateString(in.EndsOn),
 	}, nil
 }
 
@@ -927,7 +947,8 @@ func (s *Service) draftDomainOf(ctx context.Context, q store.Querier, t store.Ta
 	dom := planning.Task{
 		ID: t.ID, ProductID: t.ProductID, IterationID: t.IterationID,
 		Kind: t.Kind, Priority: t.Priority, WorkflowID: t.WorkflowID,
-		IsDraft: true, DraftDepth: depth,
+		IterationNodeID: t.IterationNodeID,
+		IsDraft:         true, DraftDepth: depth,
 	}
 	if t.ParentID != nil {
 		dom.ParentID = *t.ParentID
@@ -954,12 +975,40 @@ func parentTaskDomain(t store.TaskRow) planning.Task {
 	dom := planning.Task{
 		ID: t.ID, ProductID: t.ProductID, IterationID: t.IterationID,
 		Number: planning.TaskNumber(t.Number), Kind: t.Kind, Priority: t.Priority,
-		WorkflowID: t.WorkflowID,
+		WorkflowID: t.WorkflowID, IterationNodeID: t.IterationNodeID,
 	}
 	if t.ParentID != nil {
 		dom.ParentID = *t.ParentID
 	}
 	return dom
+}
+
+// validateIterationNode 校验所属节点（不变量 26）：空串表示未归属任何节点；
+// 非空时必须是该迭代生命周期模板里的节点 id（按迭代实例快照判定，模板后续改动不影响已有实例）。
+func (s *Service) validateIterationNode(ctx context.Context, q store.Querier, it store.IterationRow, nodeID string) error {
+	if nodeID == "" {
+		return nil
+	}
+	instRow, err := store.InstanceByWorkItem(ctx, q, workitem.ScopeIteration, it.ID)
+	if err != nil {
+		return wrapNotFound(err, "迭代流程实例不存在")
+	}
+	def, err := workflow.ParseJSON(instRow.DefinitionJSON)
+	if err != nil {
+		return MapError(err)
+	}
+	return validateIterationNodeInDefinition(def, it, nodeID)
+}
+
+// validateIterationNodeInDefinition 是 validateIterationNode 的纯函数部分（便于单测）。
+func validateIterationNodeInDefinition(def workflow.Definition, it store.IterationRow, nodeID string) error {
+	if nodeID == "" {
+		return nil
+	}
+	if _, ok := def.Node(nodeID); !ok {
+		return Invalid("所属节点 %q 不属于迭代 %s 的流程节点", nodeID, it.Number)
+	}
+	return nil
 }
 
 // ensureIterationAllowsKind 强制不变量 5：只在迭代当前节点
@@ -1468,6 +1517,7 @@ func (s *Service) viewTaskWithoutInstance(t store.TaskRow) TaskView {
 		Kind: string(t.Kind), AssigneeID: t.AssigneeID, Priority: string(t.Priority),
 		StartsOn: taskDateString(t.StartsOn), EndsOn: taskDateString(t.EndsOn),
 		Status: string(planning.TaskOpen), WorkflowID: t.WorkflowID,
+		IterationNodeID: t.IterationNodeID,
 	}
 	if t.ParentID != nil {
 		v.ParentID = *t.ParentID
@@ -1488,6 +1538,8 @@ type TaskUpdateInput struct {
 	Priority    *planning.Priority
 	// ModuleIDs 为 nil 表示不改关联；非 nil（含空切片）整体替换任务×模块关联。
 	ModuleIDs *[]string
+	// IterationNodeID：nil 表示不改；指向空串表示清空（未归属任何节点）。
+	IterationNodeID *string
 	// StartsOn / EndsOn：nil 表示不改；指向零值 time.Time 表示清空日期。
 	StartsOn *time.Time
 	EndsOn   *time.Time
@@ -1507,6 +1559,19 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, id string, in Tas
 		}
 		if err := s.canWorkTaskIn(ctx, q, actor, mc, t); err != nil {
 			return err
+		}
+		// 所属节点（不变量 26）：nil 不改；空串清空为未归属；非空须是本迭代流程节点。
+		var nodeID *string
+		if in.IterationNodeID != nil {
+			v := strings.TrimSpace(*in.IterationNodeID)
+			it, err := store.IterationByID(ctx, q, t.IterationID)
+			if err != nil {
+				return wrapNotFound(err, "迭代不存在或不可见")
+			}
+			if err := s.validateIterationNode(ctx, q, it, v); err != nil {
+				return err
+			}
+			nodeID = &v
 		}
 		// 计划日期：nil 不改；零值清空；改动后（未传的另一端沿用现值）校验顺序。
 		nextStarts, nextEnds := t.StartsOn, t.EndsOn
@@ -1533,7 +1598,8 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, id string, in Tas
 		}
 		if err := store.UpdateTask(ctx, q, id, store.TaskUpdate{
 			Title: in.Title, Description: in.Description, AssigneeID: in.AssigneeID, Priority: in.Priority,
-			StartsOn: in.StartsOn, EndsOn: in.EndsOn,
+			IterationNodeID: nodeID,
+			StartsOn:        in.StartsOn, EndsOn: in.EndsOn,
 		}); err != nil {
 			return err
 		}
@@ -1560,7 +1626,11 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, id string, in Tas
 				return err
 			}
 		}
-		if err := audit(ctx, q, actor, "task.update", "task", id, nil); err != nil {
+		var auditPayload map[string]any
+		if nodeID != nil {
+			auditPayload = map[string]any{"iterationNodeId": *nodeID}
+		}
+		if err := audit(ctx, q, actor, "task.update", "task", id, auditPayload); err != nil {
 			return err
 		}
 		updated, err := store.TaskByID(ctx, q, id)

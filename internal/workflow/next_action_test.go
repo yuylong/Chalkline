@@ -185,3 +185,42 @@ edges:
 		t.Fatalf("双 ready 应为 ready: %s", rep.Status)
 	}
 }
+
+// TestNextActionAssignedTasksBlocker 不变量 26：无门禁迭代节点也返回归属任务阻塞项，
+// 携带未终结数量与任务 id；归属任务清零后恢复 ready。
+func TestNextActionAssignedTasksBlocker(t *testing.T) {
+	def := mustParse(t, `
+id: wf-iter-block
+name: 迭代
+scope: iteration
+version: 1
+nodes:
+  - { id: build, name: 研发, type: normal }
+  - { id: done, name: 完成, type: terminal }
+edges:
+  - { from: build, to: done }
+`)
+	inst, _ := NewInstance(def, now)
+	mustStart(t, inst, "build", 1)
+	rep, err := NextAction(inst, NextActionInputs{Inputs: map[string]NodeInput{
+		"build": {AssignedTasksOpen: 2, AssignedTaskIDs: []string{"tsk_1", "tsk_2"}},
+	}})
+	if err != nil {
+		t.Fatalf("投影: %v", err)
+	}
+	if rep.Status != "blocked" {
+		t.Fatalf("归属任务未终结应 blocked: %s", rep.Status)
+	}
+	if len(rep.NextActions) != 1 || len(rep.NextActions[0].Blockers) != 1 {
+		t.Fatalf("应返回一个阻塞项: %+v", rep.NextActions)
+	}
+	b := rep.NextActions[0].Blockers[0]
+	if b.Type != "assigned_tasks_not_done" || b.Count != 2 ||
+		len(b.TaskIDs) != 2 || b.TaskIDs[0] != "tsk_1" {
+		t.Fatalf("assigned_tasks_not_done blocker 字段异常: %+v", b)
+	}
+	rep, _ = NextAction(inst, NextActionInputs{Inputs: map[string]NodeInput{"build": {}}})
+	if rep.Status != "ready" {
+		t.Fatalf("归属任务清零后应 ready: %s（blockers=%+v）", rep.Status, rep.NextActions)
+	}
+}
