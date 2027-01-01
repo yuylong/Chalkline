@@ -48,11 +48,16 @@ export default function TaskBoard({ tasks, workflows, iterationWorkflow, memberN
         const groups = groupTasksByLane(nodeTasks, workflows)
         const laneTitles = allLanes.filter((title) => (groups.get(title)?.length ?? 0) > 0)
         return (
-          <div key={nodeKey}>
-            <Space size={6} style={{ marginBottom: 8 }}>
-              <Typography.Text strong>{iterationNodeGroupLabel(t, nodeKey, iterationWorkflow)}</Typography.Text>
-              <Typography.Text type="secondary">· {nodeTasks.length}</Typography.Text>
-            </Space>
+          <Card
+            key={nodeKey}
+            size="small"
+            title={
+              <Space size={6}>
+                <Typography.Text strong>{iterationNodeGroupLabel(t, nodeKey, iterationWorkflow)}</Typography.Text>
+                <Typography.Text type="secondary">· {nodeTasks.length}</Typography.Text>
+              </Space>
+            }
+          >
             <div style={{ display: 'flex', gap: 8, overflowX: 'auto', alignItems: 'flex-start' }}>
               {laneTitles.map((title) => {
                 const items = groups.get(title) ?? []
@@ -118,7 +123,7 @@ export default function TaskBoard({ tasks, workflows, iterationWorkflow, memberN
                 )
               })}
             </div>
-          </div>
+          </Card>
         )
       })}
     </div>

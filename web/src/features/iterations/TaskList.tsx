@@ -1,7 +1,7 @@
 // 迭代任务列表视图：一级按「所属节点」（迭代生命周期节点）纵向分组，组内二级按阶段
 // （任务工作流当前节点）分组，与卡片看板共用归组规则（taskLanes.ts）。只展示有任务的
 // 分组，避免空组占满整页；未归属任何节点的任务单独成组（殿后）。
-import { Empty, List, Skeleton, Space, Tag, Typography } from 'antd'
+import { Card, Empty, List, Skeleton, Space, Tag, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useIsMobile } from '../../shared/responsive'
@@ -52,13 +52,18 @@ export default function TaskList({ tasks, workflows, iterationWorkflow, memberNa
         const groups = groupTasksByLane(nodeTasks, workflows)
         const lanes = allLanes.filter((title) => (groups.get(title)?.length ?? 0) > 0)
         return (
-          <div key={nodeKey}>
-            <Space size={6} style={{ marginBottom: 8 }}>
-              <Typography.Text strong style={{ fontSize: 14 }}>
-                {iterationNodeGroupLabel(t, nodeKey, iterationWorkflow)}
-              </Typography.Text>
-              <Typography.Text type="secondary">· {nodeTasks.length}</Typography.Text>
-            </Space>
+          <Card
+            key={nodeKey}
+            size="small"
+            title={
+              <Space size={6}>
+                <Typography.Text strong style={{ fontSize: 14 }}>
+                  {iterationNodeGroupLabel(t, nodeKey, iterationWorkflow)}
+                </Typography.Text>
+                <Typography.Text type="secondary">· {nodeTasks.length}</Typography.Text>
+              </Space>
+            }
+          >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {lanes.map((title) => {
                 const items = groups.get(title) ?? []
@@ -132,7 +137,7 @@ export default function TaskList({ tasks, workflows, iterationWorkflow, memberNa
                 )
               })}
             </div>
-          </div>
+          </Card>
         )
       })}
     </div>
