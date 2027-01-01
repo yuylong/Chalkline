@@ -22,26 +22,78 @@ export const DEFAULT_PREFERENCES: UserPreferencesView = {
   emailEventTypes: null,
 }
 
-/** 常用 IANA 时区选项（后端以 time.LoadLocation 校验，支持任意合法 IANA 时区）。 */
-export const COMMON_TIMEZONES: { value: string; label: string }[] = [
-  { value: 'UTC', label: 'UTC (UTC+00:00)' },
-  { value: 'Asia/Shanghai', label: 'Asia/Shanghai (UTC+08:00)' },
-  { value: 'Asia/Hong_Kong', label: 'Asia/Hong_Kong (UTC+08:00)' },
-  { value: 'Asia/Singapore', label: 'Asia/Singapore (UTC+08:00)' },
-  { value: 'Asia/Tokyo', label: 'Asia/Tokyo (UTC+09:00)' },
-  { value: 'Asia/Seoul', label: 'Asia/Seoul (UTC+09:00)' },
-  { value: 'Asia/Kolkata', label: 'Asia/Kolkata (UTC+05:30)' },
-  { value: 'Asia/Dubai', label: 'Asia/Dubai (UTC+04:00)' },
-  { value: 'Europe/London', label: 'Europe/London' },
-  { value: 'Europe/Berlin', label: 'Europe/Berlin' },
-  { value: 'America/New_York', label: 'America/New_York' },
-  { value: 'America/Chicago', label: 'America/Chicago' },
-  { value: 'America/Denver', label: 'America/Denver' },
-  { value: 'America/Los_Angeles', label: 'America/Los_Angeles' },
-  { value: 'America/Sao_Paulo', label: 'America/Sao_Paulo' },
-  { value: 'Australia/Sydney', label: 'Australia/Sydney' },
-  { value: 'Pacific/Auckland', label: 'Pacific/Auckland' },
+/** 常用 IANA 时区（排在时区下拉前部，便于快速选择；后端以 time.LoadLocation 校验任意合法 IANA 时区）。 */
+export const COMMON_TIMEZONE_VALUES: string[] = [
+  'UTC',
+  'Asia/Shanghai',
+  'Asia/Hong_Kong',
+  'Asia/Taipei',
+  'Asia/Singapore',
+  'Asia/Tokyo',
+  'Asia/Seoul',
+  'Asia/Kolkata',
+  'Asia/Dubai',
+  'Europe/London',
+  'Europe/Berlin',
+  'Europe/Paris',
+  'Europe/Moscow',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'America/Sao_Paulo',
+  'Australia/Sydney',
+  'Pacific/Auckland',
 ]
+
+/** 当前 UTC 偏移标注（如 UTC+08:00）；时区非法时返回空串。 */
+function timezoneOffsetLabel(tz: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      timeZoneName: 'longOffset' as Intl.DateTimeFormatOptions['timeZoneName'],
+    }).formatToParts(new Date())
+    const raw = parts.find((p) => p.type === 'timeZoneName')?.value ?? ''
+    // longOffset 输出形如 GMT+08:00 / GMT-05:00 / GMT；统一为 UTC±HH:MM。
+    if (raw === 'GMT' || raw === 'UTC') return 'UTC+00:00'
+    if (raw.startsWith('GMT') || raw.startsWith('UTC')) return `UTC${raw.slice(3)}`
+    return raw
+  } catch {
+    return ''
+  }
+}
+
+function timezoneLabel(tz: string): string {
+  const offset = timezoneOffsetLabel(tz)
+  return offset ? `${tz} (${offset})` : tz
+}
+
+/** 浏览器支持的 IANA 时区全集（不支持 Intl.supportedValuesOf 或异常时返回空，由常用列表兜底）。 */
+function supportedTimezoneValues(): string[] {
+  const intl = Intl as typeof Intl & { supportedValuesOf?: (key: string) => string[] }
+  if (typeof intl.supportedValuesOf !== 'function') return []
+  try {
+    return intl.supportedValuesOf('timeZone')
+  } catch {
+    return []
+  }
+}
+
+let timezoneOptionCache: { value: string; label: string }[] | null = null
+
+/** 时区下拉选项：常用时区在前，其余 IANA 时区按名称顺序补全（去重，标注当前 UTC 偏移）。 */
+export function timezoneSelectOptions(): { value: string; label: string }[] {
+  if (timezoneOptionCache) return timezoneOptionCache
+  const seen = new Set<string>()
+  const values: string[] = []
+  for (const tz of [...COMMON_TIMEZONE_VALUES, ...supportedTimezoneValues()]) {
+    if (seen.has(tz)) continue
+    seen.add(tz)
+    values.push(tz)
+  }
+  timezoneOptionCache = values.map((tz) => ({ value: tz, label: timezoneLabel(tz) }))
+  return timezoneOptionCache
+}
 
 /** 邮件通知事件分组（与后端 app.notifyAudiences 的事件类型一致）。 */
 export const NOTIFY_EVENT_CATEGORIES: { key: string; events: string[] }[] = [

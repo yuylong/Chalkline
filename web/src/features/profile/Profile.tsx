@@ -8,8 +8,8 @@ import { LanguageSwitcher } from '../../components/LanguageSwitcher'
 import { apiGet, apiPatch } from '../../shared/api'
 import {
   ALL_NOTIFY_EVENT_TYPES,
-  COMMON_TIMEZONES,
   NOTIFY_EVENT_CATEGORIES,
+  timezoneSelectOptions,
   useLocalePreference,
   useUserPreferences,
 } from '../../shared/preferences'
@@ -104,7 +104,7 @@ export default function Profile() {
           <Select
             value={prefs.timezone || ''}
             onChange={(tz: string) => updatePrefs({ timezone: tz || '' })}
-            options={[{ value: '', label: t('timezoneDefault') }, ...COMMON_TIMEZONES]}
+            options={[{ value: '', label: t('timezoneDefault') }, ...timezoneSelectOptions()]}
             showSearch
             optionFilterProp="label"
             style={{ minWidth: 240 }}

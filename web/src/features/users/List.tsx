@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SUPPORTED_LOCALES } from '../../i18n'
 import { apiGet, apiPatch, apiPost } from '../../shared/api'
-import { COMMON_TIMEZONES } from '../../shared/preferences'
+import { timezoneSelectOptions } from '../../shared/preferences'
 import type { CreateUserInput, ListEnvelope, UpdateUserInput, UserView } from '../../shared/types'
 import { ApiErrorBanner } from '../../shared/ui'
 
@@ -111,7 +111,7 @@ export default function UserList() {
   }))
   const timezoneOptions = [
     { value: '', label: t('users.form.timezoneDefault') },
-    ...COMMON_TIMEZONES,
+    ...timezoneSelectOptions(),
   ]
 
   return (
