@@ -35,8 +35,8 @@ REST（M1）：
 | `PATCH /api/v1/preferences` | 增量更新展示形式（`card` / `list`，白名单外 422）、最近查看列表（去重、最多 20 项，空项 422）与 `emailEventTypes`（事件类型白名单，未知类型 422；`null` = 恢复接收全部，`[]` = 不接收任何事件邮件） | 登录用户 |
 | `POST /api/v1/auth/pat` | 签发 PAT（MCP 接入用） | 登录用户 |
 | `GET /api/v1/users` / `GET /api/v1/users/{id}` | 成员列表/详情 | `admin` |
-| `POST /api/v1/users` | 建成员（可选认证来源） | `admin` |
-| `PATCH /api/v1/users/{id}` | 改显示名 / 邮箱 / 角色 / 启禁用 / 认证来源 | `admin` |
+| `POST /api/v1/users` | 建成员（可选认证来源 / 界面语言 / 个人时区） | `admin` |
+| `PATCH /api/v1/users/{id}` | 改显示名 / 邮箱 / 角色 / 启禁用 / 认证来源 / 界面语言 / 个人时区（语言与时区未传则不修改） | `admin` |
 | `POST /api/v1/users/{id}/password` | 重置密码 | `admin` 或本人 |
 | `GET /api/v1/auth/ldap` / `PATCH /api/v1/auth/ldap` | LDAP 服务器配置读写 | `admin` |
 | `POST /api/v1/auth/ldap/test` | 测试 LDAP 连通性 / 完整登录验证 | `admin` |

@@ -37,6 +37,43 @@ var DefaultUserPreferences = UserPreferences{
 	RecentIterationIDs: []string{},
 }
 
+// UserLocaleTimezone 是成员的语言与时区偏好（管理台成员列表 / 编辑表单用）。
+type UserLocaleTimezone struct {
+	Locale   string
+	Timezone string
+}
+
+// userLocaleTimezoneRow 是批量查询的扫描行。
+type userLocaleTimezoneRow struct {
+	UserID   string
+	Locale   string
+	Timezone string
+}
+
+// LocaleTimezonesOfUsers 批量取成员的语言与时区偏好；没有偏好行的成员不在 map 中
+// （调用方按默认语言与空时区处理）。
+func LocaleTimezonesOfUsers(ctx context.Context, q Querier, ids []string) (map[string]UserLocaleTimezone, error) {
+	ids = compactIDs(ids)
+	out := make(map[string]UserLocaleTimezone, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := scanAll(ctx, q,
+		`SELECT user_id, locale, timezone FROM user_preferences WHERE user_id = ANY($1)`,
+		func(row rowScanner) (userLocaleTimezoneRow, error) {
+			var r userLocaleTimezoneRow
+			err := row.Scan(&r.UserID, &r.Locale, &r.Timezone)
+			return r, err
+		}, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.UserID] = UserLocaleTimezone{Locale: r.Locale, Timezone: r.Timezone}
+	}
+	return out, nil
+}
+
 // UserPreferencesOf 读取个人界面偏好；未保存时返回默认值。
 func UserPreferencesOf(ctx context.Context, q Querier, userID string) (UserPreferences, error) {
 	prefs := DefaultUserPreferences

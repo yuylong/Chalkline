@@ -60,7 +60,10 @@
       "roles": "Roles",
       "rolesRequired": "Select at least one role",
       "rolesPlaceholder": "Select global roles",
-      "status": "Status"
+      "status": "Status",
+      "locale": "Interface language",
+      "timezone": "Time zone",
+      "timezoneDefault": "Follow system default (TZ)"
     }
   },
   "audit": {

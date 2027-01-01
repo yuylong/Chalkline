@@ -29,6 +29,7 @@ type fakeAPI struct {
 	updateIterFn func(ctx context.Context, actor app.Actor, id string, in app.IterationUpdateInput) (app.IterationView, error)
 	clearFn      func(ctx context.Context, actor app.Actor) error
 	delTaskFn    func(ctx context.Context, actor app.Actor, id string) error
+	createUserFn func(ctx context.Context, actor app.Actor, in app.CreateUserInput) (app.UserView, error)
 	updateUserFn func(ctx context.Context, actor app.Actor, id string, in app.UpdateUserInput) (app.UserView, error)
 	updateProfFn func(ctx context.Context, actor app.Actor, in app.UpdateProfileInput) (app.UserView, error)
 	changePwdFn  func(ctx context.Context, actor app.Actor, current, next string) error
@@ -66,6 +67,10 @@ func (f fakeAPI) ClearCurrentIteration(ctx context.Context, actor app.Actor) err
 
 func (f fakeAPI) DeleteTask(ctx context.Context, actor app.Actor, id string) error {
 	return f.delTaskFn(ctx, actor, id)
+}
+
+func (f fakeAPI) CreateUser(ctx context.Context, actor app.Actor, in app.CreateUserInput) (app.UserView, error) {
+	return f.createUserFn(ctx, actor, in)
 }
 
 func (f fakeAPI) UpdateUser(ctx context.Context, actor app.Actor, id string, in app.UpdateUserInput) (app.UserView, error) {
@@ -286,7 +291,7 @@ func TestUpdateUserProfile(t *testing.T) {
 		return rec
 	}
 
-	rec := patch(`{"displayName":"张三","email":"zhang@example.com","roles":["dev"],"status":"active"}`)
+	rec := patch(`{"displayName":"张三","email":"zhang@example.com","roles":["dev"],"status":"active","locale":"en-US","timezone":"Asia/Tokyo"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("更新成员应 200，实际 %d %s", rec.Code, rec.Body.String())
 	}
@@ -294,13 +299,55 @@ func TestUpdateUserProfile(t *testing.T) {
 		len(got.Roles) != 1 || got.Roles[0] != identity.RoleDev || got.Status != identity.UserActive {
 		t.Fatalf("显示名/邮箱未正确透传，实际 id=%s in=%+v", gotID, got)
 	}
+	if got.Locale == nil || *got.Locale != app.LocaleEnUS {
+		t.Fatalf("locale 应透传 en-US，实际 %+v", got.Locale)
+	}
+	if got.Timezone == nil || *got.Timezone != "Asia/Tokyo" {
+		t.Fatalf("timezone 应透传 Asia/Tokyo，实际 %+v", got.Timezone)
+	}
 	if !strings.Contains(rec.Body.String(), `"displayName":"张三"`) {
 		t.Fatalf("响应应含更新后的显示名，实际 %s", rec.Body.String())
+	}
+
+	// 未传 locale / timezone 时不修改（指针保持 nil，服务端保留现值）。
+	rec = patch(`{"displayName":"张三","email":"zhang@example.com","roles":["dev"],"status":"active"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("更新成员应 200，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if got.Locale != nil || got.Timezone != nil {
+		t.Fatalf("未传入 locale/timezone 应保持 nil，实际 locale=%v timezone=%v", got.Locale, got.Timezone)
 	}
 
 	rec = patch(`{"displayName":"张三","email":"zhang@example.com","roles":["dev"],"status":"bogus"}`)
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"INVALID_PARAMETER"`) {
 		t.Fatalf("非法状态应 422，实际 %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestCreateUserEndpoint 验证 POST /users 透传语言与时区偏好（新建成员表单可设两项）。
+func TestCreateUserEndpoint(t *testing.T) {
+	var got app.CreateUserInput
+	d := testDeps(nil)
+	d.Svc = func() app.API {
+		return fakeAPI{createUserFn: func(_ context.Context, _ app.Actor, in app.CreateUserInput) (app.UserView, error) {
+			got = in
+			return app.UserView{ID: "usr_2", Username: in.Username, Locale: in.Locale, Timezone: in.Timezone}, nil
+		}}
+	}
+	r := NewRouter(d)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/users", bytes.NewBufferString(
+		`{"username":"bob","displayName":"Bob","email":"bob@example.com","password":"secret123","roles":["dev"],"locale":"en-US","timezone":"Asia/Tokyo"}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("新建成员应 201，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if got.Locale != app.LocaleEnUS || got.Timezone != "Asia/Tokyo" {
+		t.Fatalf("locale/timezone 应透传，实际 %+v", got)
+	}
+	if !strings.Contains(rec.Body.String(), `"timezone":"Asia/Tokyo"`) {
+		t.Fatalf("响应应含成员时区，实际 %s", rec.Body.String())
 	}
 }
 

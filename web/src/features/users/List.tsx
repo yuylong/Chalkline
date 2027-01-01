@@ -1,10 +1,12 @@
-// 用户管理（admin）：成员列表、创建、改显示名/邮箱/角色/启禁用、重置密码。
+// 用户管理（admin）：成员列表、创建、改显示名/邮箱/角色/启禁用/语言/时区、重置密码。
 // 权限判定在后端（admin 之外的请求返回 403），前端只做展示与请求发起。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { App, Button, Card, Form, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { SUPPORTED_LOCALES } from '../../i18n'
 import { apiGet, apiPatch, apiPost } from '../../shared/api'
+import { COMMON_TIMEZONES } from '../../shared/preferences'
 import type { CreateUserInput, ListEnvelope, UpdateUserInput, UserView } from '../../shared/types'
 import { ApiErrorBanner } from '../../shared/ui'
 
@@ -93,6 +95,8 @@ export default function UserList() {
       roles: u.roles,
       status: u.status,
       authSource: u.authSource || 'local',
+      locale: u.locale || 'zh-CN',
+      timezone: u.timezone || '',
     })
   }
 
@@ -101,6 +105,14 @@ export default function UserList() {
     value,
     label: t(`users.authSource.${value}Option`),
   }))
+  const localeOptions = SUPPORTED_LOCALES.map((value) => ({
+    value,
+    label: t(value === 'en-US' ? 'common:locale.enUS' : 'common:locale.zhCN'),
+  }))
+  const timezoneOptions = [
+    { value: '', label: t('users.form.timezoneDefault') },
+    ...COMMON_TIMEZONES,
+  ]
 
   return (
     <Card
@@ -198,7 +210,7 @@ export default function UserList() {
         <Form<CreateUserInput>
           form={createForm}
           layout="vertical"
-          initialValues={{ roles: ['dev'], authSource: 'local' }}
+          initialValues={{ roles: ['dev'], authSource: 'local', locale: 'zh-CN', timezone: '' }}
           onFinish={(v) => createMut.mutate(v)}
           style={{ marginTop: 16 }}
         >
@@ -247,6 +259,17 @@ export default function UserList() {
             rules={[{ required: true, message: t('users.form.rolesRequired') }]}
           >
             <Select mode="multiple" options={roleOptions} placeholder={t('users.form.rolesPlaceholder')} />
+          </Form.Item>
+          <Form.Item name="locale" label={t('users.form.locale')}>
+            <Select options={localeOptions} />
+          </Form.Item>
+          <Form.Item name="timezone" label={t('users.form.timezone')}>
+            <Select
+              showSearch
+              optionFilterProp="label"
+              options={timezoneOptions}
+              style={{ width: '100%' }}
+            />
           </Form.Item>
         </Form>
       </Modal>
@@ -303,6 +326,17 @@ export default function UserList() {
             extra={t('users.form.authSourceEditExtra')}
           >
             <Select options={authSourceOptions} />
+          </Form.Item>
+          <Form.Item name="locale" label={t('users.form.locale')}>
+            <Select options={localeOptions} />
+          </Form.Item>
+          <Form.Item name="timezone" label={t('users.form.timezone')}>
+            <Select
+              showSearch
+              optionFilterProp="label"
+              options={timezoneOptions}
+              style={{ width: '100%' }}
+            />
           </Form.Item>
         </Form>
       </Modal>

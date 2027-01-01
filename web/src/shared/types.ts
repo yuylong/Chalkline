@@ -13,6 +13,10 @@ export interface UserView {
   status: string
   /** 认证来源：local（仅本地密码）/ ldap（仅 LDAP）/ both（双认证，任一密码通过即可）。 */
   authSource: string
+  /** 个人界面语言（user_preferences.locale）。 */
+  locale: string
+  /** 个人 IANA 时区；空串 = 跟随系统默认时区。 */
+  timezone: string
 }
 
 export interface LoginResult {
@@ -56,15 +60,19 @@ export interface CreateUserInput {
   password: string
   roles: string[]
   authSource: string // local | ldap | both
+  locale: string
+  timezone: string
 }
 
-/** 管理台：改显示名 / 邮箱 / 角色 / 启禁用 / 认证来源（admin）。 */
+/** 管理台：改显示名 / 邮箱 / 角色 / 启禁用 / 认证来源 / 语言 / 时区（admin）。 */
 export interface UpdateUserInput {
   displayName: string
   email: string
   roles: string[]
   status: string // active | disabled
   authSource: string // local | ldap | both
+  locale: string
+  timezone: string
 }
 
 /** 个人属性：本人仅可改显示名与邮箱（角色/状态/认证来源由 admin 调整）。 */

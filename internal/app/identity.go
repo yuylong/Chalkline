@@ -27,6 +27,8 @@ type UserView struct {
 	Roles       []string `json:"roles"`
 	Status      string   `json:"status"`
 	AuthSource  string   `json:"authSource"` // local / ldap / both
+	Locale      string   `json:"locale"`     // 个人界面语言（user_preferences.locale）
+	Timezone    string   `json:"timezone"`   // 个人 IANA 时区；空串 = 跟随系统默认
 }
 
 func viewUser(u identity.User) UserView {
@@ -34,6 +36,17 @@ func viewUser(u identity.User) UserView {
 		ID: u.ID, Username: u.Username, DisplayName: u.DisplayName, Email: u.Email,
 		Roles: store.FromRoles(u.Roles), Status: string(u.Status), AuthSource: string(u.AuthSource),
 	}
+}
+
+// userViewOf 在基础视图上补个人语言与时区偏好（未保存偏好行时返回默认值）。
+func (s *Service) userViewOf(ctx context.Context, q store.Querier, u identity.User) (UserView, error) {
+	v := viewUser(u)
+	prefs, err := store.UserPreferencesOf(ctx, q, u.ID)
+	if err != nil {
+		return UserView{}, err
+	}
+	v.Locale, v.Timezone = prefs.Locale, prefs.Timezone
+	return v, nil
 }
 
 // LoginResult 是登录产物：JWT + 用户信息。
@@ -68,7 +81,11 @@ func (s *Service) Login(ctx context.Context, username, password string) (LoginRe
 	if err != nil {
 		return LoginResult{}, err
 	}
-	return LoginResult{Token: token, User: viewUser(u), Expiry: expires.UTC().Format(time.RFC3339), ExpiresAt: expires}, nil
+	view, err := s.userViewOf(ctx, s.DB.Q(), u)
+	if err != nil {
+		return LoginResult{}, err
+	}
+	return LoginResult{Token: token, User: view, Expiry: expires.UTC().Format(time.RFC3339), ExpiresAt: expires}, nil
 }
 
 // sessionTTL 返回生效的会话有效期。
@@ -232,6 +249,9 @@ type CreateUserInput struct {
 	Password    string // local/both 必填；ldap 可留空（落随机不可匹配 hash）
 	Roles       identity.Roles
 	AuthSource  identity.AuthSource
+	// Locale 是初始界面语言（空 = 默认 zh-CN）；Timezone 是初始个人时区（空 = 跟随系统默认）。
+	Locale   string
+	Timezone string
 }
 
 // CreateUser 建成员（admin 专属）。认证来源决定登录校验路径：
@@ -243,8 +263,18 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInpu
 	if !in.AuthSource.Valid() {
 		return UserView{}, Invalid("认证来源 %q 非法，应为 local / ldap / both", in.AuthSource)
 	}
+	locale := in.Locale
+	if locale == "" {
+		locale = LocaleZhCN
+	}
+	if !validLocale(locale) {
+		return UserView{}, Invalid("locale 界面语言 %q 非法（支持 zh-CN / en-US）", locale)
+	}
+	timezone, err := normalizeTimezone(in.Timezone)
+	if err != nil {
+		return UserView{}, err
+	}
 	var hash string
-	var err error
 	if strings.TrimSpace(in.Password) == "" {
 		if !in.AuthSource.UsesLDAP() {
 			return UserView{}, Invalid("本地/双认证成员必须设置初始密码")
@@ -268,25 +298,48 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInpu
 			}
 			return err
 		}
+		prefs := store.DefaultUserPreferences
+		prefs.Locale, prefs.Timezone = locale, timezone
+		if err := store.UpsertUserPreferences(ctx, q, u.ID, prefs); err != nil {
+			return err
+		}
 		return audit(ctx, q, actor, "user.create", "user", u.ID,
 			map[string]any{"username": u.Username, "roles": store.FromRoles(u.Roles),
-				"auth_source": string(u.AuthSource)})
+				"auth_source": string(u.AuthSource), "locale": locale, "timezone": timezone})
 	})
 	if err != nil {
 		return UserView{}, err
 	}
-	return viewUser(u), nil
+	return s.userViewOf(ctx, s.DB.Q(), u)
 }
 
 // ListUsers 成员列表（admin）。
 func (s *Service) ListUsers(ctx context.Context, _ Actor) ([]UserView, error) {
-	users, err := store.ListUsers(ctx, s.DB.Q())
+	q := s.DB.Q()
+	users, err := store.ListUsers(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(users))
+	for _, u := range users {
+		ids = append(ids, u.ID)
+	}
+	lt, err := store.LocaleTimezonesOfUsers(ctx, q, ids)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]UserView, 0, len(users))
 	for _, u := range users {
-		out = append(out, viewUser(u))
+		v := viewUser(u)
+		p, ok := lt[u.ID]
+		if !ok {
+			p.Locale = store.DefaultUserPreferences.Locale
+		}
+		if p.Locale == "" {
+			p.Locale = store.DefaultUserPreferences.Locale
+		}
+		v.Locale, v.Timezone = p.Locale, p.Timezone
+		out = append(out, v)
 	}
 	return out, nil
 }
@@ -297,16 +350,19 @@ func (s *Service) GetUser(ctx context.Context, _ Actor, id string) (UserView, er
 	if err != nil {
 		return UserView{}, wrapNotFound(err, "成员不存在")
 	}
-	return viewUser(u), nil
+	return s.userViewOf(ctx, s.DB.Q(), u)
 }
 
-// UpdateUserInput 是改成员入参：显示名/邮箱/角色/状态/认证来源。
+// UpdateUserInput 是改成员入参：显示名/邮箱/角色/状态/认证来源，以及可选的语言与时区偏好。
 type UpdateUserInput struct {
 	DisplayName string
 	Email       string
 	Roles       identity.Roles
 	Status      identity.UserStatus
 	AuthSource  identity.AuthSource
+	// Locale / Timezone：nil 表示不修改（保持库内现值）；Timezone 指向空串 = 恢复跟随系统默认。
+	Locale   *string
+	Timezone *string
 }
 
 // UpdateUser 改显示名/邮箱/角色/启禁用/认证来源（admin）。角色变更同时影响
@@ -336,6 +392,20 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id string, in Upd
 	if !in.AuthSource.Valid() {
 		return UserView{}, Invalid("认证来源 %q 非法，应为 local / ldap / both", in.AuthSource)
 	}
+	var locale, timezone string
+	if in.Locale != nil {
+		locale = *in.Locale
+		if !validLocale(locale) {
+			return UserView{}, Invalid("locale 界面语言 %q 非法（支持 zh-CN / en-US）", locale)
+		}
+	}
+	if in.Timezone != nil {
+		tz, err := normalizeTimezone(*in.Timezone)
+		if err != nil {
+			return UserView{}, err
+		}
+		timezone = tz
+	}
 	err := s.DB.WithTx(ctx, func(q store.Querier) error {
 		if _, err := store.UserByID(ctx, q, id); err != nil {
 			return wrapNotFound(err, "成员不存在")
@@ -346,10 +416,31 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id string, in Upd
 			}
 			return err
 		}
-		return audit(ctx, q, actor, "user.update", "user", id,
-			map[string]any{"displayName": in.DisplayName, "email": in.Email,
-				"roles": store.FromRoles(in.Roles), "status": string(in.Status),
-				"auth_source": string(in.AuthSource)})
+		if in.Locale != nil || in.Timezone != nil {
+			prefs, err := store.UserPreferencesOf(ctx, q, id)
+			if err != nil {
+				return err
+			}
+			if in.Locale != nil {
+				prefs.Locale = locale
+			}
+			if in.Timezone != nil {
+				prefs.Timezone = timezone
+			}
+			if err := store.UpsertUserPreferences(ctx, q, id, prefs); err != nil {
+				return err
+			}
+		}
+		fields := map[string]any{"displayName": in.DisplayName, "email": in.Email,
+			"roles": store.FromRoles(in.Roles), "status": string(in.Status),
+			"auth_source": string(in.AuthSource)}
+		if in.Locale != nil {
+			fields["locale"] = locale
+		}
+		if in.Timezone != nil {
+			fields["timezone"] = timezone
+		}
+		return audit(ctx, q, actor, "user.update", "user", id, fields)
 	})
 	if err != nil {
 		return UserView{}, err
@@ -358,7 +449,7 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, id string, in Upd
 	if err != nil {
 		return UserView{}, err
 	}
-	return viewUser(u), nil
+	return s.userViewOf(ctx, s.DB.Q(), u)
 }
 
 // UpdateProfileInput 是本人改个人属性入参：仅显示名与邮箱。
@@ -398,7 +489,7 @@ func (s *Service) UpdateProfile(ctx context.Context, actor Actor, in UpdateProfi
 	if err != nil {
 		return UserView{}, err
 	}
-	return viewUser(u), nil
+	return s.userViewOf(ctx, s.DB.Q(), u)
 }
 
 // minPasswordLen 是自助改密的最小长度（与建成员/重置密码表单一致）。
@@ -510,5 +601,9 @@ func (s *Service) Whoami(ctx context.Context, actor Actor) (WhoamiView, error) {
 	if actor.ViaPAT {
 		via = "pat"
 	}
-	return WhoamiView{User: viewUser(u), Products: lite, Via: via}, nil
+	view, err := s.userViewOf(ctx, s.DB.Q(), u)
+	if err != nil {
+		return WhoamiView{}, err
+	}
+	return WhoamiView{User: view, Products: lite, Via: via}, nil
 }

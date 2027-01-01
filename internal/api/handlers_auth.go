@@ -172,6 +172,9 @@ type createUserReq struct {
 	Roles       []string `json:"roles"`
 	// AuthSource：local（默认）/ ldap / both；ldap 可不设初始密码。
 	AuthSource string `json:"authSource"`
+	// Locale / Timezone：个人界面语言与 IANA 时区（空 = 默认中文 / 跟随系统默认时区）。
+	Locale   string `json:"locale"`
+	Timezone string `json:"timezone"`
 }
 
 func (h *handlers) createUser(w http.ResponseWriter, r *http.Request) {
@@ -193,6 +196,7 @@ func (h *handlers) createUser(w http.ResponseWriter, r *http.Request) {
 	view, err := h.svc().CreateUser(r.Context(), actor, app.CreateUserInput{
 		Username: req.Username, DisplayName: req.DisplayName, Email: req.Email,
 		Password: req.Password, Roles: roles, AuthSource: identity.AuthSource(req.AuthSource),
+		Locale: req.Locale, Timezone: req.Timezone,
 	})
 	if err != nil {
 		writeAppError(w, err)
@@ -236,6 +240,9 @@ type updateUserReq struct {
 	Status      string   `json:"status"`
 	// AuthSource：local / ldap / both；空串按 local 处理。
 	AuthSource string `json:"authSource"`
+	// Locale / Timezone：nil 表示不修改；Timezone 空串 = 恢复跟随系统默认时区。
+	Locale   *string `json:"locale"`
+	Timezone *string `json:"timezone"`
 }
 
 func (h *handlers) updateUser(w http.ResponseWriter, r *http.Request) {
@@ -261,7 +268,7 @@ func (h *handlers) updateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	view, err := h.svc().UpdateUser(r.Context(), actor, pathParam(r, "id"), app.UpdateUserInput{
 		DisplayName: req.DisplayName, Email: req.Email, Roles: roles, Status: status,
-		AuthSource: identity.AuthSource(req.AuthSource),
+		AuthSource: identity.AuthSource(req.AuthSource), Locale: req.Locale, Timezone: req.Timezone,
 	})
 	if err != nil {
 		writeAppError(w, err)

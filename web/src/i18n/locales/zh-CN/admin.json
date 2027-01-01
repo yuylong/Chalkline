@@ -60,7 +60,10 @@
       "roles": "角色",
       "rolesRequired": "至少选择一个角色",
       "rolesPlaceholder": "选择全局角色",
-      "status": "状态"
+      "status": "状态",
+      "locale": "界面语言",
+      "timezone": "个人时区",
+      "timezoneDefault": "跟随系统默认（TZ）"
     }
   },
   "audit": {
