@@ -316,6 +316,10 @@ export default function TaskDetailPage() {
   const task = taskQuery.data
 
   const nodes = task.workflow?.nodes ?? []
+  const iterationNodeId = task.iterationNodeId ?? ''
+  const iterationNodeName =
+    iterationWorkflowQuery.data?.nodes.find((n) => n.id === iterationNodeId)?.name ??
+    iterationNodeId
   const actionable = nodes.filter((n) => ACTIONABLE_STATUSES.has(n.status))
   const blockersOf = (nodeId: string): Blocker[] | undefined =>
     (nextQuery.data?.nextActions ?? []).find((a) => a.nodeId === nodeId)?.blockers
@@ -478,6 +482,21 @@ export default function TaskDetailPage() {
                   <Typography.Link onClick={() => navigate(`/iterations/${task.iterationId}`)}>
                     {t('detail.openBoard')}
                   </Typography.Link>
+                ),
+              },
+              {
+                key: 'iterationNode',
+                label: t('detail.fieldIterationNode'),
+                children: iterationNodeId ? (
+                  <Typography.Link
+                    onClick={() =>
+                      navigate(`/iterations/${task.iterationId}/node/${iterationNodeId}`)
+                    }
+                  >
+                    {iterationNodeName}
+                  </Typography.Link>
+                ) : (
+                  '—'
                 ),
               },
               {
