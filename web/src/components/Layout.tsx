@@ -381,7 +381,7 @@ export default function Layout() {
                   type="secondary"
                   style={{ display: 'block', marginTop: 4, fontSize: 12 }}
                 >
-                  © 2026 Yulong Yu
+                  © 2026-2027 Yulong Yu
                 </Typography.Text>
               </div>
             </div>
