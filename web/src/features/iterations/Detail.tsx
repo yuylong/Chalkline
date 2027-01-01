@@ -13,20 +13,16 @@ import {
   Modal,
   Progress,
   Segmented,
-  Select,
   Skeleton,
   Space,
-  Switch,
   Tag,
-  TreeSelect,
   Typography,
 } from 'antd'
 import dayjs from 'dayjs'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../../shared/api'
-import { LocalDocumentField } from '../../shared/DocumentField'
+import { apiDelete, apiGet, apiPatch, apiPut } from '../../shared/api'
 import { displayModeOptions, useUserPreferences } from '../../shared/preferences'
 import {
   ACTIONABLE_STATUSES,
@@ -37,16 +33,11 @@ import {
   metaLabel,
   nextActionStatusMeta,
   nodeStatusMeta,
-  PRIORITIES,
-  priorityMeta,
-  TASK_KINDS,
-  taskKindMeta,
   userLabel,
 } from '../../shared/status'
-import { DetailError, PageLoading, moduleTreeData } from '../../shared/ui'
+import { DetailError, PageLoading } from '../../shared/ui'
 import type {
   Blocker,
-  CreateTaskInput,
   CurrentIterationView,
   DisplayMode,
   InstanceView,
@@ -54,17 +45,16 @@ import type {
   IterationView,
   ListEnvelope,
   MemberView,
-  ModuleView,
   NextActionReport,
   ProductDetail,
   TaskView,
   WhoamiView,
-  WorkflowView,
 } from '../../shared/types'
 import { CurrentNodeSummary } from '../gates/CurrentNodePanel'
 import { ITERATION_MEMBER_ROLE_OPTIONS, MembersCard } from '../../shared/members'
 import TaskBoard from './Board'
 import IterationCharts from './Charts'
+import CreateTaskModal from './CreateTaskModal'
 import { IterationProvidersCard } from './Providers'
 import TaskList from './TaskList'
 
@@ -183,45 +173,9 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
 
   const tasks = tasksQuery.data?.items ?? []
 
-  // 新建一级任务（POST /iterations/{id}/tasks）：模块树与任务流模板仅在弹窗
-  // 打开时拉取；是否允许建该类型任务由后端按当前阶段 allows_task_kinds 白名单校验。
+  // 新建一级任务弹窗（模块树与任务流模板仅在弹窗打开时拉取）；
+  // 是否允许建该类型任务由后端按当前阶段 allows_task_kinds 白名单校验。
   const [taskOpen, setTaskOpen] = useState(false)
-  const [taskForm] = Form.useForm<CreateTaskInput & { range?: [dayjs.Dayjs, dayjs.Dayjs] }>()
-  const modulesQuery = useQuery({
-    queryKey: ['modules', productId],
-    queryFn: () => apiGet<ListEnvelope<ModuleView>>(`/products/${productId}/modules`),
-    enabled: taskOpen && productId !== '',
-  })
-  const workflowsQuery = useQuery({
-    queryKey: ['workflows'],
-    queryFn: () => apiGet<ListEnvelope<WorkflowView>>('/workflows'),
-    enabled: taskOpen,
-  })
-  const createTaskMut = useMutation({
-    mutationFn: (v: CreateTaskInput & { range?: [dayjs.Dayjs, dayjs.Dayjs] }) =>
-      apiPost<TaskView>(`/iterations/${id}/tasks`, {
-        title: v.title,
-        description: v.description ?? '',
-        kind: v.kind ?? 'dev',
-        priority: v.priority ?? 'normal',
-        assigneeId: v.assigneeId ?? '',
-        moduleIds: v.moduleIds ?? [],
-        memberIds: v.memberIds ?? [],
-        workflowId: v.workflowId ?? '',
-        iterationNodeId: v.iterationNodeId ?? '',
-        startsOn: v.range?.[0] ? v.range[0].format('YYYY-MM-DD') : '',
-        endsOn: v.range?.[1] ? v.range[1].format('YYYY-MM-DD') : '',
-        draft: v.draft ?? false,
-      }),
-    onSuccess: (res) => {
-      message.success(res.draft ? t('detail.messages.draftTaskCreated') : t('detail.messages.taskCreated'))
-      setTaskOpen(false)
-      taskForm.resetFields()
-      queryClient.invalidateQueries({ queryKey: ['tasks', id] })
-      queryClient.invalidateQueries({ queryKey: ['iteration', id] })
-    },
-    onError: (err: Error) => message.error(err.message),
-  })
 
   // 逐任务取实例视图（泳道归类与燃尽时间戳共用，键与任务详情页一致）；
   // 草稿无工作流实例，跳过查询。
@@ -569,100 +523,15 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         </Form>
       </Modal>
 
-      <Modal
-        title={t('detail.tasks.createTask')}
+      <CreateTaskModal
         open={taskOpen}
-        onCancel={() => setTaskOpen(false)}
-        confirmLoading={createTaskMut.isPending}
-        onOk={() => taskForm.submit()}
-        destroyOnHidden
-      >
-        <Form
-          form={taskForm}
-          layout="vertical"
-          onFinish={(v) => createTaskMut.mutate(v)}
-          style={{ marginTop: 16 }}
-        >
-          <Form.Item
-            name="title"
-            label={t('detail.taskForm.titleLabel')}
-            rules={[{ required: true, message: t('detail.taskForm.titleRequired') }]}
-            extra={t('detail.taskForm.titleExtra')}
-          >
-            <Input />
-          </Form.Item>
-          <Form.Item name="draft" label={t('detail.taskForm.draftLabel')} valuePropName="checked" initialValue={false}
-            extra={t('detail.taskForm.draftExtra')}>
-            <Switch checkedChildren={t('tasks.draft')} unCheckedChildren={t('detail.taskForm.formal')} />
-          </Form.Item>
-          <Form.Item name="description" label={t('detail.taskForm.descriptionLabel')}>
-            <LocalDocumentField
-              title={t('detail.taskForm.descriptionFieldTitle')}
-              context={t('detail.taskForm.descriptionContext', { iteration: it.name })}
-              placeholder={t('detail.taskForm.descriptionPlaceholder')}
-            />
-          </Form.Item>
-          <Space size={12} wrap>
-            <Form.Item name="kind" label={t('detail.taskForm.kindLabel')} initialValue="dev">
-              <Select
-                style={{ width: 120 }}
-                options={TASK_KINDS.map((k) => ({ value: k, label: metaLabel(t, taskKindMeta, k) }))}
-              />
-            </Form.Item>
-            <Form.Item name="priority" label={t('detail.taskForm.priorityLabel')} initialValue="normal">
-              <Select
-                style={{ width: 120 }}
-                options={PRIORITIES.map((p) => ({ value: p, label: metaLabel(t, priorityMeta, p) }))}
-              />
-            </Form.Item>
-            <Form.Item name="assigneeId" label={t('detail.taskForm.assigneeLabel')}>
-              <Select
-                style={{ width: 160 }}
-                allowClear
-                showSearch
-                optionFilterProp="label"
-                placeholder={t('detail.taskForm.assigneePlaceholder')}
-                options={memberOptions}
-              />
-            </Form.Item>
-          </Space>
-          <Form.Item
-            name="iterationNodeId"
-            label={t('detail.taskForm.iterationNodeLabel')}
-            extra={t('detail.taskForm.iterationNodeExtra')}
-          >
-            <Select
-              style={{ width: 220 }}
-              allowClear
-              placeholder={t('detail.taskForm.iterationNodePlaceholder')}
-              options={stages.map((n) => ({ value: n.id, label: n.name }))}
-            />
-          </Form.Item>
-          <Form.Item name="range" label={t('detail.taskForm.rangeLabel')}>
-            <DatePicker.RangePicker style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item name="moduleIds" label={t('detail.taskForm.modulesLabel')}>
-            <TreeSelect
-              multiple
-              allowClear
-              treeDefaultExpandAll
-              placeholder={t('detail.taskForm.modulesPlaceholder')}
-              style={{ width: '100%' }}
-              treeData={moduleTreeData(modulesQuery.data?.items ?? [])}
-            />
-          </Form.Item>
-          <Form.Item name="workflowId" label={t('detail.taskForm.workflowLabel')}>
-            <Select
-              allowClear
-              placeholder={t('detail.taskForm.workflowPlaceholder')}
-              loading={workflowsQuery.isPending}
-              options={(workflowsQuery.data?.items ?? [])
-                .filter((w) => w.scope === 'task' && w.status === 'active')
-                .map((w) => ({ value: w.id, label: t('workflowOption', { name: w.name, version: w.version }) }))}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
+        iterationId={id}
+        iterationName={it.name}
+        productId={productId}
+        memberOptions={memberOptions}
+        iterationNodes={stages}
+        onClose={() => setTaskOpen(false)}
+      />
     </div>
   )
 }

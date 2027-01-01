@@ -6,11 +6,12 @@
 // URL 时回退到迭代详情页）。
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Card, Result, Segmented, Space, Tag, Typography } from 'antd'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { apiGet, apiPost } from '../../shared/api'
 import { displayModeOptions, useUserPreferences } from '../../shared/preferences'
-import { fmtTime, memberNameMap, metaLabel, nodeStatusMeta } from '../../shared/status'
+import { fmtTime, memberNameMap, metaLabel, nodeStatusMeta, userLabel } from '../../shared/status'
 import { DetailError, PageLoading } from '../../shared/ui'
 import type {
   ArtifactRef,
@@ -25,6 +26,7 @@ import type {
   WhoamiView,
 } from '../../shared/types'
 import { CurrentNodeDetail } from '../gates/CurrentNodePanel'
+import CreateTaskModal from './CreateTaskModal'
 import NodeTasks from './NodeTasks'
 
 export default function IterationCurrentNodePage() {
@@ -35,6 +37,8 @@ export default function IterationCurrentNodePage() {
   const { message } = App.useApp()
   const { t } = useTranslation('iterations')
   const { prefs, loading: prefsLoading, update } = useUserPreferences()
+  // 节点详情页新建任务：所属节点默认预选当前节点。
+  const [taskOpen, setTaskOpen] = useState(false)
 
   const from = (location.state as { from?: string } | null)?.from
   const goBack = () => navigate(from ?? `/iterations/${id}`)
@@ -76,6 +80,10 @@ export default function IterationCurrentNodePage() {
     enabled: productId !== '',
   })
   const memberNames = memberNameMap(membersQuery.data?.items ?? [])
+  const taskMemberOptions = (membersQuery.data?.items ?? []).map((m) => ({
+    value: m.userId,
+    label: userLabel(m),
+  }))
   // 材料修改入口：当前用户是材料作者 / 产品 owner / admin（后端仍会强制校验）。
   const whoamiQuery = useQuery({
     queryKey: ['whoami'],
@@ -145,13 +153,26 @@ export default function IterationCurrentNodePage() {
       id="assigned-tasks"
       title={t('currentNode.assignedTitle', { count: assignedTasks.length })}
       extra={
-        <Segmented
-          size="small"
-          disabled={prefsLoading}
-          value={prefs.iterationNodeTaskView}
-          onChange={(v) => update({ iterationNodeTaskView: v as DisplayMode })}
-          options={displayModeOptions(t)}
-        />
+        <Space>
+          <Segmented
+            size="small"
+            disabled={prefsLoading}
+            value={prefs.iterationNodeTaskView}
+            onChange={(v) => update({ iterationNodeTaskView: v as DisplayMode })}
+            options={displayModeOptions(t)}
+          />
+          {perms.canEditWorkItem && (
+            <Button
+              size="small"
+              type="primary"
+              onClick={() => setTaskOpen(true)}
+              disabled={wfQuery.data?.terminal != null}
+              title={wfQuery.data?.terminal ? t('detail.tasks.terminalHint') : undefined}
+            >
+              {t('detail.tasks.createTask')}
+            </Button>
+          )}
+        </Space>
       }
     >
       <NodeTasks
@@ -221,6 +242,17 @@ export default function IterationCurrentNodePage() {
         starting={startMut.isPending}
         beforeHistory={assignedTasksSection}
         onDone={invalidate}
+      />
+
+      <CreateTaskModal
+        open={taskOpen}
+        iterationId={id}
+        iterationName={it.name}
+        productId={it.productId}
+        memberOptions={taskMemberOptions}
+        iterationNodes={wfQuery.data.nodes}
+        defaultIterationNodeId={nodeId}
+        onClose={() => setTaskOpen(false)}
       />
     </div>
   )
