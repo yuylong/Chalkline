@@ -65,7 +65,13 @@ export default function Profile() {
   return (
     <>
       <Card title={t('title')} style={{ maxWidth: 640 }}>
-      <Descriptions column={1} size="small" bordered style={{ marginBottom: 24 }}>
+      <Descriptions
+        column={1}
+        size="small"
+        bordered
+        styles={{ label: { whiteSpace: 'nowrap', width: 140 } }}
+        style={{ marginBottom: 24 }}
+      >
         <Descriptions.Item label={t('username')}>{user?.username ?? '—'}</Descriptions.Item>
         <Descriptions.Item label={t('roles')}>
           <Space size={4} wrap>
@@ -95,19 +101,14 @@ export default function Profile() {
           </Space>
         </Descriptions.Item>
         <Descriptions.Item label={t('timezone')}>
-          <Space size={12} wrap>
-            <Select
-              value={prefs.timezone || ''}
-              onChange={(tz: string) => updatePrefs({ timezone: tz || '' })}
-              options={[{ value: '', label: t('timezoneDefault') }, ...COMMON_TIMEZONES]}
-              showSearch
-              optionFilterProp="label"
-              style={{ minWidth: 240 }}
-            />
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {t('timezoneExtra')}
-            </Typography.Text>
-          </Space>
+          <Select
+            value={prefs.timezone || ''}
+            onChange={(tz: string) => updatePrefs({ timezone: tz || '' })}
+            options={[{ value: '', label: t('timezoneDefault') }, ...COMMON_TIMEZONES]}
+            showSearch
+            optionFilterProp="label"
+            style={{ minWidth: 240 }}
+          />
         </Descriptions.Item>
       </Descriptions>
       <Form<UpdateProfileInput>
