@@ -40,10 +40,13 @@ type SMTP struct {
 
 	// Resolve 运行时解析生效配置（server 组装层注入 app 层合并结果）。
 	Resolve func(ctx context.Context) (SMTPRuntime, bool)
-	// Recipients 按事件解析收件人邮箱（server 组装层注入 app.NotifyRecipients）。
+	// Recipients 按事件解析收件人（server 组装层注入 app.NotifyRecipients）。
 	// 返回 nil 时退化为静态 To（环境变量直配部署 / 解析不出相关用户）；
 	// 返回非 nil 空列表（相关用户全部关闭该类型邮件）时不回退 To，直接跳过发送。
-	Recipients func(ctx context.Context, ev store.OutboxRow) ([]string, error)
+	Recipients func(ctx context.Context, ev store.OutboxRow) ([]Recipient, error)
+	// TimezoneOfUser 按成员 id 读取个人 IANA 时区偏好（空串 = 未设置/跟随默认；
+	// server 组装层注入 app.Service.UserTimezone）。nil 时统一按进程默认时区渲染。
+	TimezoneOfUser func(ctx context.Context, userID string) (string, error)
 	// Data 按事件解析邮件动态信息（server 组装层注入 app.NotifyEmailData）：
 	// 产品名、工作项标题、节点名、操作者显示名等，发送前填入 HTML 模板。
 	// nil 或解析失败时回退通用模板（只展示事件元数据，不阻断投递）。
@@ -52,6 +55,13 @@ type SMTP struct {
 	// ConsoleURL 是控制台对外地址（CHALKLINE_CONSOLE_URL，静态配置用）；
 	// 邮件正文据此生成跳转链接，空 = 只展示纯文本。
 	ConsoleURL string
+}
+
+// Recipient 是解析出的邮件收件人：Email 为投递地址，UserID 为对应成员 id
+// （兜底收件人无对应成员时为空）。
+type Recipient struct {
+	Email  string
+	UserID string
 }
 
 // SMTPRuntime 是运行时解析出的生效发件配置。
@@ -278,13 +288,48 @@ func (m *SMTP) Send(ctx context.Context, ev store.OutboxRow) error {
 	}
 	data, hasData := m.emailData(ctx, ev)
 	data.ConsoleURL = consoleURL // 链接根由生效配置决定（不依赖 app 层解析）
-	subject, body, err := renderEventEmail(ev, label, data, hasData)
+	loc := m.emailLocation(ctx, data, recipients)
+	subject, body, err := renderEventEmail(ev, label, data, hasData, loc)
 	if err != nil {
 		return err
 	}
-	msg := buildHTMLMessage(from, recipients, subject, body)
+	emails := recipientEmails(recipients)
+	msg := buildHTMLMessage(from, emails, subject, body)
 	addr := net.JoinHostPort(host, fmt.Sprintf("%d", port))
-	return m.sendMail(ctx, addr, host, username, password, from, tlsMode, skipVerify, authMethod, recipients, msg)
+	return m.sendMail(ctx, addr, host, username, password, from, tlsMode, skipVerify, authMethod, emails, msg)
+}
+
+// emailLocation 决定本封邮件正文时间的展示时区：
+// 单收件人取该收件人的个人时区；多人取事件主要操作人（EmailData.ActorID）的个人时区；
+// 未设置、无操作人或解析失败时返回 nil（回退进程默认时区 time.Local）。
+// 一封邮件仍只渲染一次正文、单封群发，不做逐收件人拆分。
+func (m *SMTP) emailLocation(ctx context.Context, d EmailData, recipients []Recipient) *time.Location {
+	if m.TimezoneOfUser == nil {
+		return nil
+	}
+	userID := ""
+	if len(recipients) == 1 {
+		userID = recipients[0].UserID
+	} else if d.ActorID != "" {
+		userID = d.ActorID
+	}
+	if userID == "" {
+		return nil
+	}
+	tz, err := m.TimezoneOfUser(ctx, userID)
+	if err != nil {
+		return nil
+	}
+	return loadLocation(tz)
+}
+
+// recipientEmails 取收件人地址列表（保持解析顺序）。
+func recipientEmails(recipients []Recipient) []string {
+	out := make([]string, 0, len(recipients))
+	for _, r := range recipients {
+		out = append(out, r.Email)
+	}
+	return out
 }
 
 // emailData 解析本封邮件的动态信息：注入 Data 时按事件解析（主体已删除等
@@ -300,7 +345,7 @@ func (m *SMTP) emailData(ctx context.Context, ev store.OutboxRow) (EmailData, bo
 // nil 结果（解析不出相关用户）或未注入时回退静态兜底列表 To。
 // 非 nil 空列表表示相关用户存在但全部主动关闭了该类型邮件，不回退兜底
 // （Send 中按无收件人静默跳过）。
-func (m *SMTP) recipients(ctx context.Context, ev store.OutboxRow) ([]string, error) {
+func (m *SMTP) recipients(ctx context.Context, ev store.OutboxRow) ([]Recipient, error) {
 	if m.Recipients != nil {
 		list, err := m.Recipients(ctx, ev)
 		if err != nil {
@@ -310,18 +355,22 @@ func (m *SMTP) recipients(ctx context.Context, ev store.OutboxRow) ([]string, er
 			return list, nil
 		}
 	}
-	return m.To, nil
+	out := make([]Recipient, 0, len(m.To))
+	for _, email := range m.To {
+		out = append(out, Recipient{Email: email})
+	}
+	return out, nil
 }
 
 // SendTest 发送测试邮件（管理台「发送测试邮件」按钮）：走与事件投递完全相同的
 // 拨号 / TLS / 认证路径，收件人由调用方给定（当前登录账号的邮箱），失败直接返回错误。
-// locale 为收件人界面语言偏好（英文品牌头不显示「墨线」）。
-func (m *SMTP) SendTest(ctx context.Context, cfg SMTPRuntime, to []string, locale string) error {
+// locale / timezone 为当前登录管理员的界面语言与个人时区偏好。
+func (m *SMTP) SendTest(ctx context.Context, cfg SMTPRuntime, to []string, locale, timezone string) error {
 	port := cfg.Port
 	if port == 0 {
 		port = 25
 	}
-	msg, err := m.buildTestMessage(cfg.From, to, cfg.ConsoleURL, locale)
+	msg, err := m.buildTestMessage(cfg.From, to, cfg.ConsoleURL, locale, timezone)
 	if err != nil {
 		return err
 	}
@@ -331,8 +380,8 @@ func (m *SMTP) SendTest(ctx context.Context, cfg SMTPRuntime, to []string, local
 }
 
 // buildTestMessage 构造测试邮件（HTML 模板渲染，便于收件人一眼识别来源）。
-func (m *SMTP) buildTestMessage(from string, to []string, consoleURL, locale string) ([]byte, error) {
-	body, err := renderTestEmail(consoleURL, locale)
+func (m *SMTP) buildTestMessage(from string, to []string, consoleURL, locale, timezone string) ([]byte, error) {
+	body, err := renderTestEmail(consoleURL, locale, loadLocation(timezone))
 	if err != nil {
 		return nil, err
 	}

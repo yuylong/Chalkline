@@ -298,6 +298,8 @@ export type DisplayMode = 'card' | 'list'
 export interface UserPreferencesView {
   /** 界面语言偏好。 */
   locale: Locale
+  /** 个人 IANA 时区；空串 = 跟随系统默认时区。 */
+  timezone: string
   iterationNodeView: DisplayMode
   iterationTaskView: DisplayMode
   taskNodeView: DisplayMode
@@ -313,6 +315,7 @@ export interface UserPreferencesView {
 /** 增量更新入参：未传字段保持原值。 */
 export interface UserPreferencesPatch {
   locale?: Locale
+  timezone?: string
   iterationNodeView?: DisplayMode
   iterationTaskView?: DisplayMode
   taskNodeView?: DisplayMode

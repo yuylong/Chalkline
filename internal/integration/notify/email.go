@@ -406,9 +406,9 @@ func (d EmailData) ctaFor(eventType string) emailCTA {
 
 // emailView 是全部邮件模板的统一入参：横幅框架 + 事件元数据 + 动态信息 + 事实表。
 type emailView struct {
-	Title  string // 横幅标题（事件标签）
-	Accent string // 横幅配色
-	Time   string // 页脚展示的事件产生时间
+	Title  string        // 横幅标题（事件标签）
+	Accent string        // 横幅配色
+	Time   template.HTML // 页脚展示的事件产生时间（仅由 time.Time 生成，含 UTC 偏移标注）
 	// English 为真时品牌头只显示「Chalkline」，不附中文名「墨线」。
 	English bool
 
@@ -697,19 +697,44 @@ func eventTemplate(eventType string, hasData bool) string {
 	return name
 }
 
-// emailTime 把事件时间转到进程本地时区后格式化（数据库读出为 UTC）。容器部署时
-// 本地时区由 TZ 环境变量控制（compose 默认 Asia/Shanghai；未设置回退 UTC）。
-func emailTime(t time.Time) string {
-	return t.In(time.Local).Format("2006-01-02 15:04")
+// loadLocation 把 IANA 时区名转为 *time.Location；空串或非法值返回 nil（回退 time.Local）。
+func loadLocation(tz string) *time.Location {
+	tz = strings.TrimSpace(tz)
+	if tz == "" {
+		return nil
+	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		return nil
+	}
+	return loc
+}
+
+// emailTime 把事件时间转到目标时区后格式化并附 UTC 偏移标注（数据库读出为 UTC）。
+// loc 为 nil 时回退进程本地时区（容器部署由 TZ 控制，compose 默认 Asia/Shanghai；未设置回退 UTC）。
+func emailTime(t time.Time, loc *time.Location) string {
+	if loc == nil {
+		loc = time.Local
+	}
+	local := t.In(loc)
+	_, offset := local.Zone()
+	sign := "+"
+	if offset < 0 {
+		sign = "-"
+		offset = -offset
+	}
+	return fmt.Sprintf("%s (UTC%s%02d:%02d)", local.Format("2006-01-02 15:04"),
+		sign, offset/3600, (offset%3600)/60)
 }
 
 // renderEventEmail 渲染一封事件邮件：返回已编码主题与 HTML 正文。
-// hasData=false（主体已删除或未注入解析器）时用通用模板展示事件元数据。
-func renderEventEmail(ev store.OutboxRow, label string, d EmailData, hasData bool) (string, []byte, error) {
+// hasData=false（主体已删除或未注入解析器）时用通用模板展示事件元数据；
+// loc 为本封邮件正文时间的展示时区（nil = 进程默认时区）。
+func renderEventEmail(ev store.OutboxRow, label string, d EmailData, hasData bool, loc *time.Location) (string, []byte, error) {
 	view := emailView{
 		Title:       label,
 		Accent:      eventAccent(ev.EventType),
-		Time:        emailTime(ev.CreatedAt),
+		Time:        template.HTML(emailTime(ev.CreatedAt, loc)),
 		English:     d.IsEnglish(),
 		EventType:   ev.EventType,
 		SubjectType: ev.SubjectType,
@@ -740,10 +765,10 @@ func renderEventEmail(ev store.OutboxRow, label string, d EmailData, hasData boo
 
 // renderTestEmail 渲染测试邮件正文（管理台「发送测试邮件」按钮）；
 // consoleURL 非空时给出「打开控制台」按钮，便于收件人验证链接可用。
-func renderTestEmail(consoleURL, locale string) ([]byte, error) {
+func renderTestEmail(consoleURL, locale string, loc *time.Location) ([]byte, error) {
 	d := EmailData{ConsoleURL: consoleURL}
 	view := emailView{Title: "测试邮件", Accent: emailAccentInfo,
-		Time:    emailTime(time.Now()),
+		Time:    template.HTML(emailTime(time.Now(), loc)),
 		English: isEnglishLocale(locale),
 		HomeURL: d.link("/"),
 		CTA:     emailCTA{URL: d.link("/"), Label: "打开控制台", Color: emailAccentInfo}}

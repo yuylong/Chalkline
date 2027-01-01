@@ -60,9 +60,16 @@ var notifyAudiences = map[string]notifyAudience{
 	"artifact.added": {Responsible: true, Reviewers: true, Members: true},
 }
 
-// NotifyRecipients 按事件解析邮件收件人邮箱：nil 表示没有相关用户（SMTP 回退兜底收件人）；
+// NotifyRecipient 是解析出的邮件收件人：Email 为投递地址，UserID 为对应成员 id
+// （用于按收件人个人时区渲染邮件时间）。
+type NotifyRecipient struct {
+	Email  string
+	UserID string
+}
+
+// NotifyRecipients 按事件解析邮件收件人：nil 表示没有相关用户（SMTP 回退兜底收件人）；
 // 非 nil 空列表表示相关用户存在但全部关闭了该类型邮件（不回退兜底，跳过发送）。
-func (s *Service) NotifyRecipients(ctx context.Context, ev store.OutboxRow) ([]string, error) {
+func (s *Service) NotifyRecipients(ctx context.Context, ev store.OutboxRow) ([]NotifyRecipient, error) {
 	aud, ok := notifyAudiences[ev.EventType]
 	if !ok {
 		return nil, nil
@@ -133,12 +140,16 @@ func (s *Service) NotifyRecipients(ctx context.Context, ev store.OutboxRow) ([]s
 		}
 		ids = append(ids, list...)
 	}
-	emails, err := store.EmailsOfUsersForEvent(ctx, q, ids, ev.EventType)
+	users, err := store.RecipientsOfUsersForEvent(ctx, q, ids, ev.EventType)
 	if err != nil {
 		return nil, err
 	}
-	if len(emails) > 0 {
-		return emails, nil
+	if len(users) > 0 {
+		out := make([]NotifyRecipient, 0, len(users))
+		for _, u := range users {
+			out = append(out, NotifyRecipient{Email: u.Email, UserID: u.ID})
+		}
+		return out, nil
 	}
 	muted, err := store.AnyUserMutedEvent(ctx, q, ids, ev.EventType)
 	if err != nil {
@@ -147,7 +158,7 @@ func (s *Service) NotifyRecipients(ctx context.Context, ev store.OutboxRow) ([]s
 	if muted {
 		// 相关用户存在但都主动关闭了该类型邮件：返回非 nil 空列表，
 		// SMTP 通道据此跳过发送且不回退兜底收件人（CHALKLINE_NOTIFY_EMAILS）。
-		return []string{}, nil
+		return []NotifyRecipient{}, nil
 	}
 	return nil, nil
 }

@@ -1,8 +1,27 @@
 // 展示元数据：状态 / 类型 → 稳定 code、语义色与词条 key。不做权限判定，仅渲染。
 // 服务端只返回稳定 code，前端按 code 取当前语言的文案（docs/tech.md「国际化（i18n）」）。
 import dayjs from 'dayjs'
+import utc from 'dayjs/plugin/utc'
+import timezone from 'dayjs/plugin/timezone'
 import type { TFunction } from 'i18next'
 import { i18n } from '../i18n'
+
+dayjs.extend(utc)
+dayjs.extend(timezone)
+
+/** 当前用户的个人 IANA 时区；空串 = 跟随浏览器本地时区（未设置 / 未登录）。 */
+let displayTimezone = ''
+
+/** 设置全站绝对时间的展示时区（由 useDisplayTimezone 在登录后同步）。 */
+export function setDisplayTimezone(tz: string): void {
+  displayTimezone = tz || ''
+}
+
+/** 按当前用户时区解释 RFC3339（UTC 存储）时间；未设置时沿用浏览器本地时区。 */
+function inDisplayTimezone(iso: string) {
+  const d = dayjs(iso)
+  return displayTimezone && d.isValid() ? d.tz(displayTimezone) : d
+}
 
 export interface StatusMeta {
   labelKey: string
@@ -73,16 +92,16 @@ export function metaLabel(t: TFunction, meta: Record<string, StatusMeta>, code?:
   return m ? t(m.labelKey) : code
 }
 
-/** RFC3339（UTC 存储）→ 本地时区展示（tech.md 约束 7）。 */
+/** RFC3339（UTC 存储）→ 当前用户时区展示（tech.md 约束 7；未设置时沿用浏览器本地时区）。 */
 export function fmtTime(iso?: string): string {
   if (!iso) return '—'
-  const d = dayjs(iso)
+  const d = inDisplayTimezone(iso)
   return d.isValid() ? d.format('YYYY-MM-DD HH:mm') : iso
 }
 
 export function fmtDate(iso?: string): string {
   if (!iso) return '—'
-  const d = dayjs(iso)
+  const d = inDisplayTimezone(iso)
   return d.isValid() ? d.format('YYYY-MM-DD') : iso
 }
 

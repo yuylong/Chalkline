@@ -22,6 +22,9 @@
   "emailInvalid": "需为合法邮箱",
   "language": "界面语言",
   "languageExtra": "切换后保存到你的个人偏好，跨设备生效",
+  "timezone": "个人时区",
+  "timezoneDefault": "跟随系统默认（TZ）",
+  "timezoneExtra": "影响邮件与控制台时间展示；未设置时沿用系统默认时区",
   "save": "保存",
   "updated": "个人属性已更新",
   "notifications": {

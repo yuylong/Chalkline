@@ -1,4 +1,4 @@
-// 个人界面偏好：界面语言与迭代节点 / 任务列表的展示形式，服务端按用户保存（跨设备生效、用户之间互不影响）。
+// 个人界面偏好：界面语言、个人时区与迭代节点 / 任务列表的展示形式，服务端按用户保存（跨设备生效、用户之间互不影响）。
 // 写入采用乐观更新：点击即切换，失败回滚并提示。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { App } from 'antd'
@@ -6,11 +6,13 @@ import type { TFunction } from 'i18next'
 import { useCallback, useEffect } from 'react'
 import { useI18nLocale } from '../i18n/I18nProvider'
 import { apiGet, apiPatch } from './api'
+import { setDisplayTimezone } from './status'
 import type { DisplayMode, Locale, UserPreferencesPatch, UserPreferencesView } from './types'
 
-/** 默认值须与 store.DefaultUserPreferences 一致：简体中文、阶段卡片放行、任务纵向列表、邮件接收全部。 */
+/** 默认值须与 store.DefaultUserPreferences 一致：简体中文、跟随系统默认时区、阶段卡片放行、任务纵向列表、邮件接收全部。 */
 export const DEFAULT_PREFERENCES: UserPreferencesView = {
   locale: 'zh-CN',
+  timezone: '',
   iterationNodeView: 'card',
   iterationTaskView: 'list',
   taskNodeView: 'card',
@@ -19,6 +21,27 @@ export const DEFAULT_PREFERENCES: UserPreferencesView = {
   recentIterationIds: [],
   emailEventTypes: null,
 }
+
+/** 常用 IANA 时区选项（后端以 time.LoadLocation 校验，支持任意合法 IANA 时区）。 */
+export const COMMON_TIMEZONES: { value: string; label: string }[] = [
+  { value: 'UTC', label: 'UTC (UTC+00:00)' },
+  { value: 'Asia/Shanghai', label: 'Asia/Shanghai (UTC+08:00)' },
+  { value: 'Asia/Hong_Kong', label: 'Asia/Hong_Kong (UTC+08:00)' },
+  { value: 'Asia/Singapore', label: 'Asia/Singapore (UTC+08:00)' },
+  { value: 'Asia/Tokyo', label: 'Asia/Tokyo (UTC+09:00)' },
+  { value: 'Asia/Seoul', label: 'Asia/Seoul (UTC+09:00)' },
+  { value: 'Asia/Kolkata', label: 'Asia/Kolkata (UTC+05:30)' },
+  { value: 'Asia/Dubai', label: 'Asia/Dubai (UTC+04:00)' },
+  { value: 'Europe/London', label: 'Europe/London' },
+  { value: 'Europe/Berlin', label: 'Europe/Berlin' },
+  { value: 'America/New_York', label: 'America/New_York' },
+  { value: 'America/Chicago', label: 'America/Chicago' },
+  { value: 'America/Denver', label: 'America/Denver' },
+  { value: 'America/Los_Angeles', label: 'America/Los_Angeles' },
+  { value: 'America/Sao_Paulo', label: 'America/Sao_Paulo' },
+  { value: 'Australia/Sydney', label: 'Australia/Sydney' },
+  { value: 'Pacific/Auckland', label: 'Pacific/Auckland' },
+]
 
 /** 邮件通知事件分组（与后端 app.notifyAudiences 的事件类型一致）。 */
 export const NOTIFY_EVENT_CATEGORIES: { key: string; events: string[] }[] = [
@@ -126,6 +149,20 @@ export function useLocalePreference(enabled = true) {
   )
 
   return { locale, changeLocale }
+}
+
+/** 登录后同步当前用户的个人时区到全站绝对时间展示；未登录 / 登出时回退浏览器本地时区。 */
+export function useDisplayTimezone(enabled = true) {
+  const { data } = useQuery({
+    queryKey: PREF_KEY,
+    queryFn: () => apiGet<UserPreferencesView>('/preferences'),
+    staleTime: 5 * 60 * 1000,
+    enabled,
+  })
+  useEffect(() => {
+    setDisplayTimezone(enabled ? (data?.timezone ?? '') : '')
+    return () => setDisplayTimezone('')
+  }, [enabled, data?.timezone])
 }
 
 export type RecentKind = 'product' | 'iteration'

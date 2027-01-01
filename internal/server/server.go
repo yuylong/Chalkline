@@ -100,10 +100,11 @@ func Run(ctx context.Context) error {
 	// 收件人按事件解析为相关成员邮箱（app.NotifyRecipients）；To 仅作解析不出时的兜底。
 	// 动态信息按事件解析（app.NotifyEmailData），发送前填入 HTML 模板。
 	smtpSender := &notify.SMTP{
-		To:         cfg.NotifyEmails,
-		Resolve:    resolveSMTP(getSvc),
-		Recipients: resolveNotifyRecipients(getSvc),
-		Data:       resolveNotifyEmailData(getSvc),
+		To:             cfg.NotifyEmails,
+		Resolve:        resolveSMTP(getSvc),
+		Recipients:     resolveNotifyRecipients(getSvc),
+		TimezoneOfUser: resolveUserTimezone(getSvc),
+		Data:           resolveNotifyEmailData(getSvc),
 		// 控制台地址：邮件里的任务 / 迭代 / 节点深度链接以它为根（管理台保存值优先）。
 		ConsoleURL: cfg.ConsoleURL,
 	}
@@ -183,14 +184,14 @@ func Run(ctx context.Context) error {
 							Process:     dispatcher,
 							Async:       func(fn func()) { go fn() },
 							// 测试邮件走与投递器同一 SMTP 通道（依赖倒置：app 不 import integration）。
-							SMTPTestSend: func(ctx context.Context, rt app.SMTPRuntime, recipients []string, locale string) error {
+							SMTPTestSend: func(ctx context.Context, rt app.SMTPRuntime, recipients []string, locale, timezone string) error {
 								return smtpSender.SendTest(ctx, notify.SMTPRuntime{
 									Enabled: rt.Enabled, Host: rt.Host, Port: rt.Port,
 									Username: rt.Username, Password: rt.Password, From: rt.From,
 									TLSMode: rt.TLSMode, TLSSkipVerify: rt.TLSSkipVerify,
 									AuthMethod: rt.AuthMethod,
 									ConsoleURL: rt.ConsoleURL,
-								}, recipients, locale)
+								}, recipients, locale, timezone)
 							},
 							// LDAP 认证通道（依赖倒置：app 只依赖接口，实现在 auth 包）。
 							LDAP: auth.NewLDAPClient(),
@@ -361,14 +362,34 @@ func resolveSMTP(getSvc func() app.API) func(context.Context) (notify.SMTPRuntim
 }
 
 // resolveNotifyRecipients 构造邮件收件人解析器：按事件解析相关成员（任务负责人、
-// 节点合格评审人、产品 owner、升级兜底 admin），收件地址取自成员设置（users.email）。
-func resolveNotifyRecipients(getSvc func() app.API) func(context.Context, store.OutboxRow) ([]string, error) {
-	return func(ctx context.Context, ev store.OutboxRow) ([]string, error) {
+// 节点合格评审人、产品 owner、升级兜底 admin），收件地址取自成员设置（users.email），
+// 同时带出成员 id 供邮件时间按个人时区渲染。
+func resolveNotifyRecipients(getSvc func() app.API) func(context.Context, store.OutboxRow) ([]notify.Recipient, error) {
+	return func(ctx context.Context, ev store.OutboxRow) ([]notify.Recipient, error) {
 		s, ok := getSvc().(*app.Service)
 		if !ok {
 			return nil, errors.New("服务未就绪")
 		}
-		return s.NotifyRecipients(ctx, ev)
+		list, err := s.NotifyRecipients(ctx, ev)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]notify.Recipient, 0, len(list))
+		for _, r := range list {
+			out = append(out, notify.Recipient{Email: r.Email, UserID: r.UserID})
+		}
+		return out, nil
+	}
+}
+
+// resolveUserTimezone 构造个人时区读取器（空串 = 未设置/跟随系统默认时区）。
+func resolveUserTimezone(getSvc func() app.API) func(context.Context, string) (string, error) {
+	return func(ctx context.Context, userID string) (string, error) {
+		s, ok := getSvc().(*app.Service)
+		if !ok {
+			return "", errors.New("服务未就绪")
+		}
+		return s.UserTimezone(ctx, userID)
 	}
 }
 

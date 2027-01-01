@@ -53,7 +53,7 @@ MCP：不直接暴露身份管理工具；`chalkline_whoami` 由本模块支撑�
   - `both`：双认证——本地密码通过即登录；本地失败再尝试 LDAP，任一通过即可。
   - LDAP 未启用/未配置/不可达一律按「用户名或密码错误」401 处理（不暴露目录状态），仅记告警日志；管理台用「测试连接」做诊断。
 - **MCP 鉴权**：请求带 `Authorization: Bearer <PAT>` → 中间件查 `personal_access_tokens`（比对 hash、未过期、未吊销）→ 注入 `actor_id`。PAT 不可用于控制台登录。
-- **本人维护**：控制台右上角头像下拉分「个人属性」（`PATCH /auth/me`，仅显示名与邮箱）与「修改密码」（`POST /auth/me/password`）。改密要求当前平台密码；`local` / `both` 成员改的是本地密码，`ldap`-only 成员的本地 hash 是随机占位，改密被拒并提示走目录服务。两处写操作都记审计（`user.update_profile` / `user.change_password`，不记密码）。
+- **本人维护**：控制台右上角头像下拉分「个人属性」（`PATCH /auth/me` 改显示名与邮箱；界面语言、个人时区与邮件通知类型经 `GET/PATCH /api/v1/preferences` 按用户保存）与「修改密码」（`POST /auth/me/password`）。改密要求当前平台密码；`local` / `both` 成员改的是本地密码，`ldap`-only 成员的本地 hash 是随机占位，改密被拒并提示走目录服务。两处写操作都记审计（`user.update_profile` / `user.change_password`，不记密码）。
 - **权限判定**：全局角色在入口中间件校验（如 MCP 写工具要求的角色）；对象级权限（是否某产品成员）由各模块 app 层在事务内调用 catalog 的成员检查，越权写 `403`、非成员访问 `404`。
 - **LDAP 配置**：管理台维护服务器（host/port/TLS 模式/跳过证书校验/超时）、绑定账号（DN + 密码，密码 AES-GCM 加密落库、永不回显）、用户检索（Base DN + 含 `%s` 占位的过滤器）；保存即生效，无需重启。「测试连接」做拨号 + 绑定 + 试检索；「测试用户登录」可选做完整登录验证（密码只用于当次验证，不落库）。
 

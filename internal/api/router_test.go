@@ -509,6 +509,7 @@ func TestCurrentIterationEndpoints(t *testing.T) {
 func TestPreferencesEndpoints(t *testing.T) {
 	prefs := app.UserPreferencesView{
 		Locale:             app.LocaleZhCN,
+		Timezone:           "",
 		IterationNodeView:  app.DisplayCard,
 		IterationTaskView:  app.DisplayList,
 		TaskNodeView:       app.DisplayCard,
@@ -526,6 +527,9 @@ func TestPreferencesEndpoints(t *testing.T) {
 				lastInput = in
 				if in.Locale != nil {
 					prefs.Locale = *in.Locale
+				}
+				if in.Timezone != nil {
+					prefs.Timezone = *in.Timezone
 				}
 				if in.IterationNodeView != nil {
 					prefs.IterationNodeView = *in.IterationNodeView
@@ -563,19 +567,24 @@ func TestPreferencesEndpoints(t *testing.T) {
 
 	rec := call(http.MethodGet, "/api/v1/preferences", "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"locale":"zh-CN"`) ||
+		!strings.Contains(rec.Body.String(), `"timezone":""`) ||
 		!strings.Contains(rec.Body.String(), `"iterationNodeView":"card"`) ||
 		!strings.Contains(rec.Body.String(), `"taskSubtaskView":"list"`) {
-		t.Fatalf("默认偏好应为中文 + 卡片节点 + 列表任务/子任务，实际 %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("默认偏好应为中文 + 未设置时区 + 卡片节点 + 列表任务/子任务，实际 %d %s", rec.Code, rec.Body.String())
 	}
 
-	rec = call(http.MethodPatch, "/api/v1/preferences", `{"locale":"en-US","iterationNodeView":"list","taskNodeView":"list"}`)
+	rec = call(http.MethodPatch, "/api/v1/preferences", `{"locale":"en-US","timezone":"Asia/Tokyo","iterationNodeView":"list","taskNodeView":"list"}`)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"locale":"en-US"`) ||
+		!strings.Contains(rec.Body.String(), `"timezone":"Asia/Tokyo"`) ||
 		!strings.Contains(rec.Body.String(), `"iterationNodeView":"list"`) ||
 		!strings.Contains(rec.Body.String(), `"taskNodeView":"list"`) {
 		t.Fatalf("PATCH 应返回更新后的偏好，实际 %d %s", rec.Code, rec.Body.String())
 	}
 	if lastInput.Locale == nil || *lastInput.Locale != app.LocaleEnUS {
 		t.Fatalf("locale 应透传 en-US")
+	}
+	if lastInput.Timezone == nil || *lastInput.Timezone != "Asia/Tokyo" {
+		t.Fatalf("timezone 应透传 Asia/Tokyo")
 	}
 	if lastInput.IterationTaskView != nil {
 		t.Fatalf("未传入的字段应保持 nil，实际 %v", *lastInput.IterationTaskView)
@@ -588,6 +597,14 @@ func TestPreferencesEndpoints(t *testing.T) {
 	}
 	if lastInput.TaskNodeView == nil || *lastInput.TaskNodeView != app.DisplayList {
 		t.Fatalf("taskNodeView 应透传 list")
+	}
+
+	rec = call(http.MethodPatch, "/api/v1/preferences", `{"timezone":""}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"timezone":""`) {
+		t.Fatalf("PATCH 空串应恢复跟随系统默认时区，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if lastInput.Timezone == nil || *lastInput.Timezone != "" {
+		t.Fatalf("timezone:'' 应透传为空串")
 	}
 
 	rec = call(http.MethodPatch, "/api/v1/preferences", `{"recentProductIds":["prd_1","prd_2"],"recentIterationIds":["itr_1"]}`)

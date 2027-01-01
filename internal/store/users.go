@@ -104,21 +104,44 @@ func EmailsOfUsers(ctx context.Context, q Querier, ids []string) ([]string, erro
 		scanString, ids, string(identity.UserActive))
 }
 
-// EmailsOfUsersForEvent 批量取启用成员且未关闭该事件类型邮件的邮箱
+// UserEmail 是启用成员的 id 与邮箱（邮件收件人解析用，id 用于读取个人时区）。
+type UserEmail struct {
+	ID    string
+	Email string
+}
+
+// RecipientsOfUsersForEvent 批量取启用成员且未关闭该事件类型邮件的 id 与邮箱
 // （跳过停用成员与空邮箱，顺序稳定）。email_event_types 为 NULL（未设置）
 // 表示接收全部事件；显式列表须包含 eventType。
-func EmailsOfUsersForEvent(ctx context.Context, q Querier, ids []string, eventType string) ([]string, error) {
+func RecipientsOfUsersForEvent(ctx context.Context, q Querier, ids []string, eventType string) ([]UserEmail, error) {
 	ids = compactIDs(ids)
 	if len(ids) == 0 {
 		return nil, nil
 	}
 	return scanAll(ctx, q,
-		`SELECT u.email FROM users u
+		`SELECT u.id, u.email FROM users u
 		 LEFT JOIN user_preferences p ON p.user_id = u.id
 		 WHERE u.id = ANY($1) AND u.status = $2 AND u.email <> ''
 		   AND (p.email_event_types IS NULL OR $3 = ANY(p.email_event_types))
 		 ORDER BY u.id`,
-		scanString, ids, string(identity.UserActive), eventType)
+		func(rows rowScanner) (UserEmail, error) {
+			var r UserEmail
+			err := rows.Scan(&r.ID, &r.Email)
+			return r, err
+		}, ids, string(identity.UserActive), eventType)
+}
+
+// EmailsOfUsersForEvent 批量取启用成员且未关闭该事件类型邮件的邮箱。
+func EmailsOfUsersForEvent(ctx context.Context, q Querier, ids []string, eventType string) ([]string, error) {
+	users, err := RecipientsOfUsersForEvent(ctx, q, ids, eventType)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(users))
+	for _, u := range users {
+		out = append(out, u.Email)
+	}
+	return out, nil
 }
 
 // AnyUserMutedEvent 报告给定相关用户中是否有人明确关闭了该事件类型邮件

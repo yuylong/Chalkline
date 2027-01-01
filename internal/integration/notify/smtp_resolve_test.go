@@ -107,7 +107,7 @@ func TestSMTPSendTest(t *testing.T) {
 	m := &SMTP{Timeout: 2 * time.Second}
 	cfg := SMTPRuntime{Enabled: true, Host: "127.0.0.1",
 		Port: l.Addr().(*net.TCPAddr).Port, From: "chalk@example.com", TLSMode: "none"}
-	if err := m.SendTest(context.Background(), cfg, []string{"pm@example.com"}, ""); err != nil {
+	if err := m.SendTest(context.Background(), cfg, []string{"pm@example.com"}, "", ""); err != nil {
 		t.Fatalf("测试邮件发送失败: %v", err)
 	}
 	got := mail.String()

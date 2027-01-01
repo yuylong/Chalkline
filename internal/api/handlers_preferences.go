@@ -26,6 +26,7 @@ func (h *handlers) getPreferences(w http.ResponseWriter, r *http.Request) {
 
 type updatePreferencesReq struct {
 	Locale             *string         `json:"locale"`
+	Timezone           *string         `json:"timezone"`
 	IterationNodeView  *string         `json:"iterationNodeView"`
 	IterationTaskView  *string         `json:"iterationTaskView"`
 	TaskNodeView       *string         `json:"taskNodeView"`
@@ -48,6 +49,7 @@ func (h *handlers) patchPreferences(w http.ResponseWriter, r *http.Request) {
 	}
 	in := app.UserPreferencesInput{
 		Locale:             req.Locale,
+		Timezone:           req.Timezone,
 		IterationNodeView:  req.IterationNodeView,
 		IterationTaskView:  req.IterationTaskView,
 		TaskNodeView:       req.TaskNodeView,

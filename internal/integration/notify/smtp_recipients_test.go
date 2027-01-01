@@ -33,8 +33,9 @@ func TestSMTPRecipientsFromResolver(t *testing.T) {
 	m := &SMTP{Timeout: 2 * time.Second,
 		To:      []string{"ops@example.com"},
 		Resolve: staticRuntime(port),
-		Recipients: func(context.Context, store.OutboxRow) ([]string, error) {
-			return []string{"dev@example.com", "qa@example.com"}, nil
+		Recipients: func(context.Context, store.OutboxRow) ([]Recipient, error) {
+			return []Recipient{{Email: "dev@example.com", UserID: "usr_1"},
+				{Email: "qa@example.com", UserID: "usr_2"}}, nil
 		}}
 	if err := m.Send(context.Background(), ev(41, 0)); err != nil {
 		t.Fatalf("投递失败: %v", err)
@@ -59,7 +60,7 @@ func TestSMTPRecipientsFallback(t *testing.T) {
 	m := &SMTP{Timeout: 2 * time.Second,
 		To:      []string{"ops@example.com"},
 		Resolve: staticRuntime(port),
-		Recipients: func(context.Context, store.OutboxRow) ([]string, error) {
+		Recipients: func(context.Context, store.OutboxRow) ([]Recipient, error) {
 			return nil, nil
 		}}
 	if err := m.Send(context.Background(), ev(42, 0)); err != nil {
@@ -73,7 +74,7 @@ func TestSMTPRecipientsFallback(t *testing.T) {
 // TestSMTPRecipientsNoneSkips 既无相关用户也无兜底时不发信（不拨号）。
 func TestSMTPRecipientsNoneSkips(t *testing.T) {
 	m := &SMTP{Host: "0.0.0.0", Port: 1, From: "chalk@example.com",
-		Recipients: func(context.Context, store.OutboxRow) ([]string, error) {
+		Recipients: func(context.Context, store.OutboxRow) ([]Recipient, error) {
 			return nil, nil
 		}}
 	if err := m.Send(context.Background(), ev(43, 0)); err != nil {
@@ -86,8 +87,8 @@ func TestSMTPRecipientsNoneSkips(t *testing.T) {
 func TestSMTPRecipientsAllMutedSkips(t *testing.T) {
 	m := &SMTP{Host: "0.0.0.0", Port: 1, From: "chalk@example.com",
 		To: []string{"ops@example.com"},
-		Recipients: func(context.Context, store.OutboxRow) ([]string, error) {
-			return []string{}, nil
+		Recipients: func(context.Context, store.OutboxRow) ([]Recipient, error) {
+			return []Recipient{}, nil
 		}}
 	if err := m.Send(context.Background(), ev(45, 0)); err != nil {
 		t.Fatalf("相关用户全部关闭该类型时应静默跳过: %v", err)
@@ -98,7 +99,7 @@ func TestSMTPRecipientsAllMutedSkips(t *testing.T) {
 func TestSMTPRecipientsErrorFails(t *testing.T) {
 	m := &SMTP{Host: "127.0.0.1", Port: 1, From: "chalk@example.com",
 		To: []string{"ops@example.com"},
-		Recipients: func(context.Context, store.OutboxRow) ([]string, error) {
+		Recipients: func(context.Context, store.OutboxRow) ([]Recipient, error) {
 			return nil, fmt.Errorf("数据库不可用")
 		}}
 	if err := m.Send(context.Background(), ev(44, 0)); err == nil {

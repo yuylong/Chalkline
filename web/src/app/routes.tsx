@@ -10,7 +10,7 @@ import { lazy, Suspense, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import Layout from '../components/Layout'
 import { probeSession } from '../shared/api'
-import { useLocalePreference } from '../shared/preferences'
+import { useDisplayTimezone, useLocalePreference } from '../shared/preferences'
 import AuditList from '../features/audit/List'
 import Login from '../features/auth/Login'
 import McpKeys from '../features/mcp/Keys'
@@ -67,8 +67,9 @@ function RequireAuth({ children }: { children: ReactElement }) {
     queryFn: probeSession,
     retry: false,
   })
-  // 已登录：读取并应用该用户的界面语言偏好（按人独立、跨设备生效）；未登录不请求偏好。
+  // 已登录：读取并应用该用户的界面语言与个人时区偏好（按人独立、跨设备生效）；未登录不请求偏好。
   useLocalePreference(!!data)
+  useDisplayTimezone(!!data)
   if (isPending) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

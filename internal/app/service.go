@@ -59,8 +59,8 @@ type Service struct {
 	// SecretKey 是静态凭据加密密钥（M4：SMTP 密码加密落库；来自 CHALKLINE_SECRET_KEY）。
 	SecretKey string
 	// SMTPTestSend 是测试邮件发送通道（依赖倒置：notify.SMTP 实现，server 组装层注入；
-	// nil 时测试发送报内部错误，不影响其余用例）。locale 为当前账号界面语言偏好。
-	SMTPTestSend func(ctx context.Context, rt SMTPRuntime, recipients []string, locale string) error
+	// nil 时测试发送报内部错误，不影响其余用例）。locale / timezone 为当前账号界面语言与个人时区偏好。
+	SMTPTestSend func(ctx context.Context, rt SMTPRuntime, recipients []string, locale, timezone string) error
 	// LDAP 是 LDAP 认证通道（依赖倒置：auth.LDAPClient 实现，server 组装层注入；
 	// nil 时 ldap/both 成员登录只走本地密码并告警，管理台测试连接报内部错误）。
 	LDAP LDAPAuthenticator
@@ -92,7 +92,7 @@ type Options struct {
 	LLMGenerate LLMGenerate
 	SecretKey   string
 	// SMTPTestSend 注入测试邮件发送通道（server 组装层用 notify.SMTP 实现）。
-	SMTPTestSend func(ctx context.Context, rt SMTPRuntime, recipients []string, locale string) error
+	SMTPTestSend func(ctx context.Context, rt SMTPRuntime, recipients []string, locale, timezone string) error
 	// LDAP 注入 LDAP 认证通道（server 组装层用 auth.LDAPClient 实现）。
 	LDAP LDAPAuthenticator
 	// Distributor / Process 注入成果物分发与流程记录通道（server 组装层用 integration.Dispatcher）。

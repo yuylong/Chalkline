@@ -4,6 +4,7 @@ package notify
 // 主题编码、降级纯文本、未知事件回退通用模板。
 
 import (
+	"fmt"
 	"mime"
 	"strings"
 	"testing"
@@ -30,17 +31,58 @@ func sampleEv(eventType string) store.OutboxRow {
 		CreatedAt: time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)}
 }
 
-// TestEmailTimeLocalZone 页脚时间按进程本地时区渲染（数据库读出为 UTC）：
+// TestEmailTimeLocalZone 页脚时间按进程本地时区渲染并附 UTC 偏移标注（数据库读出为 UTC）：
 // UTC 与本地时区不一致（如 TZ=Asia/Shanghai 的 +8h）时不应原样输出 UTC 串。
 func TestEmailTimeLocalZone(t *testing.T) {
 	utc := time.Date(2026, 12, 23, 2, 30, 0, 0, time.UTC)
-	got := emailTime(utc)
-	want := utc.In(time.Local).Format("2006-01-02 15:04")
-	if got != want {
-		t.Fatalf("页脚时间应按本地时区渲染: got %q want %q", got, want)
+	got := emailTime(utc, nil)
+	_, offset := utc.In(time.Local).Zone()
+	sign := "+"
+	if offset < 0 {
+		sign = "-"
+		offset = -offset
 	}
-	if _, offset := time.Now().Zone(); offset != 0 && got == "2026-12-23 02:30" {
+	want := fmt.Sprintf("%s (UTC%s%02d:%02d)", utc.In(time.Local).Format("2006-01-02 15:04"),
+		sign, offset/3600, (offset%3600)/60)
+	if got != want {
+		t.Fatalf("页脚时间应按本地时区渲染并带偏移标注: got %q want %q", got, want)
+	}
+	if _, localOffset := time.Now().Zone(); localOffset != 0 && strings.HasPrefix(got, "2026-12-23 02:30") {
 		t.Fatalf("非 UTC 时区下不应原样输出 UTC 时间: %q", got)
+	}
+}
+
+// TestEmailTimeLocation 指定 IANA 时区时按该时区渲染并标注 UTC 偏移（含负偏移与半小时偏移）。
+func TestEmailTimeLocation(t *testing.T) {
+	utc := time.Date(2026, 12, 23, 2, 30, 0, 0, time.UTC)
+	cases := []struct {
+		tz   string
+		want string
+	}{
+		{"UTC", "2026-12-23 02:30 (UTC+00:00)"},
+		{"Asia/Shanghai", "2026-12-23 10:30 (UTC+08:00)"},
+		{"Asia/Tokyo", "2026-12-23 11:30 (UTC+09:00)"},
+		{"Asia/Kolkata", "2026-12-23 08:00 (UTC+05:30)"},
+		{"America/New_York", "2026-12-22 21:30 (UTC-05:00)"},
+	}
+	for _, c := range cases {
+		loc := loadLocation(c.tz)
+		if loc == nil {
+			t.Fatalf("时区 %q 应可加载", c.tz)
+		}
+		if got := emailTime(utc, loc); got != c.want {
+			t.Errorf("emailTime(%q): got %q want %q", c.tz, got, c.want)
+		}
+		_, body, err := renderEventEmail(timezoneEv(), "门禁待审批", sampleData(), true, loc)
+		if err != nil {
+			t.Fatalf("渲染失败: %v", err)
+		}
+		if !strings.Contains(string(body), c.want) {
+			t.Errorf("正文页脚应含 %q", c.want)
+		}
+	}
+	if loadLocation("") != nil || loadLocation("Mars/Olympus") != nil {
+		t.Fatal("空串与非法时区应回退 nil（进程默认时区）")
 	}
 }
 
@@ -57,7 +99,7 @@ func decodeSubject(s string) string {
 // TestRenderEventEmailFillsTemplate 动态信息填入模板：正文含显示名，产品用
 // 编号前缀做括号标注；不向收件人展示内部 ID，事实表按事件类型组装。
 func TestRenderEventEmailFillsTemplate(t *testing.T) {
-	subject, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", sampleData(), true)
+	subject, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", sampleData(), true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -90,7 +132,7 @@ func TestRenderEventEmailFillsTemplate(t *testing.T) {
 func TestRenderEventEmailLinks(t *testing.T) {
 	d := sampleData()
 	d.ConsoleURL = "https://chalk.example.com/"
-	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true)
+	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -114,7 +156,7 @@ func TestRenderEventEmailLinks(t *testing.T) {
 		NodeName: "设计评审", NodeID: "node_design", ConsoleURL: "https://chalk.example.com"}
 	ev := store.OutboxRow{ID: 3, EventType: "gate.pending", SubjectType: "iteration",
 		SubjectID: "itr_3", CreatedAt: time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)}
-	_, body, err = renderEventEmail(ev, "门禁待审批", it, true)
+	_, body, err = renderEventEmail(ev, "门禁待审批", it, true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -131,7 +173,7 @@ func TestRenderEventEmailLinks(t *testing.T) {
 
 // TestRenderEventEmailNoConsoleURL 未配置控制台地址时不生成链接（退化纯文本，不留死链）。
 func TestRenderEventEmailNoConsoleURL(t *testing.T) {
-	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", sampleData(), true)
+	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", sampleData(), true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -144,7 +186,7 @@ func TestRenderEventEmailNoConsoleURL(t *testing.T) {
 func TestRenderEventEmailEscapesHTML(t *testing.T) {
 	d := sampleData()
 	d.WorkItemTitle = "<script>alert(1)</script>"
-	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true)
+	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -185,7 +227,7 @@ func TestRenderEventEmailPerEvent(t *testing.T) {
 	}
 	for _, c := range cases {
 		d := sampleData()
-		_, body, err := renderEventEmail(sampleEv(c.event), c.label, d, true)
+		_, body, err := renderEventEmail(sampleEv(c.event), c.label, d, true, nil)
 		if err != nil {
 			t.Fatalf("%s 渲染失败: %v", c.event, err)
 		}
@@ -211,7 +253,7 @@ func TestRenderArtifactAddedTableListsTitle(t *testing.T) {
 	d.AddedArtifacts = []EmailArtifactSummary{
 		{ID: "art_9", Title: "接口设计文档", Kind: "技术设计"},
 	}
-	_, body, err := renderEventEmail(sampleEv("artifact.added"), "材料已添加", d, true)
+	_, body, err := renderEventEmail(sampleEv("artifact.added"), "材料已添加", d, true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -232,7 +274,7 @@ func TestRenderArtifactAddedTableListsTitle(t *testing.T) {
 		{ID: "art_9", Title: "接口设计文档"},
 		{ID: "art_10", Title: "验收用例"},
 	}
-	_, body, err = renderEventEmail(sampleEv("artifact.added"), "材料已添加", d, true)
+	_, body, err = renderEventEmail(sampleEv("artifact.added"), "材料已添加", d, true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -246,7 +288,7 @@ func TestRenderArtifactAddedTableListsTitle(t *testing.T) {
 
 	// 标题缺失时回退展示名 / 未命名材料，表格行仍可读。
 	d.AddedArtifacts = []EmailArtifactSummary{{ID: "art_11", Kind: "技术设计"}, {ID: "art_12"}}
-	_, body, err = renderEventEmail(sampleEv("artifact.added"), "材料已添加", d, true)
+	_, body, err = renderEventEmail(sampleEv("artifact.added"), "材料已添加", d, true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -263,7 +305,7 @@ func TestRenderIterationCreated(t *testing.T) {
 	d := sampleData()
 	d.WorkItemType, d.WorkItemID = "iteration", "itr_9"
 	d.WorkItemTitle, d.WorkItemNumber = "十二月迭代", "CHK-IT9"
-	_, body, err := renderEventEmail(ev, "迭代已创建", d, true)
+	_, body, err := renderEventEmail(ev, "迭代已创建", d, true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -286,7 +328,7 @@ func TestRenderIterationClosed(t *testing.T) {
 	d := EmailData{ProductName: "墨线平台", ProductID: "prd_1",
 		WorkItemTitle: "十一月迭代", WorkItemNumber: "CHK-IT3",
 		WorkItemType: "iteration", WorkItemID: "itr_3", IterationStatus: "closed"}
-	_, body, err := renderEventEmail(ev, "迭代已收尾", d, true)
+	_, body, err := renderEventEmail(ev, "迭代已收尾", d, true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -302,7 +344,7 @@ func TestRenderIterationClosed(t *testing.T) {
 // TestRenderGenericFallback 无动态信息（主体已删除）时回退通用模板：
 // 只展示事件标签，不出现空括号、占位残缺或内部 ID。
 func TestRenderGenericFallback(t *testing.T) {
-	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", EmailData{}, false)
+	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", EmailData{}, false, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -320,7 +362,7 @@ func TestRenderGenericFallback(t *testing.T) {
 // TestRenderUnknownEventTemplate 未知事件类型回退通用模板（不 panic）。
 func TestRenderUnknownEventTemplate(t *testing.T) {
 	ev := sampleEv("workflow.updated")
-	_, body, err := renderEventEmail(ev, "模板更新", sampleData(), true)
+	_, body, err := renderEventEmail(ev, "模板更新", sampleData(), true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -367,7 +409,7 @@ func TestSummaryPreviewThreeLines(t *testing.T) {
 // 英文（en-US）不显示中文名「墨线」。
 func TestRenderBrandHeader(t *testing.T) {
 	d := sampleData()
-	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true)
+	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -384,7 +426,7 @@ func TestRenderBrandHeader(t *testing.T) {
 	}
 
 	d.Locale = "en-US"
-	_, body, err = renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true)
+	_, body, err = renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -397,11 +439,11 @@ func TestRenderBrandHeader(t *testing.T) {
 	}
 
 	// 测试邮件沿用同一品牌头：中文带墨线，英文不带。
-	zh, err := renderTestEmail("", "")
+	zh, err := renderTestEmail("", "", nil)
 	if err != nil || !strings.Contains(string(zh), ">墨线</span>") {
 		t.Fatalf("中文测试邮件应显示墨线: %v %q", err, string(zh))
 	}
-	en, err := renderTestEmail("", "en-US")
+	en, err := renderTestEmail("", "en-US", nil)
 	if err != nil || strings.Contains(string(en), ">墨线</span>") {
 		t.Fatalf("英文测试邮件不应显示墨线: %v %q", err, string(en))
 	}
@@ -416,7 +458,7 @@ func TestRenderEventEmailSummaries(t *testing.T) {
 		{ID: "art_1", Title: "接口设计文档", Kind: "技术设计", Summary: "接口契约与鉴权流程。"},
 		{ID: "art_2", Title: "验收用例", Kind: "用例集", Summary: strings.Repeat("超长内容", 60)},
 	}
-	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true)
+	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -487,7 +529,7 @@ func TestEmailSubject(t *testing.T) {
 
 // TestPlainAlternative 降级纯文本：剥标签、还原实体、保留事实。
 func TestPlainAlternative(t *testing.T) {
-	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", sampleData(), true)
+	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", sampleData(), true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -550,7 +592,7 @@ func TestEventRows(t *testing.T) {
 func TestRenderRejectedEmailIncludesComment(t *testing.T) {
 	d := sampleData()
 	d.ReviewComment = "接口契约缺少错误码定义\n鉴权流程需补充时序图"
-	_, body, err := renderEventEmail(sampleEv("node.rejected"), "节点被驳回", d, true)
+	_, body, err := renderEventEmail(sampleEv("node.rejected"), "节点被驳回", d, true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -569,7 +611,7 @@ func TestRenderRejectedEmailIncludesComment(t *testing.T) {
 	// 中止请求被驳回：正文渲染「驳回理由」。
 	d2 := sampleData()
 	d2.ReviewComment = "该任务已进入测试阶段，不满足中止条件"
-	_, body, err = renderEventEmail(sampleEv("task.cancel_rejected"), "任务中止被驳回", d2, true)
+	_, body, err = renderEventEmail(sampleEv("task.cancel_rejected"), "任务中止被驳回", d2, true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -583,7 +625,7 @@ func TestRenderRejectedEmailIncludesComment(t *testing.T) {
 	// 非驳回事件：即使携带意见也不渲染意见块（模板不引用）。
 	d3 := sampleData()
 	d3.ReviewComment = "不应出现"
-	_, body, err = renderEventEmail(sampleEv("node.passed"), "节点已通过", d3, true)
+	_, body, err = renderEventEmail(sampleEv("node.passed"), "节点已通过", d3, true, nil)
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}

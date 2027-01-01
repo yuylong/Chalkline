@@ -2,7 +2,10 @@ package app
 
 // preferences_test.go：界面偏好展示形式白名单（非法值须 422，不能落库）。
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestValidDisplayMode(t *testing.T) {
 	if !validDisplayMode(DisplayCard) || !validDisplayMode(DisplayList) {
@@ -23,6 +26,25 @@ func TestValidLocale(t *testing.T) {
 	for _, locale := range []string{"", "zh", "en", "zh_cn", "en_US", "ZH-CN", "fr-FR"} {
 		if validLocale(locale) {
 			t.Errorf("%q 不应通过白名单", locale)
+		}
+	}
+}
+
+// TestNormalizeTimezone 验证个人时区校验：空串表示跟随系统默认，合法 IANA 时区原样保存，
+// 非法值（含 Local 与文件路径）须 422。
+func TestNormalizeTimezone(t *testing.T) {
+	for _, tz := range []string{"", "  ", "UTC", "Asia/Shanghai", "America/New_York", "Etc/GMT+8"} {
+		got, err := normalizeTimezone(tz)
+		if err != nil {
+			t.Errorf("时区 %q 应合法: %v", tz, err)
+		}
+		if want := strings.TrimSpace(tz); got != want {
+			t.Errorf("时区 %q 应归一化去空白: got %q want %q", tz, got, want)
+		}
+	}
+	for _, tz := range []string{"Mars/Olympus", "Local", "local", "/etc/passwd", "../zoneinfo/UTC", "Asia/..", "C:\\Windows"} {
+		if _, err := normalizeTimezone(tz); err == nil {
+			t.Errorf("时区 %q 应被拒绝", tz)
 		}
 	}
 }

@@ -22,6 +22,9 @@
   "emailInvalid": "Please enter a valid email address",
   "language": "Interface language",
   "languageExtra": "Saved to your personal preferences and applied across devices",
+  "timezone": "Time zone",
+  "timezoneDefault": "Follow system default (TZ)",
+  "timezoneExtra": "Applies to email and console timestamps; defaults to the system time zone when unset",
   "save": "Save",
   "updated": "Profile updated",
   "notifications": {

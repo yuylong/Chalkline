@@ -1,13 +1,14 @@
-// 个人属性（右上角头像菜单）：维护本人显示名、邮箱与界面语言。
+// 个人属性（右上角头像菜单）：维护本人显示名、邮箱、界面语言与个人时区。
 // 用户名、角色、状态、认证来源只读展示——这些由 admin 在「用户管理」调整。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { App, Button, Card, Checkbox, Descriptions, Form, Input, Space, Tag, Typography } from 'antd'
+import { App, Button, Card, Checkbox, Descriptions, Form, Input, Select, Space, Tag, Typography } from 'antd'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LanguageSwitcher } from '../../components/LanguageSwitcher'
 import { apiGet, apiPatch } from '../../shared/api'
 import {
   ALL_NOTIFY_EVENT_TYPES,
+  COMMON_TIMEZONES,
   NOTIFY_EVENT_CATEGORIES,
   useLocalePreference,
   useUserPreferences,
@@ -90,6 +91,21 @@ export default function Profile() {
             <LanguageSwitcher locale={locale} onChange={changeLocale} />
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               {t('languageExtra')}
+            </Typography.Text>
+          </Space>
+        </Descriptions.Item>
+        <Descriptions.Item label={t('timezone')}>
+          <Space size={12} wrap>
+            <Select
+              value={prefs.timezone || ''}
+              onChange={(tz: string) => updatePrefs({ timezone: tz || '' })}
+              options={[{ value: '', label: t('timezoneDefault') }, ...COMMON_TIMEZONES]}
+              showSearch
+              optionFilterProp="label"
+              style={{ minWidth: 240 }}
+            />
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {t('timezoneExtra')}
             </Typography.Text>
           </Space>
         </Descriptions.Item>
