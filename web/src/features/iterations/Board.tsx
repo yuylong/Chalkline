@@ -51,6 +51,7 @@ export default function TaskBoard({ tasks, workflows, iterationWorkflow, memberN
           <Card
             key={nodeKey}
             size="small"
+            styles={{ header: { background: '#f0f5ff' } }}
             title={
               <Space size={6}>
                 <Typography.Text strong>{iterationNodeGroupLabel(t, nodeKey, iterationWorkflow)}</Typography.Text>

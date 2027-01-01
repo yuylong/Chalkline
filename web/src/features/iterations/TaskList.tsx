@@ -55,6 +55,7 @@ export default function TaskList({ tasks, workflows, iterationWorkflow, memberNa
           <Card
             key={nodeKey}
             size="small"
+            styles={{ header: { background: '#f0f5ff' } }}
             title={
               <Space size={6}>
                 <Typography.Text strong style={{ fontSize: 14 }}>
