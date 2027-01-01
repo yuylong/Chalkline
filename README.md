@@ -24,7 +24,7 @@ A carpenter strikes a chalk line before building, and every component follows it
 | Product member | A member's relation to a product: `owner` / `member` / `guest`, determining product-level visibility and management rights |
 | Module | Multi-level tree under a product; the "block" tasks belong to; a task can span multiple modules |
 | Iteration | **One delivery cycle = one full lifecycle**, from research to summary, carrying tasks |
-| Task | Work item under an iteration, linked to modules, supports multi-level subtask breakdown, with a single owner |
+| Task | Work item under an iteration, optionally assigned to one lifecycle node, linked to modules, supports multi-level subtask breakdown, with a single owner |
 | Workflow | Customizable node graph; gates can be attached between nodes; iterations and tasks each choose their template |
 | Gate | Entry condition on a node: requires N confirmations from specified roles + specified artifacts uploaded, both mandatory |
 | Artifact | **References** to evidence required by gates: Outline documents, Git/SVN changes, test reports, attachments; kinds are defined by the **artifact kind registry** (built-in + custom); single-document kinds are replaced on resubmission, ledger kinds (e.g. meeting minutes) append multiple entries |
@@ -55,6 +55,8 @@ Research, testing, and summary are not appendages of coding tasks but independen
 | Summary | Iteration or task summary document |
 
 There is also a hard constraint between phases: only "Task breakdown", "Development", and "Test design" allow creating tasks, so nobody can start work until research and planning gates pass. Built-in templates are just defaults and can be edited or copied anytime. See [docs/domain/workflow.md](docs/domain/workflow.md).
+
+A task can optionally belong to one lifecycle node of its iteration (`iteration_node_id`; unassigned by default). An iteration node can pass only after all formal tasks assigned to it are terminal (`done` / `cancelled`); unassigned tasks block no node. This per-node rule complements `require_iteration_tasks_done` (which requires all tasks in the iteration to be terminal).
 
 ## Boundaries with external systems
 
@@ -88,6 +90,8 @@ The benefit: teams don't have to move. Keep existing tools; Chalkline only adds 
 **Node files are independent of artifacts.** Iteration and task workflow nodes can upload multiple file attachments anytime (default single-file limit 50 MiB); download and delete take effect immediately; files do not participate in review rounds or gate decisions.
 
 **Tasks can be drafted, cancelled, but never deleted.** Formal tasks can only be created on nodes whose template permits the task kind; at any phase you can create drafts (no number, no workflow instance) and promote the entire draft tree at once when the node permits it; to terminate, go through "cancel request → approval". `bug` is a task kind and can only be a top-level task.
+
+**Tasks can be anchored to a lifecycle node.** A task optionally belongs to one lifecycle node of its iteration (unassigned by default). Before that node can pass, all formal tasks assigned to it must be terminal (`done` / `cancelled`); unassigned tasks block no node. The console groups iteration tasks first by owning node and then by current stage, and each node detail page lists its assigned tasks with a list / card switch.
 
 **AI produces artifacts, never adjudicates.** The platform's BYOK LLM (OpenAI-compatible endpoint, supports custom headers) powers artifact summaries (generated on submission or in the editor window) and AI pre-review reports: `pre_review` is an artifact attached to a node, does not count as an approval and does not change node state; if no model is configured, the API returns `LLM_NOT_CONFIGURED` and the flow is not blocked.
 
@@ -202,11 +206,11 @@ The console centers on progress; main entries:
 
 | Page | Purpose |
 | --- | --- |
-| Current iteration | Default landing page after login; shows your selected current iteration board (phase lanes, task board, burndown and status distribution) |
+| Current iteration | Default landing page after login; shows your selected current iteration board (phase lanes, task board grouped by owning node and stage, burndown and status distribution) |
 | Approvals | Gate queue awaiting my confirmation and approval history; view artifacts then approve or reject |
 | Products | Product list and details: module tree, default workflows, product members; set an iteration as "current" from the iteration detail page |
-| Iterations | Lifecycle board: phase summaries drill down to node details; manage artifacts, rounds, ledger and file attachments; view review comment timeline |
-| Tasks | Multi-level task tree and task details: workflow nodes, artifacts by step, file attachments, subtasks, history rounds |
+| Iterations | Lifecycle board: phase summaries drill down to node details (including the assigned-tasks section); manage artifacts, rounds, ledger and file attachments; view review comment timeline |
+| Tasks | Multi-level task tree and task details: workflow nodes, owning lifecycle node, artifacts by step, file attachments, subtasks, history rounds |
 | Process config | Workflow templates (YAML editing / import-export / archive), artifact kind registry (pm / admin) |
 | System & integrations | User management, LDAP, provider addresses, email / LLM / Webhook config (admin) |
 | MCP access | Generate / revoke personal access tokens (PAT) and read-only connection info |
@@ -328,7 +332,7 @@ Chalkline 是面向研发团队的规格驱动开发（SDD）协作平台。它�
 | 产品成员 ProductMember | 成员与产品的关系：`owner` / `member` / `guest`，决定产品级可见性与管理权 |
 | 模块 Module | 产品下的多级树，是任务归属的「块」；一个任务可跨多个模块 |
 | 迭代 Iteration | **一个交付周期 = 一条完整生命周期**，从调研走到总结，承载任务 |
-| 任务 Task | 工作项，挂在迭代下、关联模块，支持多级子任务拆解，有唯一负责人 |
+| 任务 Task | 工作项，挂在迭代下、可归属迭代生命周期节点、关联模块，支持多级子任务拆解，有唯一负责人 |
 | 工作流 Workflow | 可定制的节点图，节点之间可挂门禁；迭代与任务各自选模板 |
 | 门禁 Gate | 节点上的准入条件：需 N 名指定角色确认 + 指定材料上传，缺一不可 |
 | 材料 Artifact | 门禁所需证据的**引用**：Outline 文档、Git/SVN 变更、测试报告、附件；类型由**材料类型注册表**定义（内置 + 自定义），单份型重新提交即替换，台账型（如会议纪要）追加多份 |
@@ -359,6 +363,8 @@ Chalkline 是面向研发团队的规格驱动开发（SDD）协作平台。它�
 | 总结 | 迭代或任务总结文档 |
 
 阶段之间还有硬约束：只有「任务拆解」「研发」「测试设计」允许创建任务，所以调研与规划的门禁没通过时，任何人都无法开工。内置模板只是默认配置，可随时编辑或复制。详见 [docs/domain/workflow.md](docs/domain/workflow.md)。
+
+任务还可以可选归属本迭代的一个生命周期节点（默认未归属）。节点通过前，归属该节点的全部正式任务必须已终结（`done` / `cancelled`）；未归属任务不阻塞任何节点——这是按节点的收口约束，与 `require_iteration_tasks_done`（迭代下全部任务终结）互为补充。
 
 ## 与外围系统的边界
 
@@ -392,6 +398,8 @@ Chalkline 不做代码托管、不做文档库、不做通知中心。它只保�
 **文件附件独立于材料。** 迭代与任务的流程节点可随时上传多份文件附件（默认单文件上限 50 MiB），下载与删除即时生效；文件不参与评审轮次与门禁判定。
 
 **任务可草稿、可中止，不可删除。** 正式任务只能建在模板允许该类型的节点上；任何阶段可先建草稿（不占编号、无工作流实例），在允许节点一次性整棵转正取号；需要终止时走「中止请求 → 审批」流程。`bug` 是一种任务类型，只能作为一级任务。
+
+**任务可归属迭代节点。** 任务可选归属本迭代的一个生命周期节点（单值、默认未归属）。归属该节点的正式任务全部终结（`done` / `cancelled`）前，节点不能通过；未归属任务不阻塞任何节点。迭代页任务区按「所属节点 → 当前阶段」两级归类，节点详情页提供「归属任务」区块（列表 / 卡片可切换）。
 
 **AI 只产出材料，不参与裁决。** 平台 BYOK 大模型（OpenAI 兼容端点，支持自定义请求头）用于材料摘要（提交材料时或编辑窗口中生成）与 AI 预评审报告：`pre_review` 是挂在节点上的材料，不计入 approvals、不改变节点状态；模型未配置返回 `LLM_NOT_CONFIGURED`，不阻断流程。
 
@@ -505,11 +513,11 @@ docker compose --project-directory deploy -f deploy/docker-compose.yml up -d
 
 | 页面 | 用途 |
 | --- | --- |
-| 当前迭代 | 登录后默认落地页，直接显示个人选定的当前迭代看板（阶段泳道、任务看板、燃尽与状态分布） |
+| 当前迭代 | 登录后默认落地页，直接显示个人选定的当前迭代看板（阶段泳道、按所属节点与阶段分组的任务看板、燃尽与状态分布） |
 | 审批 | 待我确认的门禁队列与审批历史，可查看成果物后通过或驳回 |
 | 产品 | 产品列表与详情：模块树、默认工作流、产品成员；在迭代详情页可把迭代「设为当前迭代」 |
-| 迭代 | 生命周期看板：阶段摘要可下钻到节点详情，管理材料、轮次、台账与文件附件，查看评审意见时间线 |
-| 任务 | 多级任务树与任务详情：流程节点、按步骤组织的成果物、文件附件、子任务、历史轮次 |
+| 迭代 | 生命周期看板：阶段摘要可下钻到节点详情（含归属任务区块），管理材料、轮次、台账与文件附件，查看评审意见时间线 |
+| 任务 | 多级任务树与任务详情：流程节点、所属节点、按步骤组织的成果物、文件附件、子任务、历史轮次 |
 | 流程配置 | 工作流模板（YAML 编辑 / 导入导出 / 归档）、材料类型注册表（pm / admin） |
 | 系统与集成 | 用户管理、LDAP、Provider 管理、邮箱 / 大模型 / Webhook 配置（admin） |
 | MCP 接入 | 生成 / 吊销个人访问令牌（PAT）与只读连接信息 |
