@@ -19,7 +19,7 @@ import {
   YAxis,
 } from 'recharts'
 import type { InstanceView, MemberView, TaskView } from '../../shared/types'
-import { metaLabel, taskStatusMeta, userLabel } from '../../shared/status'
+import { metaLabel, nowInUserTimezone, taskStatusMeta, toUserTimezone, userLabel } from '../../shared/status'
 
 interface ChartsProps {
   tasks: TaskView[]
@@ -60,7 +60,7 @@ function buildBurndown(
   const start = dayjs(startsOn)
   if (total === 0 || !start.isValid()) return []
   const end = dayjs(endsOn)
-  const today = dayjs().startOf('day')
+  const today = dayjs(nowInUserTimezone().format('YYYY-MM-DD'))
   const horizon = end.isValid() && end.isAfter(today) ? end : today
   if (horizon.isBefore(start)) return []
   // 计划线可能晚于今日：若任务结束日期更晚，延伸横轴到最大规划结束日。
@@ -78,7 +78,8 @@ function buildBurndown(
     if (t.status !== 'done') continue
     const wf = workflows.get(t.id)
     const ts = wf ? maxCompletedAt(wf) : undefined
-    doneAt.push(ts && dayjs(ts).isValid() ? dayjs(ts) : today)
+    // completedAt 是 UTC 时间戳：按当前用户时区换算后再取日历日，与界面时间口径一致。
+    doneAt.push(ts && dayjs(ts).isValid() ? dayjs(toUserTimezone(ts).format('YYYY-MM-DD')) : today)
   }
   const planEnds: dayjs.Dayjs[] = []
   for (const t of tasks) {

@@ -15,12 +15,33 @@ let displayTimezone = ''
 /** 设置全站绝对时间的展示时区（由 useDisplayTimezone 在登录后同步）。 */
 export function setDisplayTimezone(tz: string): void {
   displayTimezone = tz || ''
+  // 同步 dayjs 默认时区：antd / rc-picker 的 getNow() 用 dayjs().tz() 取当前时间，
+  // 让带时刻的日期时间选择器初始面板与「此刻」也落在用户时区；空串时重置为浏览器本地时区。
+  if (displayTimezone) dayjs.tz.setDefault(displayTimezone)
+  else dayjs.tz.setDefault()
 }
 
-/** 按当前用户时区解释 RFC3339（UTC 存储）时间；未设置时沿用浏览器本地时区。 */
-function inDisplayTimezone(iso: string) {
+/** 供带时刻的日期时间选择器使用：把选中的壁钟时间按当前用户时区解释为对应时刻。 */
+export function toUserTimezoneSelection(d: dayjs.Dayjs): dayjs.Dayjs {
+  if (!displayTimezone) return d
+  return dayjs.tz(d.format('YYYY-MM-DD HH:mm:ss'), displayTimezone)
+}
+
+/** 把 RFC3339（UTC 存储）时间转到当前用户展示时区；未设置时沿用浏览器本地时区。 */
+export function toUserTimezone(iso: string) {
   const d = dayjs(iso)
   return displayTimezone && d.isValid() ? d.tz(displayTimezone) : d
+}
+
+/** 当前时刻在当前用户展示时区的 dayjs 实例（未设置时区时沿用浏览器本地时区）。 */
+export function nowInUserTimezone() {
+  const d = dayjs()
+  return displayTimezone && d.isValid() ? d.tz(displayTimezone) : d
+}
+
+/** 是否为纯日期串（YYYY-MM-DD，如计划起止日期）：日历日期不参与时区换算。 */
+function isDateOnly(iso: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso)
 }
 
 export interface StatusMeta {
@@ -95,13 +116,15 @@ export function metaLabel(t: TFunction, meta: Record<string, StatusMeta>, code?:
 /** RFC3339（UTC 存储）→ 当前用户时区展示（tech.md 约束 7；未设置时沿用浏览器本地时区）。 */
 export function fmtTime(iso?: string): string {
   if (!iso) return '—'
-  const d = inDisplayTimezone(iso)
+  const d = toUserTimezone(iso)
   return d.isValid() ? d.format('YYYY-MM-DD HH:mm') : iso
 }
 
+/** 纯日期（YYYY-MM-DD）直接按日历日展示；带时刻的时间戳按当前用户时区取日期。 */
 export function fmtDate(iso?: string): string {
   if (!iso) return '—'
-  const d = inDisplayTimezone(iso)
+  if (isDateOnly(iso)) return iso
+  const d = toUserTimezone(iso)
   return d.isValid() ? d.format('YYYY-MM-DD') : iso
 }
 

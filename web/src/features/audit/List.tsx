@@ -2,11 +2,12 @@
 //（本页提供 productId 过滤，后端按产品归属过滤行）。
 import { useQuery } from '@tanstack/react-query'
 import { Button, Card, DatePicker, Form, Input, Select, Table, Tag, Typography } from 'antd'
+import dayjs from 'dayjs'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { apiGet } from '../../shared/api'
 import { useIsMobile } from '../../shared/responsive'
-import { fmtTime } from '../../shared/status'
+import { fmtTime, toUserTimezoneSelection } from '../../shared/status'
 import { ApiErrorBanner } from '../../shared/ui'
 import type { AuditListResult, AuditLogView } from '../../shared/types'
 
@@ -87,7 +88,18 @@ export default function AuditList() {
         <Form.Item name="productId" style={rowStyle}>
           <Input placeholder={t('audit.placeholder.productId')} style={{ width: isMobile ? '100%' : 200 }} allowClear />
         </Form.Item>
-        <Form.Item name="range" style={rowStyle}>
+        <Form.Item
+          name="range"
+          style={rowStyle}
+          // 选择的时刻按当前用户时区解释为对应时刻，提交时再由 toISOString 转 UTC。
+          normalize={(v?: [dayjs.Dayjs | null, dayjs.Dayjs | null] | null) => {
+            if (!v) return v
+            return [
+              v[0] ? toUserTimezoneSelection(v[0]) : v[0],
+              v[1] ? toUserTimezoneSelection(v[1]) : v[1],
+            ]
+          }}
+        >
           <DatePicker.RangePicker showTime style={{ width: isMobile ? '100%' : 340 }} />
         </Form.Item>
         <Form.Item style={rowStyle}>
