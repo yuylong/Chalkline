@@ -3,12 +3,14 @@
 //   成果物/评审计数、最新成果物标题、阻塞计数；点击进入节点详情页。
 // - CurrentNodeDetail：节点详情页主体——阻塞提示、节点内成果物清单与评审意见；
 //   台账列表 / 文件附件 / 历史轮次拆成独立卡片。按节点状态给出的操作按钮
-//   （开始 / 录入并提交成果物 / 通过·驳回）放在「节点详情」卡片标题右侧。
+//   （开始 / 录入并提交成果物 / 通过·驳回）：堆叠布局下放在「节点详情」卡片标题右侧；
+//   传入 `tabs`（迭代节点详情页）时提到顶部概要卡、全局可见，主体拆成
+//   「当前文档 / 任务 / 历史轮次」题签，弹窗挂在题签之外。
 //   详情页只展示文档标题与元数据（含外部 provider 文档的直达链接）与三行摘要，
 //   正文与编辑表单都在弹窗里，不就地渲染。
 //
 // 数据来源：实例视图（父组件已持有 wfQuery）与 next-action 阻塞项，均为服务端事实。
-import { App, Button, Card, Modal, Popconfirm, Space, Tag, Timeline, Typography } from 'antd'
+import { App, Button, Card, Modal, Popconfirm, Space, Tabs, Tag, Timeline, Typography } from 'antd'
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
@@ -612,7 +614,26 @@ export interface CurrentNodeDetailProps {
   /** 开始节点动作（ready 状态时展示「开始阶段」按钮）。 */
   onStart?: () => void
   starting?: boolean
+  /**
+   * 传入后按题签布局（迭代节点详情页）：顶部概要（`header`）与节点操作固定展示，
+   * 主体拆分「当前文档 / 任务 / 历史轮次」三个题签；不传时保持原有的堆叠区块布局。
+   */
+  tabs?: CurrentNodeDetailTabs
   onDone: () => void
+}
+
+/** 迭代节点详情页题签名（与路由下级路径一致：/doc、/tasks、/history）。 */
+export type NodeDetailTab = 'doc' | 'tasks' | 'history'
+
+export interface CurrentNodeDetailTabs {
+  active: NodeDetailTab
+  onChange: (tab: NodeDetailTab) => void
+  /** 顶部概要（返回迭代页、节点名、状态、所属迭代与时间），始终展示在题签之外。 */
+  header: ReactNode
+  /** 「任务」题签内容（归属任务区块）。 */
+  tasks: ReactNode
+  /** 「当前文档」题签顶部的提醒（如归属任务未终结，附跳转到「任务」题签的文字链接）。 */
+  docNotice?: ReactNode
 }
 
 /**
@@ -639,6 +660,7 @@ export function CurrentNodeDetail({
   beforeHistory,
   onStart,
   starting,
+  tabs,
   onDone,
 }: CurrentNodeDetailProps) {
   const { message } = App.useApp()
@@ -786,121 +808,127 @@ export function CurrentNodeDetail({
     </Space>
   )
 
-  return (
+  const hasActions = canStart || canSubmit || canReview
+
+  const docCard = (
+    <Card title={t('node.detailTitle')} extra={!tabs && hasActions ? nodeActions : undefined}>
+      <Space direction="vertical" size={14} style={{ width: '100%' }}>
+        <BlockerList blockers={blockers} />
+        {!tabs && actionHint && <Typography.Text type="secondary">{actionHint}</Typography.Text>}
+
+        {/* 评审意见：与成果物列表同级的小节标题 */}
+        <div>
+          <Typography.Text strong>{t('node.reviewsTitle')}</Typography.Text>
+          <div style={{ marginTop: 8 }}>
+            <NodeApprovals approvals={approvals} nodeId={node.id} memberNames={memberNames} />
+          </div>
+        </div>
+
+        {/* 节点成果物（单份类型，标题 + 三行摘要预览） */}
+        <div>
+          <Typography.Text strong>{t('node.artifactsTitle')}</Typography.Text>
+          <div style={{ marginTop: 8 }}>
+            {roundDocs.length === 0 ? (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {node.status === 'passed' ? t('node.noDocsPassed') : t('node.noDocsCurrent')}
+              </Typography.Text>
+            ) : (
+              <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                {roundDocs.map((a, i) => (
+                  <ArtifactRow
+                    key={`${a.kind}-${i}`}
+                    artifact={a}
+                    memberNames={memberNames}
+                    showSummary
+                    actions={
+                      editable && canEditArtifact?.(a) && a.id ? (
+                        <Button size="small" type="link" onClick={() => editArtifact(a)}>
+                          {t('common:action.edit')}
+                        </Button>
+                      ) : undefined
+                    }
+                    onView={() => setViewing(a)}
+                  />
+                ))}
+              </Space>
+            )}
+          </div>
+        </div>
+      </Space>
+    </Card>
+  )
+
+  // 台账列表：台账型（会议纪要等）不参与轮次，可随时修改
+  const ledgerCard = (
+    <Card title={t('node.ledgerTitle')}>
+      <div style={{ marginTop: 8 }}>
+        {ledgerDocs.length === 0 ? (
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {t('node.noLedgerStage')}
+          </Typography.Text>
+        ) : (
+          <Space direction="vertical" size={8} style={{ width: '100%' }}>
+            {ledgerDocs.map((a, i) => (
+              <ArtifactRow
+                key={`${a.id ?? a.kind}-${i}`}
+                artifact={a}
+                memberNames={memberNames}
+                showSummary
+                actions={
+                  canEditArtifact?.(a) && a.id ? (
+                    <Button size="small" type="link" onClick={() => editArtifact(a)}>
+                      {t('common:action.edit')}
+                    </Button>
+                  ) : undefined
+                }
+                onView={() => setViewing(a)}
+              />
+            ))}
+          </Space>
+        )}
+      </div>
+    </Card>
+  )
+
+  // 文件附件：台账型，不参与评审与门禁
+  const filesCard = (
+    <NodeFilesPanel
+      scope={scope}
+      workItemId={workItemId}
+      nodeId={node.id}
+      files={files}
+      canUpload={canEditWorkItem}
+      memberNames={memberNames}
+      onChanged={onDone}
+    />
+  )
+
+  // 历史轮次：按提交轮次分组容器，每轮同时列出该轮材料与评审意见。
+  const historyCard = (
+    <Card title={t('node.historyTitle')}>
+      <div style={{ marginTop: 8 }}>
+        {!hasHistory ? (
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {t('node.noHistory')}
+          </Typography.Text>
+        ) : (
+          <ArtifactHistoryRounds
+            nodeId={node.id}
+            artifactHistory={artifactHistory}
+            approvalHistory={approvalHistory}
+            memberNames={memberNames}
+            onView={setViewing}
+            onCopy={node.status === 'rejected' ? copyArtifact : undefined}
+            copyingId={copyingId}
+          />
+        )}
+      </div>
+    </Card>
+  )
+
+  // 弹窗统一挂在题签之外：切换题签不卸载弹窗状态。
+  const modals = (
     <>
-      <Card
-        title={t('node.detailTitle')}
-        extra={canStart || canSubmit || canReview ? nodeActions : undefined}
-      >
-        <Space direction="vertical" size={14} style={{ width: '100%' }}>
-          <BlockerList blockers={blockers} />
-          {actionHint && <Typography.Text type="secondary">{actionHint}</Typography.Text>}
-
-          {/* 评审意见：与成果物列表同级的小节标题 */}
-          <div>
-            <Typography.Text strong>{t('node.reviewsTitle')}</Typography.Text>
-            <div style={{ marginTop: 8 }}>
-              <NodeApprovals approvals={approvals} nodeId={node.id} memberNames={memberNames} />
-            </div>
-          </div>
-
-          {/* 节点成果物（单份类型，标题 + 三行摘要预览） */}
-          <div>
-            <Typography.Text strong>{t('node.artifactsTitle')}</Typography.Text>
-            <div style={{ marginTop: 8 }}>
-              {roundDocs.length === 0 ? (
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {node.status === 'passed' ? t('node.noDocsPassed') : t('node.noDocsCurrent')}
-                </Typography.Text>
-              ) : (
-                <Space direction="vertical" size={8} style={{ width: '100%' }}>
-                  {roundDocs.map((a, i) => (
-                    <ArtifactRow
-                      key={`${a.kind}-${i}`}
-                      artifact={a}
-                      memberNames={memberNames}
-                      showSummary
-                      actions={
-                        editable && canEditArtifact?.(a) && a.id ? (
-                          <Button size="small" type="link" onClick={() => editArtifact(a)}>
-                            {t('common:action.edit')}
-                          </Button>
-                        ) : undefined
-                      }
-                      onView={() => setViewing(a)}
-                    />
-                  ))}
-                </Space>
-              )}
-            </div>
-          </div>
-        </Space>
-      </Card>
-
-      {/* 台账列表：台账型（会议纪要等）不参与轮次，可随时修改 */}
-      <Card title={t('node.ledgerTitle')}>
-        <div style={{ marginTop: 8 }}>
-          {ledgerDocs.length === 0 ? (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {t('node.noLedgerStage')}
-            </Typography.Text>
-          ) : (
-            <Space direction="vertical" size={8} style={{ width: '100%' }}>
-              {ledgerDocs.map((a, i) => (
-                <ArtifactRow
-                  key={`${a.id ?? a.kind}-${i}`}
-                  artifact={a}
-                  memberNames={memberNames}
-                  showSummary
-                  actions={
-                    canEditArtifact?.(a) && a.id ? (
-                      <Button size="small" type="link" onClick={() => editArtifact(a)}>
-                        {t('common:action.edit')}
-                      </Button>
-                    ) : undefined
-                  }
-                  onView={() => setViewing(a)}
-                />
-              ))}
-            </Space>
-          )}
-        </div>
-      </Card>
-
-      {/* 文件附件：台账型，不参与评审与门禁 */}
-      <NodeFilesPanel
-        scope={scope}
-        workItemId={workItemId}
-        nodeId={node.id}
-        files={files}
-        canUpload={canEditWorkItem}
-        memberNames={memberNames}
-        onChanged={onDone}
-      />
-
-      {beforeHistory}
-
-      {/* 历史轮次：按提交轮次分组容器，每轮同时列出该轮材料与评审意见。 */}
-      <Card title={t('node.historyTitle')}>
-        <div style={{ marginTop: 8 }}>
-          {!hasHistory ? (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {t('node.noHistory')}
-            </Typography.Text>
-          ) : (
-            <ArtifactHistoryRounds
-              nodeId={node.id}
-              artifactHistory={artifactHistory}
-              approvalHistory={approvalHistory}
-              memberNames={memberNames}
-              onView={setViewing}
-              onCopy={node.status === 'rejected' ? copyArtifact : undefined}
-              copyingId={copyingId}
-            />
-          )}
-        </div>
-      </Card>
-
       <ArtifactDocumentModal
         artifact={viewing}
         memberNames={memberNames}
@@ -974,6 +1002,69 @@ export function CurrentNodeDetail({
           />
         )}
       </Modal>
+    </>
+  )
+
+  // 题签布局：顶部概要卡（含节点操作与只读 / 不可操作提示）固定，主体按题签拆分。
+  if (tabs) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <Card>
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'flex-start',
+              justifyContent: 'space-between',
+              gap: 12,
+            }}
+          >
+            <Space direction="vertical" size={6} style={{ minWidth: 0 }}>
+              {tabs.header}
+            </Space>
+            {hasActions && nodeActions}
+          </div>
+          {actionHint && (
+            <Typography.Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
+              {actionHint}
+            </Typography.Text>
+          )}
+        </Card>
+
+        <Tabs
+          activeKey={tabs.active}
+          onChange={(key) => tabs.onChange(key as NodeDetailTab)}
+          items={[
+            {
+              key: 'doc',
+              label: t('node.tabs.doc'),
+              children: (
+                <Space direction="vertical" size={16} style={{ width: '100%' }}>
+                  {tabs.docNotice}
+                  {docCard}
+                  {ledgerCard}
+                  {filesCard}
+                </Space>
+              ),
+            },
+            { key: 'tasks', label: t('node.tabs.tasks'), children: tabs.tasks },
+            { key: 'history', label: t('node.tabs.history'), children: historyCard },
+          ]}
+        />
+
+        {modals}
+      </div>
+    )
+  }
+
+  return (
+    <>
+      {docCard}
+      {ledgerCard}
+      {filesCard}
+      {beforeHistory}
+      {historyCard}
+      {modals}
     </>
   )
 }

@@ -209,7 +209,7 @@ The console centers on progress; main entries:
 | Current iteration | Default landing page after login; shows your selected current iteration board (phase lanes, task board grouped by owning node and stage, burndown and status distribution) |
 | Approvals | Gate queue awaiting my confirmation and approval history; view artifacts then approve or reject |
 | Products | Product list and details: module tree, default workflows, product members; set an iteration as "current" from the iteration detail page |
-| Iterations | Lifecycle board: phase summaries drill down to node details (including the assigned-tasks section); manage artifacts, rounds, ledger and file attachments; view review comment timeline |
+| Iterations | Lifecycle board: phase summaries drill down to node details (top summary with node actions, tabs for current document / tasks / history rounds); manage artifacts, rounds, ledger and file attachments; view review comment timeline |
 | Tasks | Multi-level task tree and task details: workflow nodes, owning lifecycle node, artifacts by step, file attachments, subtasks, history rounds |
 | Process config | Workflow templates (YAML editing / import-export / archive), artifact kind registry (pm / admin) |
 | System & integrations | User management, LDAP, provider addresses, email / LLM / Webhook config (admin) |
@@ -399,7 +399,7 @@ Chalkline 不做代码托管、不做文档库、不做通知中心。它只保�
 
 **任务可草稿、可中止，不可删除。** 正式任务只能建在模板允许该类型的节点上；任何阶段可先建草稿（不占编号、无工作流实例），在允许节点一次性整棵转正取号；需要终止时走「中止请求 → 审批」流程。`bug` 是一种任务类型，只能作为一级任务。
 
-**任务可归属迭代节点。** 任务可选归属本迭代的一个生命周期节点（单值、默认未归属）。归属该节点的正式任务全部终结（`done` / `cancelled`）前，节点不能通过；未归属任务不阻塞任何节点。迭代页任务区按「所属节点 → 当前阶段」两级归类，节点详情页提供「归属任务」区块（列表 / 卡片可切换）。
+**任务可归属迭代节点。** 任务可选归属本迭代的一个生命周期节点（单值、默认未归属）。归属该节点的正式任务全部终结（`done` / `cancelled`）前，节点不能通过；未归属任务不阻塞任何节点。迭代页任务区按「所属节点 → 当前阶段」两级归类，节点详情页的「任务」题签展示「归属任务」（列表 / 卡片可切换）。
 
 **AI 只产出材料，不参与裁决。** 平台 BYOK 大模型（OpenAI 兼容端点，支持自定义请求头）用于材料摘要（提交材料时或编辑窗口中生成）与 AI 预评审报告：`pre_review` 是挂在节点上的材料，不计入 approvals、不改变节点状态；模型未配置返回 `LLM_NOT_CONFIGURED`，不阻断流程。
 
@@ -516,7 +516,7 @@ docker compose --project-directory deploy -f deploy/docker-compose.yml up -d
 | 当前迭代 | 登录后默认落地页，直接显示个人选定的当前迭代看板（阶段泳道、按所属节点与阶段分组的任务看板、燃尽与状态分布） |
 | 审批 | 待我确认的门禁队列与审批历史，可查看成果物后通过或驳回 |
 | 产品 | 产品列表与详情：模块树、默认工作流、产品成员；在迭代详情页可把迭代「设为当前迭代」 |
-| 迭代 | 生命周期看板：阶段摘要可下钻到节点详情（含归属任务区块），管理材料、轮次、台账与文件附件，查看评审意见时间线 |
+| 迭代 | 生命周期看板：阶段摘要可下钻到节点详情（顶部节点概要与操作 + 当前文档 / 任务 / 历史轮次题签），管理材料、轮次、台账与文件附件，查看评审意见时间线 |
 | 任务 | 多级任务树与任务详情：流程节点、所属节点、按步骤组织的成果物、文件附件、子任务、历史轮次 |
 | 流程配置 | 工作流模板（YAML 编辑 / 导入导出 / 归档）、材料类型注册表（pm / admin） |
 | 系统与集成 | 用户管理、LDAP、Provider 管理、邮箱 / 大模型 / Webhook 配置（admin） |

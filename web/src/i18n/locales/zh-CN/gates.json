@@ -129,6 +129,11 @@
     "aiPreReviewConfirmTitle": "生成 AI 预评审？",
     "aiPreReviewConfirmDescription": "将用平台配置的大模型对照门禁要求生成预评审报告，并作为材料挂到本节点。",
     "aiPreReview": "AI 预评审",
+    "tabs": {
+      "doc": "当前文档",
+      "tasks": "任务",
+      "history": "历史轮次"
+    },
     "detailTitle": "节点详情",
     "reviewsTitle": "评审意见",
     "artifactsTitle": "节点成果物",
