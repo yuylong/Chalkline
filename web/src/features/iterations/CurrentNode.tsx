@@ -1,14 +1,16 @@
 // 节点详情页（从迭代页「阶段泳道」或「当前节点摘要」点入，路由
-// /iterations/:id/node/:nodeId）：承载原迭代页就地展开的全部细节——阻塞提示、
-// 节点操作（开始/录入提交/评审）、最新成果物正文、节点内全部成果物列表与
-// 评审意见。
+// /iterations/:id/node/:nodeId）：顶部保留节点概要（返回迭代页、节点名、状态、
+// 所属迭代、进入/完成时间）与节点操作（开始 / 录入提交 / 评审），全局可见；
+// 主体按题签拆分——当前文档（阻塞项、评审意见、成果物列表、台账、节点文件）、
+// 任务（归属到本节点的任务）、历史轮次（成果物历史与评审历史）。
+// 题签走下级路径（/iterations/:id/node/:nodeId/doc|tasks|history），不带子路径 = 当前文档。
 // 「返回迭代页」回到来源页（首页或迭代详情页，跳转时带上 from；直接打开
 // URL 时回退到迭代详情页）。
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Card, Result, Segmented, Space, Tag, Typography } from 'antd'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useNavigate, useParams } from 'react-router'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { apiGet, apiPost } from '../../shared/api'
 import { displayModeOptions, useUserPreferences } from '../../shared/preferences'
 import { fmtTime, memberNameMap, metaLabel, nodeStatusMeta, userLabel } from '../../shared/status'
@@ -25,11 +27,25 @@ import type {
   TaskView,
   WhoamiView,
 } from '../../shared/types'
-import { CurrentNodeDetail } from '../gates/CurrentNodePanel'
+import { CurrentNodeDetail, type NodeDetailTab } from '../gates/CurrentNodePanel'
 import CreateTaskModal from './CreateTaskModal'
 import NodeTasks from './NodeTasks'
 
-export default function IterationCurrentNodePage() {
+/** 节点详情题签：下级路径即题签 key（/doc、/tasks、/history），不带子路径 = 当前文档。 */
+const NODE_DETAIL_TABS: readonly NodeDetailTab[] = ['doc', 'tasks', 'history']
+const isNodeDetailTab = (value: string): value is NodeDetailTab =>
+  (NODE_DETAIL_TABS as readonly string[]).includes(value)
+
+export default function IterationCurrentNodeRoute() {
+  const { id = '', nodeId = '', tab = '' } = useParams()
+  // 非法题签路径回到默认入口。
+  if (tab !== '' && !isNodeDetailTab(tab)) {
+    return <Navigate to={`/iterations/${id}/node/${nodeId}`} replace />
+  }
+  return <IterationCurrentNodePage tab={tab === '' ? 'doc' : tab} />
+}
+
+function IterationCurrentNodePage({ tab }: { tab: NodeDetailTab }) {
   const { id = '', nodeId = '' } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
@@ -42,6 +58,9 @@ export default function IterationCurrentNodePage() {
 
   const from = (location.state as { from?: string } | null)?.from
   const goBack = () => navigate(from ?? `/iterations/${id}`)
+  // 题签走下级路径（与迭代详情页一致），切换时保留来源页状态供「返回迭代页」使用。
+  const changeTab = (key: NodeDetailTab) =>
+    navigate(`/iterations/${id}/node/${nodeId}/${key}`, { state: location.state })
 
   // 查询键与迭代页一致，共享缓存与失效。
   const itQuery = useQuery({
@@ -147,10 +166,9 @@ export default function IterationCurrentNodePage() {
   const meta = nodeStatusMeta[node.status]
   const blockers = (nextQuery.data?.nextActions ?? []).find((a) => a.nodeId === nodeId)?.blockers
   const assignedBlocker = blockers?.find((b) => b.type === 'assigned_tasks_not_done')
-  // 「归属任务」区块：放在历史轮次之前，便于先看当前任务范围再看历史材料。
+  // 「任务」题签：归属到本节点的任务（按阶段分组、列表/卡片切换、新建任务）。
   const assignedTasksSection = (
     <Card
-      id="assigned-tasks"
       title={t('currentNode.assignedTitle', { count: assignedTasks.length })}
       extra={
         <Space>
@@ -187,43 +205,6 @@ export default function IterationCurrentNodePage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <Card>
-        <Space direction="vertical" size={6} style={{ width: '100%' }}>
-          <Space wrap>
-            <Button onClick={goBack}>← {t('currentNode.backToIteration')}</Button>
-            <Typography.Title level={4} style={{ margin: 0 }}>
-              {node.name}
-            </Typography.Title>
-            <Tag color={meta?.color ?? 'default'}>{metaLabel(t, nodeStatusMeta, node.status)}</Tag>
-          </Space>
-          <Typography.Text type="secondary">
-            {t('currentNode.iterationInfo', { number: it.number, name: it.name })}
-            {node.enteredAt ? ` · ${t('currentNode.enteredAt', { time: fmtTime(node.enteredAt) })}` : ''}
-            {node.completedAt ? ` · ${t('currentNode.completedAt', { time: fmtTime(node.completedAt) })}` : ''}
-          </Typography.Text>
-        </Space>
-      </Card>
-
-      {assignedBlocker && (
-        <Alert
-          type="warning"
-          showIcon
-          message={t('currentNode.assignedBlockedAlert', { count: assignedBlocker.count ?? 0 })}
-          action={
-            <Button
-              size="small"
-              onClick={() =>
-                document
-                  .getElementById('assigned-tasks')
-                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-              }
-            >
-              {t('currentNode.viewAssignedTasks')}
-            </Button>
-          }
-        />
-      )}
-
       <CurrentNodeDetail
         scope="iteration"
         workItemId={id}
@@ -240,8 +221,42 @@ export default function IterationCurrentNodePage() {
         canApprove={perms.canApprove}
         onStart={node.status === 'ready' && perms.canEditWorkItem ? () => startMut.mutate() : undefined}
         starting={startMut.isPending}
-        beforeHistory={assignedTasksSection}
         onDone={invalidate}
+        tabs={{
+          active: tab,
+          onChange: changeTab,
+          header: (
+            <>
+              <Space wrap>
+                <Button onClick={goBack}>← {t('currentNode.backToIteration')}</Button>
+                <Typography.Title level={4} style={{ margin: 0 }}>
+                  {node.name}
+                </Typography.Title>
+                <Tag color={meta?.color ?? 'default'}>{metaLabel(t, nodeStatusMeta, node.status)}</Tag>
+              </Space>
+              <Typography.Text type="secondary">
+                {t('currentNode.iterationInfo', { number: it.number, name: it.name })}
+                {node.enteredAt ? ` · ${t('currentNode.enteredAt', { time: fmtTime(node.enteredAt) })}` : ''}
+                {node.completedAt ? ` · ${t('currentNode.completedAt', { time: fmtTime(node.completedAt) })}` : ''}
+              </Typography.Text>
+            </>
+          ),
+          docNotice: assignedBlocker && (
+            <Alert
+              type="warning"
+              showIcon
+              message={
+                <Space size={4} wrap>
+                  <span>{t('currentNode.assignedBlockedAlert', { count: assignedBlocker.count ?? 0 })}</span>
+                  <Typography.Link onClick={() => changeTab('tasks')}>
+                    {t('currentNode.viewAssignedTasks')}
+                  </Typography.Link>
+                </Space>
+              }
+            />
+          ),
+          tasks: assignedTasksSection,
+        }}
       />
 
       <CreateTaskModal

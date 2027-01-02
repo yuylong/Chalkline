@@ -157,6 +157,8 @@ export default function AppRoutes() {
           {/* 迭代详情题签走下级路径（progress / tasks / members / config），不带子路径 = 进度 */}
           <Route path="/iterations/:id/:tab" element={<IterationDetail />} />
           <Route path="/iterations/:id/node/:nodeId" element={<IterationCurrentNode />} />
+          {/* 节点详情题签走下级路径（doc / tasks / history），不带子路径 = 当前文档 */}
+          <Route path="/iterations/:id/node/:nodeId/:tab" element={<IterationCurrentNode />} />
           <Route path="/tasks/:id" element={<TaskDetail />} />
           <Route path="/reviews" element={<ReviewQueue />} />
           <Route path="/mcpconfig" element={<McpKeys />} />
