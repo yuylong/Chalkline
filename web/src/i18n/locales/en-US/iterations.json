@@ -44,6 +44,12 @@
     "openTasks": "Open tasks"
   },
   "detail": {
+    "tabs": {
+      "progress": "Progress",
+      "tasks": "Tasks",
+      "members": "Members",
+      "config": "Settings"
+    },
     "backToProduct": "Back to product",
     "actions": {
       "editBasic": "Edit details",
@@ -85,6 +91,12 @@
     },
     "members": {
       "title": "Iteration Members ({{count}})"
+    },
+    "config": {
+      "basicTitle": "Basic information",
+      "nameLabel": "Iteration name",
+      "goalLabel": "Summary / goal",
+      "rangeLabel": "Start and end dates"
     },
     "messages": {
       "currentSet": "Set as current iteration. You'll land here after signing in.",

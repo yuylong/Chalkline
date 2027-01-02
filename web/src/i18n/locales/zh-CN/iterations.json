@@ -44,6 +44,12 @@
     "openTasks": "未终结任务"
   },
   "detail": {
+    "tabs": {
+      "progress": "进度",
+      "tasks": "任务",
+      "members": "成员",
+      "config": "配置"
+    },
     "backToProduct": "返回产品",
     "actions": {
       "editBasic": "编辑基本信息",
@@ -85,6 +91,12 @@
     },
     "members": {
       "title": "迭代成员（{{count}}）"
+    },
+    "config": {
+      "basicTitle": "基本信息",
+      "nameLabel": "迭代名称",
+      "goalLabel": "简介 / 目标",
+      "rangeLabel": "起止日期"
     },
     "messages": {
       "currentSet": "已设为当前迭代，登录后首页直接进入",
