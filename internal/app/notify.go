@@ -170,6 +170,9 @@ type EmailData struct {
 	ProductName     string
 	ProductKey      string // 产品编号前缀（如 CHK），括号内展示
 	ProductID       string
+	IterationName   string // 所属迭代名（任务事件为所属迭代；迭代事件为迭代自身）
+	IterationNumber string // 所属迭代编号（CHK-IT3）
+	IterationID     string
 	WorkItemTitle   string // 任务标题 / 迭代名
 	WorkItemNumber  string // CHK-12 / CHK-IT3
 	WorkItemType    string // task | iteration
@@ -224,6 +227,10 @@ func (s *Service) NotifyEmailData(ctx context.Context, ev store.OutboxRow) (Emai
 		}
 		d.WorkItemTitle, d.WorkItemNumber = t.Title, t.Number
 		d.WorkItemSummary = t.Description
+		d.IterationID = t.IterationID
+		if it, ierr := store.IterationByID(ctx, q, t.IterationID); ierr == nil {
+			d.IterationName, d.IterationNumber = it.Name, it.Number
+		}
 	case workitem.ScopeIteration:
 		it, err := store.IterationByID(ctx, q, ev.SubjectID)
 		if err != nil {
@@ -232,6 +239,7 @@ func (s *Service) NotifyEmailData(ctx context.Context, ev store.OutboxRow) (Emai
 		d.WorkItemTitle, d.WorkItemNumber = it.Name, it.Number
 		d.WorkItemSummary = it.Goal
 		d.IterationStatus = payloadString(ev.Payload, "status")
+		d.IterationID, d.IterationName, d.IterationNumber = it.ID, it.Name, it.Number
 	}
 	if nodeID := payloadString(ev.Payload, "node"); nodeID != "" {
 		d.NodeID = nodeID
@@ -245,6 +253,10 @@ func (s *Service) NotifyEmailData(ctx context.Context, ev store.OutboxRow) (Emai
 	// node.started：事件载荷是 starter（开始推进的人），同样作为操作者展示。
 	if ev.EventType == "node.started" {
 		actorID = payloadString(ev.Payload, "starter")
+	}
+	// task.cancel_requested：载荷 requester 为发起中止请求的人。
+	if ev.EventType == "task.cancel_requested" {
+		actorID = payloadString(ev.Payload, "requester")
 	}
 	// artifact.added：载荷 actor 为提交 / 补挂 / 拷贝文档的操作者，artifacts 为本次新增材料。
 	if ev.EventType == "artifact.added" {

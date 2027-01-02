@@ -180,6 +180,7 @@ func TestSMTPSendAgainstStub(t *testing.T) {
 		From: "chalk@example.com", To: []string{"pm@example.com"}, Timeout: 2 * time.Second,
 		Data: func(context.Context, store.OutboxRow) (EmailData, bool) {
 			return EmailData{ProductName: "墨线平台", ProductKey: "CHK", ProductID: "prd_1",
+				IterationName: "十二月迭代", IterationNumber: "CHK-IT3", IterationID: "itr_3",
 				WorkItemTitle: "用户登录开发", WorkItemNumber: "CHK-11",
 				WorkItemType: "task", WorkItemID: "tsk_11",
 				NodeName: "设计评审", NodeID: "node_design"}, true
@@ -188,8 +189,8 @@ func TestSMTPSendAgainstStub(t *testing.T) {
 		t.Fatalf("投递失败: %v", err)
 	}
 	got := mail.String()
-	if subject := mailSubject(got); subject != "[Chalkline] 门禁待审批：CHK-11 用户登录开发" {
-		t.Fatalf("邮件主题应为事件标签 + 工作项: %q", subject)
+	if subject := mailSubject(got); subject != "[墨线平台] 门禁待审批：十二月迭代 › CHK-11 用户登录开发 · 设计评审" {
+		t.Fatalf("邮件主题应含产品、迭代、工作项与节点: %q", subject)
 	}
 	if !strings.Contains(got, "Content-Type: multipart/alternative") {
 		t.Fatalf("邮件应为 multipart/alternative: %q", got)
