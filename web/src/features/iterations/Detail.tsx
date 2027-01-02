@@ -1,12 +1,15 @@
-// 迭代详情 + 看板（合并页）：基本信息、阶段泳道（生命周期节点，并行并列
-// 展示，点击进入节点详情页）、当前节点摘要、任务看板、进度图表。
-// 另可作为「当前迭代」首页复用（IterationPane 显式传 iterationId）。
+// 迭代详情 + 看板：顶部固定基本信息（不随题签切换），主体按题签拆分——
+// 进度（阶段泳道 / 当前节点摘要 / 进度图表）、任务、成员、配置（基本信息编辑 + Provider 配置）。
+// 题签走下级路径（/iterations/:id/progress|tasks|members|config），不带子路径 = 第一个题签（进度）；
+// 无权查看 / 管理配置项时「配置」题签隐藏。
+// 另可作为「当前迭代」首页复用（IterationPane 显式传 iterationId；首页题签用本地状态、默认进度）。
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   App,
   Button,
   Card,
   DatePicker,
+  Descriptions,
   Form,
   Input,
   List,
@@ -15,13 +18,14 @@ import {
   Segmented,
   Skeleton,
   Space,
+  Tabs,
   Tag,
   Typography,
 } from 'antd'
 import dayjs from 'dayjs'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useNavigate, useParams } from 'react-router'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPut } from '../../shared/api'
 import { displayModeOptions, useUserPreferences } from '../../shared/preferences'
 import {
@@ -58,13 +62,24 @@ import CreateTaskModal from './CreateTaskModal'
 import { IterationProvidersCard } from './Providers'
 import TaskList from './TaskList'
 
+/** 迭代详情页题签：下级路径即题签 key（/progress、/tasks、/members、/config）。 */
+export type IterationTab = 'progress' | 'tasks' | 'members' | 'config'
+const ITERATION_TABS: readonly IterationTab[] = ['progress', 'tasks', 'members', 'config']
+const isIterationTab = (value: string): value is IterationTab =>
+  (ITERATION_TABS as readonly string[]).includes(value)
+
 export default function IterationDetailRoute() {
-  const { id = '' } = useParams()
-  return <IterationPane iterationId={id} />
+  const { id = '', tab = '' } = useParams()
+  // 非法题签路径回到默认入口（不带子路径 = 第一个题签）。
+  if (tab !== '' && !isIterationTab(tab)) return <Navigate to={`/iterations/${id}`} replace />
+  return <IterationPane iterationId={id} tabKey={tab} />
 }
 
-/** IterationPane 渲染单个迭代的完整看板；被路由页与「当前迭代」首页共用。 */
-export function IterationPane({ iterationId }: { iterationId: string }) {
+/**
+ * IterationPane 渲染单个迭代的完整看板；被路由页与「当前迭代」首页共用。
+ * tabKey 为路由下级路径的题签 key（空串 = 默认第一个题签）；不传时题签用本地状态（首页复用）。
+ */
+export function IterationPane({ iterationId, tabKey }: { iterationId: string; tabKey?: string }) {
   const id = iterationId
   const navigate = useNavigate()
   const location = useLocation()
@@ -72,6 +87,8 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
   const { message } = App.useApp()
   const { t } = useTranslation('iterations')
   const { prefs, loading: prefsLoading, update } = useUserPreferences()
+  // 题签本地状态：「当前迭代」首页（无下级路径）复用本组件时使用；详情页由 URL 下级路径驱动。
+  const [localTab, setLocalTab] = useState<IterationTab>('progress')
 
   const openNode = (nodeId: string) =>
     navigate(`/iterations/${id}/node/${nodeId}`, {
@@ -215,6 +232,24 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         task.status !== 'cancelled',
     ).length
 
+  // 题签：进度 / 任务 / 成员 / 配置；「配置」在无权查看 / 管理配置项（非成员 / 只读访客）时隐藏。
+  const canSeeConfig =
+    it.permissions.canEditWorkItem ||
+    it.providers.canManageCredential ||
+    it.providers.canManageBinding
+  const requestedTab: IterationTab =
+    tabKey === undefined ? localTab : isIterationTab(tabKey) ? tabKey : 'progress'
+  const activeTab: IterationTab =
+    requestedTab === 'config' && !canSeeConfig ? 'progress' : requestedTab
+  const changeTab = (key: IterationTab) => {
+    if (tabKey === undefined) setLocalTab(key)
+    else navigate(`/iterations/${id}/${key}`)
+  }
+  // 链接直接指向无权访问的题签路径：回到默认入口，避免地址栏与内容不一致。
+  if (tabKey !== undefined && activeTab !== requestedTab) {
+    return <Navigate to={`/iterations/${id}`} replace />
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <Card
@@ -224,27 +259,20 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
           </Button>
         }
         extra={
-          <Space>
-            {perms.canEditWorkItem && (
-              <Button size="small" onClick={() => setEditOpen(true)}>
-                {t('detail.actions.editBasic')}
+          // 「设为当前 / 取消当前」属于个人操作，固定在右上角；编辑基本信息已移入「配置」题签。
+          (it.status === 'planned' || it.status === 'active') &&
+          (isCurrent ? (
+            <Space>
+              <Tag color="orange">{t('detail.actions.currentTag')}</Tag>
+              <Button size="small" loading={clearCurrentMut.isPending} onClick={() => clearCurrentMut.mutate()}>
+                {t('detail.actions.clearCurrent')}
               </Button>
-            )}
-            {(it.status === 'planned' || it.status === 'active') && (
-              isCurrent ? (
-                <Space>
-                  <Tag color="orange">{t('detail.actions.currentTag')}</Tag>
-                  <Button size="small" loading={clearCurrentMut.isPending} onClick={() => clearCurrentMut.mutate()}>
-                    {t('detail.actions.clearCurrent')}
-                  </Button>
-                </Space>
-              ) : (
-                <Button size="small" type="primary" loading={setCurrentMut.isPending} onClick={() => setCurrentMut.mutate()}>
-                  {t('detail.actions.setCurrent')}
-                </Button>
-              )
-            )}
-          </Space>
+            </Space>
+          ) : (
+            <Button size="small" type="primary" loading={setCurrentMut.isPending} onClick={() => setCurrentMut.mutate()}>
+              {t('detail.actions.setCurrent')}
+            </Button>
+          ))
         }
       >
         <Space direction="vertical" size={6} style={{ width: '100%' }}>
@@ -292,201 +320,255 @@ export function IterationPane({ iterationId }: { iterationId: string }) {
         </Space>
       </Card>
 
-      <Card
-        title={
-          prefs.iterationNodeView === 'list'
-            ? t('detail.stages.listTitle')
-            : t('detail.stages.cardTitle')
-        }
-        extra={
-          <Segmented
-            size="small"
-            disabled={prefsLoading}
-            value={prefs.iterationNodeView}
-            onChange={(v) => update({ iterationNodeView: v as DisplayMode })}
-            options={displayModeOptions(t)}
-          />
-        }
-      >
-        {prefsLoading ? (
-          <Skeleton active paragraph={{ rows: 2 }} />
-        ) : stages.length === 0 ? (
-          <Typography.Text type="secondary">{t('detail.stages.empty')}</Typography.Text>
-        ) : prefs.iterationNodeView === 'list' ? (
-          <List
-            size="small"
-            bordered
-            dataSource={stages}
-            renderItem={(n) => {
-              const meta = nodeStatusMeta[n.status]
-              const active = ACTIONABLE_STATUSES.has(n.status)
-              return (
-                <List.Item onClick={() => openNode(n.id)} style={{ cursor: 'pointer' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%' }}>
-                    <span style={{ flex: '1 1 auto', minWidth: 0, fontSize: 13, fontWeight: active ? 600 : 400 }}>
-                      {n.name}
-                    </span>
-                    <Tag color={meta?.color ?? 'default'} style={{ marginInlineEnd: 0 }}>
-                      {metaLabel(t, nodeStatusMeta, n.status)}
-                    </Tag>
-                    {assignedOpenCount(n.id) > 0 && (
-                      <Tag color="warning" style={{ marginInlineEnd: 0 }}>
-                        {t('detail.stages.assignedBlocked', { count: assignedOpenCount(n.id) })}
-                      </Tag>
-                    )}
-                    <Space size={16} style={{ flex: '0 0 auto', fontSize: 12, color: '#999' }}>
-                      {n.enteredAt && <span>{t('detail.stageEntered', { time: fmtTime(n.enteredAt) })}</span>}
-                      {n.completedAt && <span>{t('detail.stageCompleted', { time: fmtTime(n.completedAt) })}</span>}
-                    </Space>
-                  </div>
-                </List.Item>
-              )
-            }}
-          />
-        ) : (
-          <div style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>
-            {stages.map((n) => {
-              const meta = nodeStatusMeta[n.status]
-              const active = ACTIONABLE_STATUSES.has(n.status)
-              return (
+      <Tabs
+        activeKey={activeTab}
+        onChange={(key) => changeTab(key as IterationTab)}
+        items={[
+          {
+            key: 'progress',
+            label: t('detail.tabs.progress'),
+            children: (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <Card
-                  key={n.id}
-                  size="small"
-                  hoverable
-                  onClick={() => openNode(n.id)}
-                  style={{
-                    minWidth: 140,
-                    flex: '1 1 140px',
-                    cursor: 'pointer',
-                    borderColor: active ? '#1677ff' : undefined,
-                  }}
+                  title={
+                    prefs.iterationNodeView === 'list'
+                      ? t('detail.stages.listTitle')
+                      : t('detail.stages.cardTitle')
+                  }
+                  extra={
+                    <Segmented
+                      size="small"
+                      disabled={prefsLoading}
+                      value={prefs.iterationNodeView}
+                      onChange={(v) => update({ iterationNodeView: v as DisplayMode })}
+                      options={displayModeOptions(t)}
+                    />
+                  }
                 >
-                  <div style={{ fontWeight: active ? 600 : 400, fontSize: 13 }}>{n.name}</div>
-                  <Tag color={meta?.color ?? 'default'} style={{ marginTop: 6 }}>
-                    {metaLabel(t, nodeStatusMeta, n.status)}
-                  </Tag>
-                  {assignedOpenCount(n.id) > 0 && (
-                    <Tag color="warning" style={{ marginTop: 4 }}>
-                      {t('detail.stages.assignedBlocked', { count: assignedOpenCount(n.id) })}
-                    </Tag>
+                  {prefsLoading ? (
+                    <Skeleton active paragraph={{ rows: 2 }} />
+                  ) : stages.length === 0 ? (
+                    <Typography.Text type="secondary">{t('detail.stages.empty')}</Typography.Text>
+                  ) : prefs.iterationNodeView === 'list' ? (
+                    <List
+                      size="small"
+                      bordered
+                      dataSource={stages}
+                      renderItem={(n) => {
+                        const meta = nodeStatusMeta[n.status]
+                        const active = ACTIONABLE_STATUSES.has(n.status)
+                        return (
+                          <List.Item onClick={() => openNode(n.id)} style={{ cursor: 'pointer' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%' }}>
+                              <span style={{ flex: '1 1 auto', minWidth: 0, fontSize: 13, fontWeight: active ? 600 : 400 }}>
+                                {n.name}
+                              </span>
+                              <Tag color={meta?.color ?? 'default'} style={{ marginInlineEnd: 0 }}>
+                                {metaLabel(t, nodeStatusMeta, n.status)}
+                              </Tag>
+                              {assignedOpenCount(n.id) > 0 && (
+                                <Tag color="warning" style={{ marginInlineEnd: 0 }}>
+                                  {t('detail.stages.assignedBlocked', { count: assignedOpenCount(n.id) })}
+                                </Tag>
+                              )}
+                              <Space size={16} style={{ flex: '0 0 auto', fontSize: 12, color: '#999' }}>
+                                {n.enteredAt && <span>{t('detail.stageEntered', { time: fmtTime(n.enteredAt) })}</span>}
+                                {n.completedAt && <span>{t('detail.stageCompleted', { time: fmtTime(n.completedAt) })}</span>}
+                              </Space>
+                            </div>
+                          </List.Item>
+                        )
+                      }}
+                    />
+                  ) : (
+                    <div style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>
+                      {stages.map((n) => {
+                        const meta = nodeStatusMeta[n.status]
+                        const active = ACTIONABLE_STATUSES.has(n.status)
+                        return (
+                          <Card
+                            key={n.id}
+                            size="small"
+                            hoverable
+                            onClick={() => openNode(n.id)}
+                            style={{
+                              minWidth: 140,
+                              flex: '1 1 140px',
+                              cursor: 'pointer',
+                              borderColor: active ? '#1677ff' : undefined,
+                            }}
+                          >
+                            <div style={{ fontWeight: active ? 600 : 400, fontSize: 13 }}>{n.name}</div>
+                            <Tag color={meta?.color ?? 'default'} style={{ marginTop: 6 }}>
+                              {metaLabel(t, nodeStatusMeta, n.status)}
+                            </Tag>
+                            {assignedOpenCount(n.id) > 0 && (
+                              <Tag color="warning" style={{ marginTop: 4 }}>
+                                {t('detail.stages.assignedBlocked', { count: assignedOpenCount(n.id) })}
+                              </Tag>
+                            )}
+                            <div style={{ fontSize: 11, color: '#999', marginTop: 4 }}>
+                              {n.enteredAt && <div>{t('detail.stageEntered', { time: fmtTime(n.enteredAt) })}</div>}
+                              {n.completedAt && <div>{t('detail.stageCompleted', { time: fmtTime(n.completedAt) })}</div>}
+                            </div>
+                          </Card>
+                        )
+                      })}
+                    </div>
                   )}
-                  <div style={{ fontSize: 11, color: '#999', marginTop: 4 }}>
-                    {n.enteredAt && <div>{t('detail.stageEntered', { time: fmtTime(n.enteredAt) })}</div>}
-                    {n.completedAt && <div>{t('detail.stageCompleted', { time: fmtTime(n.completedAt) })}</div>}
-                  </div>
                 </Card>
-              )
-            })}
-          </div>
-        )}
-      </Card>
 
-      <Card title={t('detail.currentNode.title')}>
-        {wfQuery.data?.terminal ? (
-          <Typography.Text type="secondary">
-            {t('detail.currentNode.terminal', {
-              status:
-                wfQuery.data.terminal === 'done'
-                  ? t('detail.currentNode.terminalDone')
-                  : t('detail.currentNode.terminalCancelled'),
-            })}
-          </Typography.Text>
-        ) : actionable.length === 0 ? (
-          <Typography.Text type="secondary">{t('detail.currentNode.none')}</Typography.Text>
-        ) : (
-          <Space direction="vertical" size={10} style={{ width: '100%' }}>
-            {actionable.map((n) => (
-              <CurrentNodeSummary
-                key={n.id}
-                node={n}
-                artifacts={wfQuery.data?.artifacts}
-                approvals={wfQuery.data?.approvals}
-                blockers={blockersOf(n.id)}
-                onClick={() =>
-                  navigate(`/iterations/${id}/node/${n.id}`, {
-                    state: { from: location.pathname + location.search },
-                  })
+                <Card title={t('detail.currentNode.title')}>
+                  {wfQuery.data?.terminal ? (
+                    <Typography.Text type="secondary">
+                      {t('detail.currentNode.terminal', {
+                        status:
+                          wfQuery.data.terminal === 'done'
+                            ? t('detail.currentNode.terminalDone')
+                            : t('detail.currentNode.terminalCancelled'),
+                      })}
+                    </Typography.Text>
+                  ) : actionable.length === 0 ? (
+                    <Typography.Text type="secondary">{t('detail.currentNode.none')}</Typography.Text>
+                  ) : (
+                    <Space direction="vertical" size={10} style={{ width: '100%' }}>
+                      {actionable.map((n) => (
+                        <CurrentNodeSummary
+                          key={n.id}
+                          node={n}
+                          artifacts={wfQuery.data?.artifacts}
+                          approvals={wfQuery.data?.approvals}
+                          blockers={blockersOf(n.id)}
+                          onClick={() =>
+                            navigate(`/iterations/${id}/node/${n.id}`, {
+                              state: { from: location.pathname + location.search },
+                            })
+                          }
+                        />
+                      ))}
+                    </Space>
+                  )}
+                </Card>
+
+                <Card title={t('detail.charts.title')}>
+                  <IterationCharts
+                    tasks={tasks}
+                    workflows={wfMap}
+                    members={membersQuery.data?.items ?? []}
+                    startsOn={it.startsOn}
+                    endsOn={it.endsOn}
+                  />
+                </Card>
+              </div>
+            ),
+          },
+          {
+            key: 'tasks',
+            label: t('detail.tabs.tasks'),
+            children: (
+              <Card
+                title={
+                  prefs.iterationTaskView === 'list'
+                    ? t('detail.tasks.listTitle')
+                    : t('detail.tasks.boardTitle')
                 }
-              />
-            ))}
-          </Space>
-        )}
-      </Card>
-
-      <Card
-        title={
-          prefs.iterationTaskView === 'list'
-            ? t('detail.tasks.listTitle')
-            : t('detail.tasks.boardTitle')
-        }
-        extra={
-          <Space>
-            <Segmented
-              size="small"
-              disabled={prefsLoading}
-              value={prefs.iterationTaskView}
-              onChange={(v) => update({ iterationTaskView: v as DisplayMode })}
-              options={displayModeOptions(t)}
-            />
-            {perms.canEditWorkItem && (
-              <Button
-                size="small"
-                type="primary"
-                onClick={() => setTaskOpen(true)}
-                disabled={wfQuery.data?.terminal != null}
-                title={wfQuery.data?.terminal ? t('detail.tasks.terminalHint') : undefined}
+                extra={
+                  <Space>
+                    <Segmented
+                      size="small"
+                      disabled={prefsLoading}
+                      value={prefs.iterationTaskView}
+                      onChange={(v) => update({ iterationTaskView: v as DisplayMode })}
+                      options={displayModeOptions(t)}
+                    />
+                    {perms.canEditWorkItem && (
+                      <Button
+                        size="small"
+                        type="primary"
+                        onClick={() => setTaskOpen(true)}
+                        disabled={wfQuery.data?.terminal != null}
+                        title={wfQuery.data?.terminal ? t('detail.tasks.terminalHint') : undefined}
+                      >
+                        {t('detail.tasks.createTask')}
+                      </Button>
+                    )}
+                  </Space>
+                }
               >
-                {t('detail.tasks.createTask')}
-              </Button>
-            )}
-          </Space>
-        }
-      >
-        {prefsLoading ? (
-          <Skeleton active paragraph={{ rows: 6 }} />
-        ) : prefs.iterationTaskView === 'list' ? (
-          <TaskList
-            tasks={tasks}
-            workflows={wfMap}
-            iterationWorkflow={wfQuery.data}
-            memberNames={memberNames}
-            loading={wfLoading}
-          />
-        ) : (
-          <TaskBoard
-            tasks={tasks}
-            workflows={wfMap}
-            iterationWorkflow={wfQuery.data}
-            memberNames={memberNames}
-            loading={wfLoading}
-          />
-        )}
-      </Card>
-
-      <Card title={t('detail.charts.title')}>
-        <IterationCharts
-          tasks={tasks}
-          workflows={wfMap}
-          members={membersQuery.data?.items ?? []}
-          startsOn={it.startsOn}
-          endsOn={it.endsOn}
-        />
-      </Card>
-
-      {/* Provider 配置放在页面最下方：属于初始化配置，不需要日常关注。 */}
-      <MembersCard
-        title={t('detail.members.title', { count: (it.members ?? []).length })}
-        endpoint={`/iterations/${id}/members`}
-        members={it.members ?? []}
-        candidateMembers={productMembers}
-        roleOptions={ITERATION_MEMBER_ROLE_OPTIONS}
-        canManage={canManageIterationMembers}
-        onChanged={() => queryClient.invalidateQueries({ queryKey: ['iteration', id] })}
-      />
-
-      <IterationProvidersCard
-        providers={it.providers}
-        onChanged={() => queryClient.invalidateQueries({ queryKey: ['iteration', id] })}
+                {prefsLoading ? (
+                  <Skeleton active paragraph={{ rows: 6 }} />
+                ) : prefs.iterationTaskView === 'list' ? (
+                  <TaskList
+                    tasks={tasks}
+                    workflows={wfMap}
+                    iterationWorkflow={wfQuery.data}
+                    memberNames={memberNames}
+                    loading={wfLoading}
+                  />
+                ) : (
+                  <TaskBoard
+                    tasks={tasks}
+                    workflows={wfMap}
+                    iterationWorkflow={wfQuery.data}
+                    memberNames={memberNames}
+                    loading={wfLoading}
+                  />
+                )}
+              </Card>
+            ),
+          },
+          {
+            key: 'members',
+            label: t('detail.tabs.members'),
+            children: (
+              <MembersCard
+                title={t('detail.members.title', { count: (it.members ?? []).length })}
+                endpoint={`/iterations/${id}/members`}
+                members={it.members ?? []}
+                candidateMembers={productMembers}
+                roleOptions={ITERATION_MEMBER_ROLE_OPTIONS}
+                canManage={canManageIterationMembers}
+                onChanged={() => queryClient.invalidateQueries({ queryKey: ['iteration', id] })}
+              />
+            ),
+          },
+          ...(canSeeConfig
+            ? [
+                {
+                  key: 'config' as const,
+                  label: t('detail.tabs.config'),
+                  children: (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                      <Card
+                        title={t('detail.config.basicTitle')}
+                        extra={
+                          perms.canEditWorkItem && (
+                            <Button size="small" type="primary" onClick={() => setEditOpen(true)}>
+                              {t('detail.actions.editBasic')}
+                            </Button>
+                          )
+                        }
+                      >
+                        <Descriptions column={1} size="small" bordered>
+                          <Descriptions.Item label={t('detail.config.nameLabel')}>{it.name}</Descriptions.Item>
+                          <Descriptions.Item label={t('detail.config.goalLabel')}>
+                            {it.goal || t('detail.noGoal')}
+                          </Descriptions.Item>
+                          <Descriptions.Item label={t('detail.config.rangeLabel')}>
+                            {fmtDate(it.startsOn)} ~ {fmtDate(it.endsOn)}
+                          </Descriptions.Item>
+                        </Descriptions>
+                      </Card>
+                      <IterationProvidersCard
+                        providers={it.providers}
+                        onChanged={() => queryClient.invalidateQueries({ queryKey: ['iteration', id] })}
+                      />
+                    </div>
+                  ),
+                },
+              ]
+            : []),
+        ]}
       />
 
       <Modal

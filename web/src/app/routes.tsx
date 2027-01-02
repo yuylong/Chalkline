@@ -154,6 +154,8 @@ export default function AppRoutes() {
           <Route path="/products" element={<ProductList />} />
           <Route path="/products/:id" element={<ProductDetail />} />
           <Route path="/iterations/:id" element={<IterationDetail />} />
+          {/* 迭代详情题签走下级路径（progress / tasks / members / config），不带子路径 = 进度 */}
+          <Route path="/iterations/:id/:tab" element={<IterationDetail />} />
           <Route path="/iterations/:id/node/:nodeId" element={<IterationCurrentNode />} />
           <Route path="/tasks/:id" element={<TaskDetail />} />
           <Route path="/reviews" element={<ReviewQueue />} />
