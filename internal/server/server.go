@@ -420,6 +420,7 @@ func resolveNotifyEmailData(getSvc func() app.API) func(context.Context, store.O
 		}
 		return notify.EmailData{
 			ProductName: d.ProductName, ProductKey: d.ProductKey, ProductID: d.ProductID,
+			IterationName: d.IterationName, IterationNumber: d.IterationNumber, IterationID: d.IterationID,
 			WorkItemTitle: d.WorkItemTitle, WorkItemNumber: d.WorkItemNumber,
 			WorkItemType: d.WorkItemType, WorkItemID: d.WorkItemID,
 			WorkItemSummary: d.WorkItemSummary,

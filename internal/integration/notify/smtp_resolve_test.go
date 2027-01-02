@@ -59,6 +59,7 @@ func TestSMTPResolveConsoleURL(t *testing.T) {
 		},
 		Data: func(context.Context, store.OutboxRow) (EmailData, bool) {
 			return EmailData{ProductName: "墨线平台", ProductKey: "CHK", ProductID: "prd_1",
+				IterationName: "十二月迭代", IterationNumber: "CHK-IT3", IterationID: "itr_3",
 				WorkItemTitle: "用户登录开发", WorkItemNumber: "CHK-11",
 				WorkItemType: "task", WorkItemID: "tsk_11",
 				NodeName: "设计评审", NodeID: "node_design"}, true
@@ -66,9 +67,20 @@ func TestSMTPResolveConsoleURL(t *testing.T) {
 	if err := m.Send(context.Background(), ev(24, 0)); err != nil {
 		t.Fatalf("投递失败: %v", err)
 	}
-	text := mailText(mail.String())
-	if !strings.Contains(text, `<a href="https://chalk.example.com/tasks/tsk_11"`) {
-		t.Fatalf("正文应含工作项链接: %q", text)
+	got := mail.String()
+	if subject := mailSubject(got); subject != "[墨线平台] 门禁待审批：十二月迭代 › CHK-11 用户登录开发 · 设计评审" {
+		t.Fatalf("邮件主题应指向产品、迭代、工作项与节点: %q", subject)
+	}
+	text := mailText(got)
+	for _, want := range []string{
+		`<a href="https://chalk.example.com/tasks/tsk_11"`,
+		`<a href="https://chalk.example.com/iterations/itr_3"`,
+		`<a href="https://chalk.example.com/products/prd_1"`,
+		"等待审批",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("正文应含 %q: %q", want, text)
+		}
 	}
 }
 

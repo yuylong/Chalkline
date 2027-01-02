@@ -17,6 +17,7 @@ import (
 func sampleData() EmailData {
 	return EmailData{
 		ProductName: "墨线平台", ProductKey: "CHK", ProductID: "prd_1",
+		IterationName: "十二月迭代", IterationNumber: "CHK-IT3", IterationID: "itr_3",
 		WorkItemTitle: "用户登录开发", WorkItemNumber: "CHK-11",
 		WorkItemType: "task", WorkItemID: "tsk_11",
 		NodeName: "设计评审", NodeID: "node_design",
@@ -103,15 +104,17 @@ func TestRenderEventEmailFillsTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
-	if s := decodeSubject(subject); s != "[Chalkline] 门禁待审批：CHK-11 用户登录开发" {
-		t.Fatalf("主题应含事件标签与工作项: %q", s)
+	if s := decodeSubject(subject); s != "[墨线平台] 门禁待审批：十二月迭代 › CHK-11 用户登录开发 · 设计评审" {
+		t.Fatalf("主题应含产品、迭代、任务与节点: %q", s)
 	}
 	html := string(body)
 	for _, want := range []string{
+		"墨线平台（CHK）",
+		"十二月迭代",
 		"任务 CHK-11「用户登录开发」",
 		"设计评审",
-		"墨线平台（CHK）",
-		"等待审批",
+		"节点已提交评审，等待审批",
+		"需要我做什么",
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("正文应含 %q: %q", want, html)
@@ -138,11 +141,13 @@ func TestRenderEventEmailLinks(t *testing.T) {
 	}
 	html := string(body)
 	for _, want := range []string{
-		`href="https://chalk.example.com/tasks/tsk_11"`,   // 工作项 / 节点（任务详情页）
-		`href="https://chalk.example.com/products/prd_1"`, // 产品
-		`>任务 CHK-11「用户登录开发」</a>`,                          // 链接文字仍是展示串
-		`href="https://chalk.example.com/"`,               // 页脚控制台入口
-		`>前往审批</a>`,                                       // 主行动按钮
+		`href="https://chalk.example.com/tasks/tsk_11"`,     // 工作项 / 节点（任务详情页）
+		`href="https://chalk.example.com/products/prd_1"`,   // 产品
+		`href="https://chalk.example.com/iterations/itr_3"`, // 所属迭代
+		`>任务 CHK-11「用户登录开发」</a>`,                            // 链接文字仍是展示串
+		`href="https://chalk.example.com/"`,                 // 页脚控制台入口
+		`>前往审批</a>`,                                         // 主行动按钮
+		`相关链接：`,                                             // 底部次级链接
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("正文应含 %q: %q", want, html)
@@ -208,22 +213,22 @@ func TestRenderEventEmailPerEvent(t *testing.T) {
 		nofinds []string
 	}{
 		{"node.started", "节点已开始",
-			[]string{"已开始推进", "开始人：张三（zhangsan）"}, []string{"usr_1"}},
+			[]string{"已开始推进", "张三（zhangsan）", ">开始人</td>"}, []string{"usr_1"}},
 		{"node.ready", "节点可开始",
 			[]string{"已就绪", "现在可以开始推进"}, nil},
 		{"node.passed", "节点已通过",
-			[]string{"已通过评审", "张三（zhangsan）"}, []string{"usr_1"}},
+			[]string{"通过了", "张三（zhangsan）"}, []string{"usr_1"}},
 		{"node.rejected", "节点被驳回",
-			[]string{"被驳回", "重新提交"}, nil},
+			[]string{"驳回了", "重新提交"}, nil},
 		{"gate.pending", "门禁待审批", []string{"等待审批"}, []string{"张三"}},
 		{"gate.overdue", "评审超期提醒",
 			[]string{"超过 SLA", "约 26.5 小时"}, nil},
 		{"gate.escalated", "评审超时升级",
 			[]string{"已升级", "约 26.5 小时"}, nil},
 		{"task.assigned", "任务已指派",
-			[]string{"已指派", "张三（zhangsan）"}, []string{"usr_1"}},
+			[]string{"指派给 张三", "张三（zhangsan）"}, []string{"usr_1"}},
 		{"artifact.added", "材料已添加",
-			[]string{"新增了材料", "操作人：张三（zhangsan）"}, []string{"usr_1"}},
+			[]string{"新增了材料", ">操作人</td>", "张三（zhangsan）"}, []string{"usr_1"}},
 	}
 	for _, c := range cases {
 		d := sampleData()
@@ -259,8 +264,9 @@ func TestRenderArtifactAddedTableListsTitle(t *testing.T) {
 	}
 	html := string(body)
 	for _, want := range []string{
-		"新增了材料",
+		"新增了 1 份材料",
 		">材料</td>",
+		"本次新增材料",
 		`href="https://chalkline.example.com/documents/task/tsk_11/art_9"`,
 		">接口设计文档</a>",
 		">操作人</td>",
@@ -279,11 +285,20 @@ func TestRenderArtifactAddedTableListsTitle(t *testing.T) {
 		t.Fatalf("渲染失败: %v", err)
 	}
 	html = string(body)
+	if !strings.Contains(html, "新增了 2 份材料") {
+		t.Fatalf("多条材料应按数量展示: %q", html)
+	}
 	if !strings.Contains(html, "接口设计文档、验收用例") {
 		t.Fatalf("多条材料标题应以顿号连接: %q", html)
 	}
-	if strings.Contains(html, "/documents/task/tsk_11/art_9") {
-		t.Fatalf("多条材料不应只链接到其中一条: %q", html)
+	// 新增材料清单逐条附文档全屏链接。
+	for _, want := range []string{
+		`href="https://chalkline.example.com/documents/task/tsk_11/art_9"`,
+		`href="https://chalkline.example.com/documents/task/tsk_11/art_10"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("本次新增材料清单应含链接 %q: %q", want, html)
+		}
 	}
 
 	// 标题缺失时回退展示名 / 未命名材料，表格行仍可读。
@@ -511,19 +526,57 @@ func TestNodeRefHidesInternalID(t *testing.T) {
 	}
 }
 
-// TestEmailSubject 主题拼装：编号 + 截断标题；无编号时只有标签。
+// TestEmailSubject 主题拼装：产品 → 事件 → 迭代 → 工作项 → 节点；超长标题截断；无编号回退。
 func TestEmailSubject(t *testing.T) {
 	d := sampleData()
-	if got := emailSubject("门禁待审批", d, true); got != "[Chalkline] 门禁待审批：CHK-11 用户登录开发" {
-		t.Fatalf("主题不符: %q", got)
+	want := "[墨线平台] 门禁待审批：十二月迭代 › CHK-11 用户登录开发 · 设计评审"
+	if got := emailSubject("门禁待审批", d, true); got != want {
+		t.Fatalf("主题不符: got %q want %q", got, want)
 	}
+
+	// 迭代级事件：只展示产品、事件与迭代名，不重复工作项。
+	it := EmailData{ProductName: "墨线平台", ProductKey: "CHK",
+		WorkItemType: "iteration", WorkItemTitle: "十二月迭代", WorkItemNumber: "CHK-IT3"}
+	if got := emailSubject("迭代已收尾", it, true); got != "[墨线平台] 迭代已收尾：十二月迭代" {
+		t.Fatalf("迭代主题不符: %q", got)
+	}
+	it.NodeName = "发布"
+	if got := emailSubject("门禁待审批", it, true); got != "[墨线平台] 门禁待审批：十二月迭代 · 发布" {
+		t.Fatalf("迭代节点主题应带节点名: %q", got)
+	}
+
+	// 任务级事件缺所属迭代时省略迭代段。
+	noIter := d
+	noIter.IterationName, noIter.IterationNumber, noIter.IterationID = "", "", ""
+	if got := emailSubject("门禁待审批", noIter, true); got != "[墨线平台] 门禁待审批：CHK-11 用户登录开发 · 设计评审" {
+		t.Fatalf("缺迭代时主题不符: %q", got)
+	}
+
+	// 超长标题优先截断标题，保留产品 / 事件 / 迭代 / 编号 / 节点。
 	long := d
-	long.WorkItemTitle = strings.Repeat("标", 30)
-	if got := emailSubject("门禁待审批", long, true); !strings.Contains(got, "…") {
-		t.Fatalf("超长标题应截断: %q", got)
+	long.WorkItemTitle = strings.Repeat("标", 200)
+	got := emailSubject("门禁待审批", long, true)
+	for _, keep := range []string{"[墨线平台] 门禁待审批：十二月迭代 › CHK-11", "· 设计评审", "…"} {
+		if !strings.Contains(got, keep) {
+			t.Fatalf("截断后应保留 %q: %q", keep, got)
+		}
 	}
+	if runeLen(got) > emailSubjectMaxRunes {
+		t.Fatalf("主题应限制在 %d 字符内: %d %q", emailSubjectMaxRunes, runeLen(got), got)
+	}
+
+	// 英文语境：事件标签与分隔符本地化。
+	en := d
+	en.Locale = "en-US"
+	if got := emailSubject("Gate pending review", en, true); got != "[墨线平台] Gate pending review: 十二月迭代 › CHK-11 用户登录开发 · 设计评审" {
+		t.Fatalf("英文主题不符: %q", got)
+	}
+
 	if got := emailSubject("门禁待审批", EmailData{}, false); got != "[Chalkline] 门禁待审批" {
 		t.Fatalf("无动态信息时主题应只有标签: %q", got)
+	}
+	if got := emailSubject("门禁待审批", EmailData{}, true); got != "[Chalkline] 门禁待审批" {
+		t.Fatalf("空动态信息时主题应回退标签: %q", got)
 	}
 }
 
@@ -570,16 +623,22 @@ func TestBuildHTMLMessage(t *testing.T) {
 	}
 }
 
-// TestEventRows 事实表按事件类型组装：空值行省略。
+// TestEventRows 关键信息表按事件类型组装：含迭代行，空值行省略。
 func TestEventRows(t *testing.T) {
 	d := sampleData()
 	rows := eventRows("gate.pending", d)
-	if len(rows) != 3 { // 产品 / 工作项 / 节点
-		t.Fatalf("gate.pending 应有 3 行事实，实际 %d: %+v", len(rows), rows)
+	if len(rows) != 4 { // 产品 / 迭代 / 工作项 / 节点
+		t.Fatalf("gate.pending 应有 4 行事实，实际 %d: %+v", len(rows), rows)
 	}
 	rows = eventRows("task.assigned", d)
-	if len(rows) != 3 { // 产品 / 工作项 / 负责人
-		t.Fatalf("task.assigned 应有 3 行事实，实际 %d: %+v", len(rows), rows)
+	if len(rows) != 4 { // 产品 / 迭代 / 工作项 / 负责人
+		t.Fatalf("task.assigned 应有 4 行事实，实际 %d: %+v", len(rows), rows)
+	}
+	it := EmailData{ProductName: "墨线平台", WorkItemType: "iteration",
+		WorkItemTitle: "十二月迭代", WorkItemNumber: "CHK-IT3", NodeName: "发布"}
+	rows = eventRows("gate.pending", it)
+	if len(rows) != 3 { // 产品 / 迭代 / 节点
+		t.Fatalf("迭代事件应有 3 行事实，实际 %d: %+v", len(rows), rows)
 	}
 	empty := eventRows("node.ready", EmailData{})
 	if len(empty) != 0 {
@@ -631,5 +690,203 @@ func TestRenderRejectedEmailIncludesComment(t *testing.T) {
 	}
 	if strings.Contains(string(body), "评审意见") {
 		t.Fatalf("通过邮件不应渲染评审意见块: %q", string(body))
+	}
+}
+
+// TestRenderBreadcrumbConclusionAndTodo 正文信息层级：面包屑 → 一句话结论 → 待办提示 → 事实表 → 链接。
+func TestRenderBreadcrumbConclusionAndTodo(t *testing.T) {
+	d := sampleData()
+	d.ConsoleURL = "https://chalk.example.com"
+	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true, nil)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	html := string(body)
+	for _, want := range []string{
+		`href="https://chalk.example.com/products/prd_1"`,
+		`href="https://chalk.example.com/iterations/itr_3"`,
+		`href="https://chalk.example.com/tasks/tsk_11"`,
+		`「十二月迭代 › CHK-11 用户登录开发 · 设计评审」节点已提交评审，等待审批`,
+		`需要我做什么`,
+		`请前往控制台查看节点材料并完成审批。`,
+		`>前往审批</a>`,
+		`相关链接：`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("正文应含 %q: %q", want, html)
+		}
+	}
+	// 顺序：面包屑在结论之前，结论在事实表之前，待办在事实表之前。
+	crumbIdx := strings.Index(html, `›</span>`)
+	leadIdx := strings.Index(html, `「十二月迭代 › CHK-11 用户登录开发 · 设计评审」节点已提交评审`)
+	todoIdx := strings.Index(html, `需要我做什么`)
+	factsIdx := strings.Index(html, `>产品</td>`)
+	if crumbIdx < 0 || leadIdx < 0 || todoIdx < 0 || factsIdx < 0 {
+		t.Fatalf("正文缺少结构区块: %q", html)
+	}
+	if !(crumbIdx < leadIdx && leadIdx < todoIdx && todoIdx < factsIdx) {
+		t.Fatalf("正文信息层级顺序不符: crumb=%d lead=%d todo=%d facts=%d",
+			crumbIdx, leadIdx, todoIdx, factsIdx)
+	}
+
+	// 未配置控制台地址时面包屑退化为纯文本，不留死链。
+	plain := sampleData()
+	_, body, err = renderEventEmail(sampleEv("gate.pending"), "门禁待审批", plain, true, nil)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	html = string(body)
+	if strings.Contains(html, "href=") {
+		t.Fatalf("未配置控制台地址不应出现链接: %q", html)
+	}
+	if !strings.Contains(html, "十二月迭代") || !strings.Contains(html, "设计评审") {
+		t.Fatalf("纯文本面包屑仍应展示上下文: %q", html)
+	}
+}
+
+// TestEventLeadPerEvent 一句话结论覆盖全部事件类型，使用显示名与业务编号，无内部 ID。
+func TestEventLeadPerEvent(t *testing.T) {
+	d := sampleData()
+	ctx := "「十二月迭代 › CHK-11 用户登录开发 · 设计评审」"
+	cases := []struct{ event, want string }{
+		{"node.started", "张三 已开始推进" + ctx + "节点"},
+		{"node.ready", ctx + "节点已就绪，现在可以开始推进"},
+		{"node.passed", "张三 通过了" + ctx + "节点评审，可以继续下一步"},
+		{"node.rejected", "张三 驳回了" + ctx + "节点，请按评审意见修改后重新提交"},
+		{"gate.pending", ctx + "节点已提交评审，等待审批"},
+		{"gate.overdue", ctx + "节点的评审已超过 SLA（已等待约 26.5 小时）"},
+		{"gate.escalated", ctx + "节点的评审超时已升级（已等待约 26.5 小时）"},
+		{"task.assigned", "任务「CHK-11 用户登录开发」指派给 张三"},
+		{"task.cancel_requested", "张三 发起了任务「CHK-11 用户登录开发」的中止请求，等待审批"},
+		{"task.cancelled", "任务「CHK-11 用户登录开发」已中止"},
+		{"task.cancel_rejected", "任务「CHK-11 用户登录开发」的中止请求被驳回"},
+		{"artifact.added", "张三 在" + ctx + "节点新增了材料"},
+	}
+	for _, c := range cases {
+		got := d.eventLead(c.event, "事件标签")
+		if got != c.want {
+			t.Errorf("%s 结论不符: got %q want %q", c.event, got, c.want)
+		}
+		if strings.Contains(got, "tsk_11") || strings.Contains(got, "node_design") ||
+			strings.Contains(got, "itr_3") || strings.Contains(got, "usr_1") {
+			t.Errorf("%s 结论不应包含内部 ID: %q", c.event, got)
+		}
+	}
+
+	it := EmailData{ProductName: "墨线平台", ProductKey: "CHK",
+		WorkItemType: "iteration", WorkItemTitle: "十二月迭代", WorkItemNumber: "CHK-IT3",
+		IterationStatus: "closed"}
+	if got := it.eventLead("iteration.created", "迭代已创建"); got != "产品「墨线平台」新建了迭代「十二月迭代」" {
+		t.Errorf("迭代创建结论不符: %q", got)
+	}
+	if got := it.eventLead("iteration.closed", "迭代已收尾"); got != "迭代「十二月迭代」已收尾（关闭）" {
+		t.Errorf("迭代收尾结论不符: %q", got)
+	}
+	it.IterationStatus = "cancelled"
+	if got := it.eventLead("iteration.closed", "迭代已收尾"); got != "迭代「十二月迭代」已取消" {
+		t.Errorf("迭代取消结论不符: %q", got)
+	}
+
+	// 数据缺失时给出可读降级文案，不出现空句。
+	if got := (EmailData{}).eventLead("gate.pending", "门禁待审批"); got != "事件「门禁待审批」已发生" {
+		t.Fatalf("空数据结论降级不符: %q", got)
+	}
+
+	// 无操作人时不出现空的操作人前缀。
+	noActor := sampleData()
+	noActor.ActorName, noActor.ActorUsername = "", ""
+	if got := noActor.eventLead("node.ready", "节点可开始"); got != ctx+"节点已就绪，现在可以开始推进" {
+		t.Errorf("无操作人结论不符: %q", got)
+	}
+	if got := noActor.eventLead("task.assigned", "任务已指派"); got != "任务「CHK-11 用户登录开发」已指派" {
+		t.Errorf("无操作人指派结论不符: %q", got)
+	}
+}
+
+// TestTodoBlockByEvent 「需要我做什么」只对需要收件人行动的事件渲染，并带直达按钮。
+func TestTodoBlockByEvent(t *testing.T) {
+	d := sampleData()
+	for _, ev := range []string{"gate.pending", "gate.overdue", "gate.escalated",
+		"node.ready", "node.rejected", "task.assigned",
+		"task.cancel_requested", "task.cancel_rejected", "artifact.added"} {
+		todo := d.todoFor(ev)
+		if todo == nil || todo.Title != "需要我做什么" || todo.Text == "" {
+			t.Fatalf("%s 应有待办提示: %+v", ev, todo)
+		}
+	}
+	for _, ev := range []string{"node.started", "node.passed", "iteration.created",
+		"iteration.closed", "task.cancelled"} {
+		if todo := d.todoFor(ev); todo != nil {
+			t.Fatalf("%s 不应有待办提示: %+v", ev, todo)
+		}
+	}
+
+	// 未配置控制台地址时待办保留文案但不渲染按钮。
+	plain := sampleData()
+	todo := plain.todoFor("gate.pending")
+	if todo == nil || todo.Text == "" || todo.CTA.URL != "" {
+		t.Fatalf("无控制台地址时待办应退化为纯文本: %+v", todo)
+	}
+
+	d.ConsoleURL = "https://chalk.example.com"
+	_, body, err := renderEventEmail(sampleEv("node.passed"), "节点已通过", d, true, nil)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	if strings.Contains(string(body), "需要我做什么") {
+		t.Fatalf("节点通过事件不应渲染待办提示: %q", string(body))
+	}
+}
+
+// TestRenderEventEmailEnglish 英文语境：主题、标题、结论、待办、事实表、按钮与页脚同步本地化。
+func TestRenderEventEmailEnglish(t *testing.T) {
+	d := sampleData()
+	d.Locale = "en-US"
+	d.ConsoleURL = "https://chalk.example.com"
+	subject, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", d, true, nil)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	if got := decodeSubject(subject); got != "[墨线平台] Gate pending review: 十二月迭代 › CHK-11 用户登录开发 · 设计评审" {
+		t.Fatalf("英文主题不符: %q", got)
+	}
+	html := string(body)
+	for _, want := range []string{
+		"Gate pending review",
+		"What you need to do",
+		"Review the node artifacts in the console and complete the approval.",
+		">Product</td>",
+		">Iteration</td>",
+		">Work item</td>",
+		">Node</td>",
+		"Go to review",
+		"Related links: ",
+		"This email was sent automatically by the Chalkline platform",
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("英文正文应含 %q: %q", want, html)
+		}
+	}
+	for _, no := range []string{">墨线</span>", "需要我做什么", ">产品</td>", "前往审批"} {
+		if strings.Contains(html, no) {
+			t.Fatalf("英文正文不应含中文文案 %q: %q", no, html)
+		}
+	}
+}
+
+// TestRenderEventEmailEmptyDataFallback 有事件但动态数据为空时给出可读降级，不出现空占位或内部 ID。
+func TestRenderEventEmailEmptyDataFallback(t *testing.T) {
+	_, body, err := renderEventEmail(sampleEv("gate.pending"), "门禁待审批", EmailData{}, true, nil)
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	html := string(body)
+	if !strings.Contains(html, "事件「门禁待审批」已发生") {
+		t.Fatalf("空数据应给可读降级结论: %q", html)
+	}
+	for _, bad := range []string{"tsk_11", "（）", "「」", "· ·"} {
+		if strings.Contains(html, bad) {
+			t.Fatalf("降级正文不应含空占位或内部 ID %q: %q", bad, html)
+		}
 	}
 }
